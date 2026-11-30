@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-11-30
+
 ### Added
 
 - Password fields are blacked out in the screenshots on Windows, including fields you did not click. A field is filled in before the screenshot is written, so no unmasked copy of a found field is saved. When the check cannot confirm a step, the step is marked for review (below). A password made visible with a "show password" button is no longer a password field and is not blacked out.
