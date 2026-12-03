@@ -5,8 +5,7 @@
 - Surprises go to `docs/FINDINGS.md`; drain it with `drain-findings`. For a symptom, grep FINDINGS
   and the Wiki index first.
 - Modules, the life of a recording, and what leaves the machine: `docs/ARCHITECTURE.md`.
-- Roadmap and current status of the whole product: `../9_sop-sorcery/docs/ROADMAP.md` and
-  `project-status.md` next to it.
+- The whole product (backlog, pilot plan, server docs): `../9_sop-sorcery/docs/index.md`.
 - The default branch here is `main`; the server repo's is `master`.
 - The code rules a PR is reviewed against: `CODING_STANDARDS.md`.
 - A change a user can notice adds a line under `## [Unreleased]` in `CHANGELOG.md`, in the Keep a
