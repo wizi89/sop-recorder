@@ -75,7 +75,7 @@ workflow's in step.
   `password_check/`, `src-tauri/src/capture/window_area.rs` and `window_area/`.
 - Dependabot: `.github/workflows/dependabot-lane.yml`, `.github/workflows/dependabot-red.yml`.
 - Guardrails (a weakened check stays green): `.github/workflows/one-way-door.yml`,
-  `.github/workflows/ci.yml`, `.github/workflows/codeql.yml`, `.githooks/`,
+  `.github/workflows/ci.yml`, `.github/workflows/codeql.yml`, `.github/workflows/term-check.yml`, `.githooks/`,
   `.claude/hooks/enable-githooks.sh`, `.semgrep/`, `.gitattributes`, `biome.json`, `tsconfig.json`,
   `tsconfig.node.json`, `src/test/tsconfig.test.ts`, `scripts/check_*`, `scripts/test_check_*`,
   `scripts/glossary_*`. The box asks "Does this weaken a check?" and is the owner's: no session
@@ -105,6 +105,10 @@ The `test` job in `.github/workflows/ci.yml`, grouped by what changed:
   it before pushing, a miss costs a CI round).
 - Always, in its own CI job `actionlint`: actionlint with shellcheck on `.github/workflows/`. Don't
   install it mid-session; read the job's result.
+- Always, in its own workflow `term-check.yml` (also on title or body edits): the PR title, body,
+  commit messages and added lines against a secret term list. It prints only the place
+  (`PR title`, `PR body`, `commit <sha>`, `file:line`), never the term. Reword what is there; if the
+  place gives no clue, ask the owner. It cannot run locally.
 - When `src-tauri/` changed, also run in `src-tauri/`: `cargo fmt --check`,
   `cargo clippy --all-targets -- -D warnings`, `cargo test --lib`.
 - e2e (`npm run e2e`) runs only in CI on Windows; don't run it locally.
