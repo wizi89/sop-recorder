@@ -1,0 +1,47 @@
+name: Term check
+
+# Some terms must never appear in this public repo (#133). The list lives
+# only in the secret BLOCKED_TERMS (Actions and Dependabot); the check prints
+# where a term was found, never which one. `edited` re-runs it when the PR
+# title or body changes. A push to main covers an admin push that skipped
+# the PR; it reports after the fact.
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  term-check:
+    name: term-check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: The check still goes red on its fixtures
+        run: python3 -m unittest discover -s scripts -p "test_check_blocked_terms.py"
+
+      - name: No blocked term in the title, body, commits or added lines
+        env:
+          BLOCKED_TERMS: ${{ secrets.BLOCKED_TERMS }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          # A push that created the branch has no `before`; check its last commit.
+          if [ "$BASE_SHA" = "0000000000000000000000000000000000000000" ]; then
+            BASE_SHA=$(git rev-parse "$HEAD_SHA~1")
+          fi
+          export BASE_SHA
+          python3 scripts/check_blocked_terms.py
