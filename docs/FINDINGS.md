@@ -22,6 +22,8 @@ as a new hit.
 
 **Rule:** after a move, run the check with `--update` in the same commit; the PR body says so.
 
+---
+
 ## 2026-11-25 Out-of-context foreground events can arrive after a later switch
 
 **Symptom:** Alt+Tab to an app run as administrator: the watch logs it in front, then ends the
