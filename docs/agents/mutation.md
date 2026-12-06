@@ -18,8 +18,8 @@ This is information for the author, not a gate. A survivor never fails a run.
 - **TypeScript:** Stryker (`stryker.config.json`, vitest runner) on the `src/`
   modules the branch added or changed, not tests. A changed test file
   (`src/**/*.test.ts` or `.test.tsx`) adds the modules it imports directly:
-  each relative import (`../lib/x`) resolves to `x.ts`, `x.tsx`, `x/index.ts`
-  or `x/index.tsx`. One level only, no walk through those modules' imports.
+  each relative import (`from "../lib/x"` or `import("../lib/x")`) resolves
+  to `x.ts`, `x.tsx`, `x/index.ts` or `x/index.tsx`. One level only, no walk through those modules' imports.
   Packages (`vitest`, `@tauri-apps/*`), `.json` files and helpers in
   `src/test/` (`setup.ts`) are never mutated.
 
