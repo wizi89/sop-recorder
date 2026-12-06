@@ -7,7 +7,9 @@
 # report: where the markdown report goes (default reports/mutation/report.md).
 #
 # Rust: cargo-mutants mutates only the lines the diff touches in src-tauri/src.
-# TypeScript: Stryker mutates the src/ files the branch added or changed.
+# TypeScript: Stryker mutates the src/ files the branch added or changed, plus
+# the src/ modules each changed test file imports directly (relative imports,
+# one level; not packages, .json or helpers in src/test/).
 #
 # Information, not a gate: a surviving mutant never fails this script. It
 # fails only when a tool cannot run. cargo-mutants runs in place, so commit
@@ -27,8 +29,28 @@ failed=0
 
 rust_diff="$work/rust.diff"
 git diff --relative=src-tauri "$base"...HEAD -- src-tauri/src >"$rust_diff"
+not_mutated='(^src/test/|\.test\.tsx?$|\.d\.ts$)'
 ts_files="$(git diff --no-renames --diff-filter=AM --name-only "$base"...HEAD -- 'src/*.ts' 'src/*.tsx' \
-  | grep -v -E '(^src/test/|\.test\.tsx?$|\.d\.ts$)' || true)"
+  | grep -v -E "$not_mutated" || true)"
+changed_tests="$(git diff --no-renames --diff-filter=AM --name-only "$base"...HEAD -- 'src/*.test.ts' 'src/*.test.tsx')"
+if [ -n "$changed_tests" ]; then
+  tested="$(printf '%s\n' "$changed_tests" | NOT_MUTATED="$not_mutated" node -e '
+const fs = require("node:fs");
+const path = require("node:path");
+const notMutated = new RegExp(process.env.NOT_MUTATED);
+const out = new Set();
+for (const test of fs.readFileSync(0, "utf8").split("\n").filter(Boolean)) {
+  const code = fs.readFileSync(test, "utf8");
+  for (const [, spec] of code.matchAll(/(?:from|import)\s*\(?\s*["\x27](\.[^"\x27]+)["\x27]/g)) {
+    const base = path.posix.join(path.posix.dirname(test), spec);
+    const hit = [`${base}.ts`, `${base}.tsx`, `${base}/index.ts`, `${base}/index.tsx`].find((f) => fs.existsSync(f));
+    if (hit && hit.startsWith("src/") && !notMutated.test(hit)) out.add(hit);
+  }
+}
+console.log([...out].join("\n"));
+')"
+  ts_files="$(printf '%s\n%s\n' "$ts_files" "$tested" | grep . | sort -u || true)"
+fi
 
 {
   echo "## Mutation testing"
