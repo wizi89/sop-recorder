@@ -50,6 +50,11 @@ A step only a person can take (a secret, a signing certificate, a store or dashb
 goes to `needs-owner` with the reason, plus a `/wizard` script that walks the owner through it.
 The wizard asks for every secret itself, so the value never passes through the session.
 
+Exception (owner decision 2026-12-06): `agent-automerge.yml` enables auto-merge on an `agent/*` PR
+once `owner-merge` is set, if the PR has neither `one-way-door` nor `needs-owner`, and disables it
+when either label is added later. Door PRs stay the owner's merge. Agents still never merge or
+enable auto-merge; setting `owner-merge` on a door-free PR is the hand-over.
+
 Exception (owner decision 2026-11-18): `dependabot-lane.yml` enables auto-merge on Dependabot PRs
 whose bumps are all patches. Agents still never merge or enable auto-merge. A `github_actions`
 bump never takes that lane or goes to the Deps Station: it gets `owner-merge` (owner decision

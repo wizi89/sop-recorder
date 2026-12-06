@@ -1,0 +1,46 @@
+name: Agent auto-merge
+
+# A factory PR without a door merges itself once Review hands it over (owner
+# decision 2026-12-06, see AGENTS.md "Agents never merge"). When `owner-merge`
+# is set on an `agent/*` PR that has neither `one-way-door` nor
+# `needs-owner`, this enables GitHub auto-merge and the required checks
+# decide. Adding `one-way-door` or `needs-owner` later disables it again.
+# The workflow merges, never a station; door PRs stay the owner's merge.
+
+on:
+  pull_request:
+    types: [labeled]
+    branches: [main]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  # required-checks: exempt -- enables or disables auto-merge, checks nothing
+  agent-automerge:
+    if: >-
+      startsWith(github.event.pull_request.head.ref, 'agent/') &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Enable auto-merge for a door-free PR that Review handed over
+        if: >-
+          github.event.label.name == 'owner-merge' &&
+          !github.event.pull_request.draft &&
+          !contains(github.event.pull_request.labels.*.name, 'one-way-door') &&
+          !contains(github.event.pull_request.labels.*.name, 'needs-owner')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+        run: gh pr merge --auto --merge "$PR_URL"
+
+      - name: Disable auto-merge when a door or an owner question appears
+        if: >-
+          (github.event.label.name == 'one-way-door' || github.event.label.name == 'needs-owner') &&
+          github.event.pull_request.auto_merge != null
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+        run: gh pr merge --disable-auto "$PR_URL"
