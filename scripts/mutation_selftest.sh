@@ -38,6 +38,11 @@ path = "src/lib.rs"
 TOML
 printf 'pub fn placeholder() {}\n' > src-tauri/src/lib.rs
 printf 'export const placeholder = 0;\n' > src/lib/agegate.ts
+# For the test-only branch below: a directory module, a .tsx module, a test helper.
+mkdir -p src/lib/greet
+printf 'export const greet = (name: string): string => (name ? `hi ${name}` : "hi");\n' > src/lib/greet/index.ts
+printf 'export const badge = (n: number): string => (n > 0 ? "on" : "off");\n' > src/lib/badge.tsx
+printf 'export const helper = (n: number): number => n + 1;\n' > src/test/setup.ts
 git add -A && git commit -qm base
 
 cat > src-tauri/src/lib.rs <<'RS'
@@ -95,6 +100,34 @@ survived="$(echo "$ts" | sed -E 's/^Killed [0-9]+, survived ([0-9]+).*/\1/')"
 [ "$survived" -gt 0 ] || fail "the weak TypeScript test let no mutant survive"
 echo "$out" | grep -qF 'is_senior' || fail "the Rust missed list does not name is_senior"
 echo "$out" | grep -qF 'src/lib/agegate.ts:1' || fail "the TypeScript survivor list does not name isAdult"
+
+# A branch that changes only tests mutates the modules those tests import
+# directly: a file, a directory's index.ts and a .tsx; never a package, a
+# .json or a helper in src/test/.
+cat > src/test/imports.test.ts <<'TS'
+import { expect, it } from "vitest";
+import pkg from "../../package.json";
+import { badge } from "../lib/badge";
+import {
+  greet,
+} from "../lib/greet";
+import { label } from "../lib/agegate";
+import { helper } from "./setup";
+
+it("uses each import", () => {
+  expect(pkg.private).toBe(true);
+  expect(badge(1)).toBe("on");
+  expect(greet("a")).toBe("hi a");
+  expect(label(30)).toBe("adult");
+  expect(helper(1)).toBe(2);
+});
+TS
+git add -A && git commit -qm tests-only
+out="$(bash scripts/mutation_diff.sh HEAD~1 report-tests.md 2>&1)" || fail "mutation_diff.sh exited non-zero on a test-only branch"
+echo "$out" | grep -qE '^Killed [0-9]+, survived [0-9]+' || fail "a test-only branch got no Stryker counts"
+mutated="$(node -e 'console.log(Object.keys(require(process.argv[1]).files).sort().join(" "))' "$tmp/reports/mutation/mutation.json")"
+[ "$mutated" = "src/lib/agegate.ts src/lib/badge.tsx src/lib/greet/index.ts" ] \
+  || fail "a test-only branch mutated [$mutated], not the three imported modules"
 # The readiness gate reads these two lines.
 echo "mutation selftest: the weak tests let a mutant through in Rust and TypeScript, as expected"
 echo "mutation selftest: checked $((caught + missed)) Rust and $((killed + survived)) TypeScript mutants"
