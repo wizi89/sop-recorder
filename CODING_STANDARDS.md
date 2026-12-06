@@ -86,8 +86,9 @@ Skip these in review; CI fails on them.
 Candidates only. Review's verdict lists the "Rules this review wanted and could not find" here;
 only the owner promotes one into a rule above.
 
-- New behaviour comes with tests at the highest seam that exercises it (a rule in the server
-  repo, not yet stated here).
+- New behaviour comes with tests at the highest seam that exercises it (a rule in the server repo,
+  not yet stated here)
+  ([#126](https://github.com/wizi89/sop-recorder/pull/126#issuecomment-7205272561)).
 
 Wanted in two or more Reviews (2026-11-15 to 2026-11-23):
 
@@ -104,14 +105,63 @@ Wanted in two or more Reviews (2026-11-15 to 2026-11-23):
   ([#46](https://github.com/wizi89/sop-recorder/issues/46#issuecomment-7013475487),
   [#54](https://github.com/wizi89/sop-recorder/issues/54#issuecomment-7062712340)).
 
+Wanted in two or more Reviews (2026-11-24 to 2026-11-28):
+
+- New domain terms go into `GLOSSARY.md` in the same PR, and an entry changes when behaviour widens
+  what a term means ("visit"
+  [#105](https://github.com/wizi89/sop-recorder/pull/105#issuecomment-7143978607); "Transkript",
+  "KI-Aufruf", "Unternehmen"
+  [#125](https://github.com/wizi89/sop-recorder/pull/125#issuecomment-7205005929); "warm-up",
+  "query", "cache", "checked"
+  [#127](https://github.com/wizi89/sop-recorder/pull/127#issuecomment-7236269038); Limbo
+  [#128](https://github.com/wizi89/sop-recorder/pull/128#issuecomment-7239536385)).
+- Where webview input is validated: a path built from it is checked before it is joined, at the
+  `#[tauri::command]` or deeper
+  ([#111](https://github.com/wizi89/sop-recorder/pull/111#issuecomment-7176462817),
+  [#113](https://github.com/wizi89/sop-recorder/pull/113#issuecomment-7185582522)).
+- A unit test waits on background work with a bounded wait, never a wall-clock sleep, and a later
+  background job cannot satisfy it
+  ([#127](https://github.com/wizi89/sop-recorder/pull/127#issuecomment-7205243901),
+  [#127](https://github.com/wizi89/sop-recorder/pull/127#issuecomment-7236269038)).
+
 Wanted once:
 
 - A FINDINGS search covers `docs/findings/` too; the poisoned-mutex source guard is listed (#26).
 - A PR that shifts `AGENTS.md` lines updates the `AGENTS.md:N` references (#46).
-- A Markdown line width; a written label-state contract between the workflows and the Deps
-  Station (#54).
-- A doc comment width; `docs/PRIVACY.md` kept in step with `docs/ARCHITECTURE.md` (#63).
-- Colours come from theme tokens, not hex (#76).
-- A test's name claims only what it asserts (#87).
-- A unit test lives next to the function it covers; user-facing CHANGELOG lines do not name
-  internal files (#92).
+- A Markdown line width; a written label-state contract between the workflows and the Deps Station
+  (#54, the first also
+  [#126](https://github.com/wizi89/sop-recorder/pull/126#issuecomment-7205272561)).
+- A doc comment width; `docs/PRIVACY.md` kept in step with `docs/ARCHITECTURE.md` (#63; the second
+  also [#127](https://github.com/wizi89/sop-recorder/pull/127#issuecomment-7205243901)).
+- Colours come from theme tokens, not hex (#76,
+  [#105](https://github.com/wizi89/sop-recorder/pull/105#issuecomment-7143978607)).
+- A test's name claims only what it asserts (#87,
+  [#127](https://github.com/wizi89/sop-recorder/pull/127#issuecomment-7205243901)).
+- A unit test lives next to the function it covers; user-facing CHANGELOG lines do not name internal
+  files (#92; the first also
+  [#114](https://github.com/wizi89/sop-recorder/pull/114#issuecomment-7185727509)).
+- An atomic write for files the review screen reads back
+  ([#105](https://github.com/wizi89/sop-recorder/pull/105#issuecomment-7143978607)).
+- A repeated Win32 read pattern gets one helper
+  ([#112](https://github.com/wizi89/sop-recorder/pull/112#issuecomment-7175100443)).
+- A guard test that scans source files checks that its file list is complete
+  ([#111](https://github.com/wizi89/sop-recorder/pull/111#issuecomment-7176462817)).
+- What a PR body writes in place of `Closes #` when the work comes from a FINDINGS entry
+  ([#113](https://github.com/wizi89/sop-recorder/pull/113#issuecomment-7185582522)).
+- A `#[repr]` enum whose discriminant is stored keeps its `ALL` table checked by a test
+  ([#114](https://github.com/wizi89/sop-recorder/pull/114#issuecomment-7185727509)).
+- How a `docs/server-contract.md` line looks for an endpoint that needs the bearer, and whether
+  moving a function updates its `Source:` pointers in the same PR
+  ([#117](https://github.com/wizi89/sop-recorder/pull/117#issuecomment-7186752362)).
+- A comment cites only references that resolve in the repo; a test's doc comment claims only what
+  holds now ([#121](https://github.com/wizi89/sop-recorder/pull/121#issuecomment-7188022757)).
+- R3 also covers Tauri's window `scale_factor()`/`outer_size()` paired with another monitor's
+  `work_area()`; whether an owner-accepted behaviour change needs a `CHANGELOG.md` line
+  ([#122](https://github.com/wizi89/sop-recorder/pull/122#issuecomment-7191563809)).
+- A privacy claim about server behaviour cites its source
+  ([#125](https://github.com/wizi89/sop-recorder/pull/125#issuecomment-7205005929)).
+- A function named as a query does not start background work; how an accepted ADR is amended in
+  place; a bounded cache states the bound a rule depends on
+  ([#127](https://github.com/wizi89/sop-recorder/pull/127#issuecomment-7236269038)).
+- The PR body footer: `.claude/skills/pr/SKILL.md` states no attribution rule
+  ([#128](https://github.com/wizi89/sop-recorder/pull/128#issuecomment-7239536385)).
