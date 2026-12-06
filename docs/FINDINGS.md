@@ -11,6 +11,17 @@ Older entries (2026-09 and earlier): [findings/2026-09-and-earlier.md](./finding
 
 ---
 
+## 2026-12-06 Moving a file with a pinned test vector turns the glossary check red
+
+**Symptom:** moving a test file that holds a pinned test vector (a byte string that contains an
+avoided glossary term) turned the glossary check red although no text changed
+([#106](https://github.com/wizi89/sop-recorder/issues/106#issuecomment-7144978069)).
+
+**Cause:** the baseline of `scripts/check_glossary_terms.py` is keyed by file path, so a move reads
+as a new hit.
+
+**Rule:** after a move, run the check with `--update` in the same commit; the PR body says so.
+
 ## 2026-11-25 Out-of-context foreground events can arrive after a later switch
 
 **Symptom:** Alt+Tab to an app run as administrator: the watch logs it in front, then ends the
@@ -69,7 +80,14 @@ the mutation script, so its acceptance criterion needed a hand-run `npx stryker 
 [#86](https://github.com/wizi89/sop-recorder/issues/86#issuecomment-7086820806),
 [#87](https://github.com/wizi89/sop-recorder/issues/87#issuecomment-7086864483). Separately,
 `cargo-mutants` is not installed in the cloud image, and installing it took several minutes of a
-run ([#59](https://github.com/wizi89/sop-recorder/issues/59#issuecomment-7093888503)).
+run ([#59](https://github.com/wizi89/sop-recorder/issues/59#issuecomment-7093888503)). In six
+later runs the Rust half of the mutation step ran only in CI:
+[#108](https://github.com/wizi89/sop-recorder/issues/108#issuecomment-7174987167),
+[#116](https://github.com/wizi89/sop-recorder/issues/116#issuecomment-7186512693),
+[#119](https://github.com/wizi89/sop-recorder/issues/119#issuecomment-7187804029),
+[#120](https://github.com/wizi89/sop-recorder/issues/120#issuecomment-7191426492),
+[#56](https://github.com/wizi89/sop-recorder/issues/56#issuecomment-7205200144),
+[#127](https://github.com/wizi89/sop-recorder/pull/127#issuecomment-7236130719).
 
 **Cause:** the script mutates only modules the diff changes and skips test files, so a test-only
 diff has nothing to mutate.
