@@ -149,7 +149,7 @@ describe("review screen limbo rows", () => {
     ];
     const onConfirm = renderReview();
     const row = await screen.findByText(
-      "Nicht aufgenommen: Windows-Sicherheitsabfrage, Setup Tool X (und der Klick danach)",
+      "Nicht aufgenommen: Windows-Sicherheitsabfrage, Setup Tool X (eventuell auch der Klick danach)",
     );
     const items = [
       ...document.querySelectorAll("[data-strip-item]"),
@@ -174,7 +174,7 @@ describe("review screen limbo rows", () => {
     visits = [visit(app("Setup Tool X"), 2, 8)];
     renderReview();
     await screen.findByText(
-      "Nicht aufgenommen: Setup Tool X (und der Klick danach)",
+      "Nicht aufgenommen: Setup Tool X (eventuell auch der Klick danach)",
     );
     const items = [
       ...document.querySelectorAll("[data-strip-item]"),
