@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The review screen now says "(eventuell auch der Klick danach)" after the names of programs that could not be recorded: the click after such a program may be missing, but when you leave it with Alt+Tab, that click is recorded.
+
 ## [0.21.0] - 2026-11-30
 
 ### Added
