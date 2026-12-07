@@ -321,6 +321,7 @@ fn live_password_check() {
     }
     let outcome = checker.check(
         &windows,
+        &[],
         held.pixels_at,
         held.pixels_at,
         geometry.foreground_changed,

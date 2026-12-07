@@ -111,7 +111,14 @@ fn password_check_step(
     let foreground_changed = geometry.foreground_changed
         && held.scope == step_meta::CaptureScope::Window
         && !window_area::shell_only(&geometry.snapshots[0], &held.shown());
-    let outcome = checker.check(&windows, trigger_at, held.pixels_at, foreground_changed);
+    let focusless = window_area::focusless_windows(geometry);
+    let outcome = checker.check(
+        &windows,
+        &focusless,
+        trigger_at,
+        held.pixels_at,
+        foreground_changed,
+    );
     if outcome.flags.is_empty() {
         log::info!(
             "Step {step_num}: password check ok, {} window(s), {} field area(s) masked, {} ms",

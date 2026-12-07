@@ -158,8 +158,10 @@ impl FieldQuery for UiaQuery {
         let result = self.query_uncounted(hwnd);
         let mut class = [0u16; 64];
         let len = unsafe { GetClassNameW(HWND(hwnd as *mut _), &mut class) } as usize;
+        // The extended style shows whether a popup counts as focusless (#129).
+        let ex_style = unsafe { GetWindowLongPtrW(HWND(hwnd as *mut _), GWL_EXSTYLE) } as u32;
         log::debug!(
-            "Password check: window {hwnd:#x} ({}) answered in {} ms: {}",
+            "Password check: window {hwnd:#x} ({}, ex_style {ex_style:#x}) answered in {} ms: {}",
             String::from_utf16_lossy(&class[..len]),
             started.elapsed().as_millis(),
             match &result {
@@ -230,6 +232,32 @@ unsafe extern "system" fn on_window_event(
     }
 }
 
+/// Something inside a window changed: an element was added, removed,
+/// reordered or moved (#129). Only the foreground window's page counts: it
+/// is the one the next step most likely lands on, and every other window
+/// would turn the events of the whole desktop into queries.
+unsafe extern "system" fn on_page_event(
+    _: HWINEVENTHOOK,
+    _event: u32,
+    hwnd: HWND,
+    _: i32,
+    _: i32,
+    _: u32,
+    _: u32,
+) {
+    if hwnd.0.is_null() {
+        return;
+    }
+    let root = GetAncestor(hwnd, GA_ROOT);
+    if root.0.is_null() || root != GetAncestor(GetForegroundWindow(), GA_ROOT) {
+        return;
+    }
+    let target = TARGET.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    if let Some(checker) = target {
+        checker.page_changed(root.0 as isize);
+    }
+}
+
 #[implement(IUIAutomationFocusChangedEventHandler)]
 struct FocusWatch {
     checker: Arc<Checker>,
@@ -260,8 +288,8 @@ impl IUIAutomationFocusChangedEventHandler_Impl for FocusWatch_Impl {
 }
 
 /// The warm-up triggers of one recording (D5): every visible window at the
-/// start, foreground, show, restore and move/resize-end events, and focus on
-/// a password field. Dropping it stops them.
+/// start, foreground, show, restore and move/resize-end events, changes
+/// inside the foreground window's page, and focus on a password field. Dropping it stops them.
 pub struct Watch {
     hook_thread: u32,
     focus_stop: Option<mpsc::Sender<()>>,
@@ -325,6 +353,18 @@ impl Watch {
                 0,
                 WINEVENT_OUTOFCONTEXT,
             );
+            // A reload or an error banner moves the fields after the late
+            // warm-up (#129): REORDER, FOCUS, SELECTION*, STATECHANGE and
+            // LOCATIONCHANGE, for any object inside the window.
+            let page = SetWinEventHook(
+                EVENT_OBJECT_REORDER,
+                EVENT_OBJECT_LOCATIONCHANGE,
+                None,
+                Some(on_page_event),
+                0,
+                0,
+                WINEVENT_OUTOFCONTEXT,
+            );
             let mut msg = MSG::default();
             // Creates the queue before the thread id is handed out, so the
             // WM_QUIT `drop` posts cannot arrive before there is a queue.
@@ -337,6 +377,7 @@ impl Watch {
             let _ = UnhookWinEvent(show);
             let _ = UnhookWinEvent(restored);
             let _ = UnhookWinEvent(moved);
+            let _ = UnhookWinEvent(page);
         });
         let hook_thread = ready_rx.recv().unwrap_or(0);
 
