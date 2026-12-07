@@ -232,8 +232,8 @@ unsafe extern "system" fn on_window_event(
     }
 }
 
-/// Something inside a window changed: an element was added, removed,
-/// reordered or moved (#129). Only the foreground window's page counts: it
+/// Something inside a window changed: an element was reordered, focused,
+/// selected, changed state or moved (#129). Only the foreground window's page counts: it
 /// is the one the next step most likely lands on, and every other window
 /// would turn the events of the whole desktop into queries.
 unsafe extern "system" fn on_page_event(

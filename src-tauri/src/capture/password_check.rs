@@ -148,19 +148,23 @@ impl Checker {
             .unwrap_or_else(|e| e.into_inner())
             .push((id, hwnd, Instant::now() + allowed));
         let result = self.query.query(hwnd);
-        self.running
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .retain(|(i, _, _)| *i != id);
-        if !self.busy(hwnd) {
-            let mut pending = self.pending.lock().unwrap_or_else(|e| e.into_inner());
-            let was_pending = pending.contains(&hwnd);
-            pending.retain(|h| *h != hwnd);
-            drop(pending);
-            if was_pending {
-                log::debug!("Password check: window {hwnd:#x} changed during a query, warming up");
-                self.warm_up(hwnd);
+        // Under the `running` lock, so a change queued by `page_changed`
+        // lands either before this check or while the window is still busy.
+        let was_pending = {
+            let mut running = self.running.lock().unwrap_or_else(|e| e.into_inner());
+            running.retain(|(i, _, _)| *i != id);
+            if running.iter().any(|(_, h, _)| *h == hwnd) {
+                false
+            } else {
+                let mut pending = self.pending.lock().unwrap_or_else(|e| e.into_inner());
+                let was_pending = pending.contains(&hwnd);
+                pending.retain(|h| *h != hwnd);
+                was_pending
             }
+        };
+        if was_pending {
+            log::debug!("Password check: window {hwnd:#x} changed during a query, warming up");
+            self.warm_up(hwnd);
         }
         if let QueryResult::Fields(fields) = &result {
             let mut cache = self.cache.lock().unwrap_or_else(|e| e.into_inner());
@@ -234,12 +238,21 @@ impl Checker {
                 }
                 std::thread::sleep(wait);
             }
-            if checker.busy(hwnd) {
-                log::debug!("Password check: window {hwnd:#x} changed, warm-up queued");
-                let mut pending = checker.pending.lock().unwrap_or_else(|e| e.into_inner());
-                if !pending.contains(&hwnd) {
-                    pending.push(hwnd);
+            // Checked and queued under the `running` lock, so the running
+            // query cannot end in between and miss the queued window.
+            let queued = {
+                let running = checker.running.lock().unwrap_or_else(|e| e.into_inner());
+                let busy = running.iter().any(|(_, h, _)| *h == hwnd);
+                if busy {
+                    let mut pending = checker.pending.lock().unwrap_or_else(|e| e.into_inner());
+                    if !pending.contains(&hwnd) {
+                        pending.push(hwnd);
+                    }
                 }
+                busy
+            };
+            if queued {
+                log::debug!("Password check: window {hwnd:#x} changed, warm-up queued");
             } else {
                 log::debug!("Password check: window {hwnd:#x} changed, warming up");
                 checker.warm_up(hwnd);
