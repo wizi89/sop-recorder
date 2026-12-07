@@ -2,7 +2,7 @@
 name: factory-implement
 description: The Implement Station of the Software Factory. Builds an explored issue on `agent/<n>-<slug>`, opens a draft PR with door, blast radius and check output, and hands it to Review; also does rework on a PR. Use when the fire payload says `station=implement`.
 ---
-<!-- vendored from Home @b51280a, do not edit here -->
+<!-- vendored from Home @bfca521, do not edit here -->
 
 # Factory: Implement
 
@@ -22,6 +22,8 @@ Input is the fire payload text: `station=implement repo=<owner/name> number=<n> 
    - **Bug** (something worked or should work and does not: wrong output, an error, a regression, slowness): call the Skill tool with `diagnosing-bugs` and follow its phases. Phase 1 starts from the explore report's **Feedback loop**; it ends in a regression test at the report's **Seams**, shown red before the fix and green after (the fix and its test in one commit is fine; the red run goes in the report).
    - **Feature** (new or changed behaviour): call the Skill tool with `tdd`. The explore report's **Seams** are the pre-agreed seams the skill asks for; work red to green one slice at a time.
    - **Neither** (docs, config, a rename, a split the token cap forces): no method skill; the report says why.
+
+   Rework, retries and ports load the method skill too, whenever the run changes behaviour. An owner's diagnosis in a comment is the hypothesis `diagnosing-bugs` confirms with a red test; it is not a reason to skip the skill. Code that already exists in another language is not settled behaviour. A port shows its seam test red against a stub before the port goes in, and that red run goes in the report; the stub is a temporary working-tree swap, never committed. When the port is already on the branch (a retry or rework), show red by checking out the pre-port file temporarily.
 
    A question either skill would put to the user is answered from the issue, the explore report and the owner's comments. If they don't answer it (no seam is agreed and the report gives none, no feedback loop can be built, a hypothesis needs domain knowledge only the owner has), stop: push what you have, post the step 9 report on `<n>` with the question in it, and swap `agent:in-progress` and `agent:implement` on `<n>` for `needs-owner`. Showing `diagnosing-bugs`' ranked hypotheses needs no answer: rank them in the report and go on. A test at a seam other than the report's, or "no correct seam", is named in the report with why. A missing skill in `.claude/skills/` is no reason to build without it: stop with `needs-owner` and name it under **Friction**.
 
@@ -79,6 +81,7 @@ Input is the fire payload text: `station=implement repo=<owner/name> number=<n> 
 - **Friction is for the retro.** Name what cost this run time or sent it the wrong way, with the evidence (command, file, error line). It is how the factory improves; "none" only when nothing did.
 - **Every claim ends in a report comment**, even on failure: the router sweep treats an `agent:in-progress` older than 4 h with no `<!-- factory-report` comment as hung: it swaps `agent:in-progress` and `agent:implement` for `agent:blocked` and comments "Retry: remove `agent:blocked` and set `agent:implement` again".
 - **A rework pushes only to an open PR.** Right before every push on rework, re-read `gh api "repos/$REPO/pulls/$N" --jq '.state, .merged_at'`. If the PR is no longer `open`, do not push: post the step 9 report on the issue and `<n>` with `Implement: stopped, PR <merged at <merged_at> | closed>` and the unpushed commits under **Friction**, remove `agent:in-progress` and `agent:implement` from `<n>`, and stop.
+- **Another repo's part becomes an issue there.** When an owner decision also needs a change in a second repo, build only this repo's part. Never push to, branch in or open a PR in the second repo (the cloud permission classifier refuses that push, and the work belongs to that repo's own factory). File the rest as a child issue there yourself only when the second repo is private, the part is a contract change, and no such child exists yet (the PR body links none; from a public repo's PR, no issue in the second repo names this PR); link it from the PR body, but never link a private issue from a public repo's PR (the child names the PR instead). Otherwise (a public second repo, such as sop-recorder, or a part that is not a contract change), draft the child text in the step 9 report, as factory-explore's Cross-repo split drafts it under its fail-closed rule, and end with `needs-owner` on the PR instead of `agent:review` - "owner: publish this text in <repo>".
 
 ## GitHub calls
 
