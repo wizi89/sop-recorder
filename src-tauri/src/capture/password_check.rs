@@ -11,6 +11,9 @@ use std::time::{Duration, Instant};
 
 use super::window_area::{visible_fields, Rect};
 
+mod entry;
+use entry::Entry;
+
 /// Per-step budget in the active window mode: one to three windows, a first
 /// query on Chromium up to about 400 ms (spike, design.md).
 pub const ACTIVE_WINDOW_BUDGET: Duration = Duration::from_millis(500);
@@ -68,79 +71,6 @@ impl<F: Fn(isize) -> QueryResult + Send + Sync> FieldQuery for F {
 /// worth and some event warm-ups to land between a step's trigger and its
 /// check without pushing out the completion from before the trigger (#66).
 const KEPT_COMPLETIONS: usize = 16;
-
-/// What the recorder knows about one window's password fields (D5).
-///
-/// Every result is kept with its time, never overwritten: a step's check needs
-/// what was known at its trigger, and a query that finishes after the trigger
-/// (a submitted login, the field gone) must not erase the field the pixels
-/// still show.
-#[derive(Debug, Clone, Default)]
-struct Entry {
-    /// The latest completed queries and what each found, oldest first.
-    completions: Vec<(Instant, Vec<Rect>)>,
-    /// Fields reported by focus, with when.
-    focused: Vec<(Instant, Rect)>,
-}
-
-impl Entry {
-    /// Two completed queries at least `WARM_UP_GAP` apart before `t` (A2).
-    fn checked_before(&self, t: Instant) -> bool {
-        Self::checked_between(&self.completions, None, t)
-    }
-
-    /// Two completed queries at least `WARM_UP_GAP` apart, after `since`
-    /// (when given) and not after `t`.
-    fn checked_between(
-        completions: &[(Instant, Vec<Rect>)],
-        since: Option<Instant>,
-        t: Instant,
-    ) -> bool {
-        let done: Vec<Instant> = completions
-            .iter()
-            .map(|(c, _)| *c)
-            .filter(|c| *c <= t && since.is_none_or(|s| *c > s))
-            .collect();
-        match (done.first(), done.last()) {
-            (Some(first), Some(last)) => done.len() >= 2 && *last - *first >= WARM_UP_GAP,
-            _ => false,
-        }
-    }
-
-    /// Every field that may be on pixels taken after the trigger at `t`: the
-    /// last query before `t`, every query after it (a field that showed up
-    /// later is masked too; masking too much is safe), and each focused field
-    /// until two queries after its focus, both before `t`, have found it gone.
-    ///
-    /// Keyed on the trigger, not the pixel read (#66, ADR 0002): nothing
-    /// completed after the trigger removes a field.
-    fn fields_at(&self, t: Instant) -> Vec<Rect> {
-        let mut fields: Vec<Rect> = Vec::new();
-        let mut add = |f: &Rect| {
-            if !fields.contains(f) {
-                fields.push(*f);
-            }
-        };
-        let last_before = self.completions.iter().rposition(|(c, _)| *c <= t);
-        for (i, (c, found)) in self.completions.iter().enumerate() {
-            if Some(i) == last_before || *c > t {
-                found.iter().for_each(&mut add);
-            }
-        }
-        for (at, field) in &self.focused {
-            let confirmed_gone = Self::checked_between(&self.completions, Some(*at), t)
-                && self
-                    .completions
-                    .iter()
-                    .filter(|(c, _)| *c > *at && *c <= t)
-                    .all(|(_, f)| !f.contains(field));
-            if !confirmed_gone {
-                add(field);
-            }
-        }
-        fields
-    }
-}
 
 /// The outcome of one step's check.
 #[derive(Debug, Default, PartialEq)]
