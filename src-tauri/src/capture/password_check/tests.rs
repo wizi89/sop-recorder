@@ -222,6 +222,22 @@ fn a_focused_field_seen_while_typing_is_dropped_after_two_checks_after_the_reloa
     assert!(out.flags.is_empty(), "{:?}", out.flags);
 }
 
+/// Review of #144: the count starts at the last query that found the focused
+/// field, so one miss after it is not enough, however long ago the focus was.
+#[test]
+fn a_focused_field_seen_while_typing_survives_one_miss_after_it() {
+    let c = checker(|_| QueryResult::Fields(vec![]));
+    warmed(&c, W, vec![FIELD]);
+    c.note_focused_field(W, FIELD);
+    let typing = Instant::now() + Duration::from_millis(1);
+    completed(&c, W, typing, vec![FIELD]);
+    completed(&c, W, typing + WARM_UP_GAP, vec![FIELD]);
+    completed(&c, W, typing + 2 * WARM_UP_GAP, vec![]);
+    let pixels_at = typing + 3 * WARM_UP_GAP;
+    let out = c.check(&one_window(), &[], pixels_at, pixels_at, false);
+    assert_eq!(out.masks, vec![FIELD]);
+}
+
 #[test]
 fn a_new_field_found_by_the_fresh_query_is_masked_and_flagged() {
     let c = checker(|_| QueryResult::Fields(vec![FIELD]));
