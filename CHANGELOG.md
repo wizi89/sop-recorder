@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The review screen now says "(eventuell auch der Klick danach)" after the names of programs that could not be recorded: the step after such a program may be missing, but when you leave it with Alt+Tab, that step is recorded.
+
 ### Fixed
 
 - On Windows, after a login page reloads (for example with an error message above the form), the next screenshot blacks out the password field where it is now, no longer also the spot where it was before, which could cover the user name field.
