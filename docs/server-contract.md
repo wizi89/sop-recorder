@@ -138,6 +138,7 @@ with backoff (3 s doubling, capped at 30 s).
   - `processing`: keep polling. A queued generation job also answers `processing`; there is no
     separate status value for it.
   - `failed` or `partial`: `error` (string) is the message, German text meant for the user.
+- Status codes: 401 refreshes the token and retries; other non-2xx are retried on the next attempt.
 
 The `completed` answer keeps `markdown` and `pdf_url`, so a client using asynchronous generation can
 save both files locally after the fact.
@@ -158,7 +159,6 @@ Client: not yet in the recorder (#147). Auth: bearer.
   sent only for a job whose stored recording is gone, so the client has to upload it again.
 - The server keeps the uploaded recording, encrypted, only until the job ends (completed or
   finally failed). Anything older than 24 hours is deleted, whatever the job's state.
-- Status codes: 401 refreshes the token and retries; other non-2xx are retried on the next attempt.
 
 ### `GET /guides/{guide_id}/export/{file}`
 
