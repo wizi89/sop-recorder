@@ -90,7 +90,16 @@ Parts:
   - `pipeline_id` (optional, left out when nothing is selected): an id from `GET /pipelines`.
 - `skip_pii_check` (optional): the text `true`, sent only when the check is skipped.
 
-Response: on 2xx the body is the SSE stream below.
+Headers (optional): `Prefer: respond-async` (RFC 7240) asks for asynchronous generation.
+
+Response:
+
+- Without `Prefer: respond-async`: on 2xx the body is the SSE stream below.
+- With `Prefer: respond-async`: once the recording is stored and the generation job is queued, the
+  server answers `202` with `Preference-Applied: respond-async` and the JSON body
+  `{"job_id": string, "status": "processing"}`. No stream is opened. The client fetches the guide
+  later with `GET /generate/{job_id}/result`. A server that ignores the header answers with the SSE
+  stream as above, so the client tells the two modes apart by the status code `202`.
 
 Status codes: 401 refreshes the token and retries once, then signs the user out. Other 4xx except
 429 are not retried. 429, 5xx and network errors are retried with backoff (1, 2, 4 s).
@@ -111,6 +120,10 @@ Source: `src-tauri/src/network/sse.rs:88-149` (`consume_sse_stream`). Events are
 
 A stream that ends without `result` is an error.
 
+A queued generation job (one that waits for a worker) keeps the stream open and sends `status`
+messages such as `{"message": "Deine Aufnahme wird verarbeitet …"}` until work starts, then the
+usual events through `result`. No queue position is sent, on the stream or anywhere else.
+
 `pdf_url` is a path relative to the API base, `/guides/{guide_id}/export/guide.pdf`, served by
 `GET /guides/{guide_id}/export/{file}` below. It needs the bearer token and does not expire, so the
 same value works from a job result polled later. It is no longer a pre-signed storage URL.
@@ -122,8 +135,29 @@ with backoff (3 s doubling, capped at 30 s).
 
 - Response fields read: `status`, and
   - `completed`: `enriched`, `markdown`, `job_id`, `pdf_url` (same shape as the SSE `result`).
-  - `processing`: keep polling.
-  - `failed` or `partial`: `error` (string) is the message.
+  - `processing`: keep polling. A queued generation job also answers `processing`; there is no
+    separate status value for it.
+  - `failed` or `partial`: `error` (string) is the message, German text meant for the user.
+
+The `completed` answer keeps `markdown` and `pdf_url`, so a client using asynchronous generation can
+save both files locally after the fact.
+
+### `GET /generate/incomplete`
+
+Client: not yet in the recorder (#147). Auth: bearer.
+
+- Response: array of the caller's generation jobs that are queued or processing, each
+  `{"job_id": string, "status": "processing", "guide_title": string, "created_at": string}`
+  (`created_at` is an ISO 8601 timestamp). An empty array when there are none. Only the caller's
+  own jobs are listed.
+- Status codes: 401 refreshes the token and retries once; any other non-2xx is an error.
+
+### Retries and retention of generation jobs
+
+- The server retries an interrupted generation job itself, at most twice. `resume_resubmit` is
+  sent only for a job whose stored recording is gone, so the client has to upload it again.
+- The server keeps the uploaded recording, encrypted, only until the job ends (completed or
+  finally failed). Anything older than 24 hours is deleted, whatever the job's state.
 - Status codes: 401 refreshes the token and retries; other non-2xx are retried on the next attempt.
 
 ### `GET /guides/{guide_id}/export/{file}`
@@ -200,3 +234,7 @@ Source: `src-tauri/src/network/loopback.rs:67-68`. The loopback listener answers
 The `server-contract` job (`.github/workflows/release.yml:17`) holds the release tag until
 production serves what the build needs; a new endpoint the app depends on gets a line there.
 Whether a change may break older clients is set by the contract phase line in `AGENTS.md`.
+
+Under way: queued and asynchronous generation (`Prefer: respond-async`, `GET /generate/incomplete`,
+server-side retries and retention). Contract first (#146), then the server, then the recorder
+(#147).
