@@ -199,6 +199,29 @@ fn a_focused_field_is_dropped_after_two_checks_that_miss_it() {
     assert!(out.masks.is_empty(), "{:?}", out.masks);
 }
 
+/// The #144 hands-on run: the password is typed (focus, and the queries
+/// while typing find the field), Enter reloads the page with a banner that
+/// pushes the field down, and two checks after the reload find it only at
+/// its new place. The old place is gone: masking it covered the user name
+/// field and flagged the next step.
+#[test]
+fn a_focused_field_seen_while_typing_is_dropped_after_two_checks_after_the_reload() {
+    const MOVED: Rect = Rect::new(300, 380, 500, 410);
+    let c = checker(|_| QueryResult::Fields(vec![MOVED]));
+    warmed(&c, W, vec![FIELD]);
+    c.note_focused_field(W, FIELD);
+    let typing = Instant::now() + Duration::from_millis(1);
+    completed(&c, W, typing, vec![FIELD]);
+    completed(&c, W, typing + WARM_UP_GAP, vec![FIELD]);
+    let reloaded = typing + 3 * WARM_UP_GAP;
+    completed(&c, W, reloaded, vec![MOVED]);
+    completed(&c, W, reloaded + WARM_UP_GAP, vec![MOVED]);
+    let pixels_at = reloaded + 2 * WARM_UP_GAP;
+    let out = c.check(&one_window(), &[], pixels_at, pixels_at, false);
+    assert_eq!(out.masks, vec![MOVED]);
+    assert!(out.flags.is_empty(), "{:?}", out.flags);
+}
+
 #[test]
 fn a_new_field_found_by_the_fresh_query_is_masked_and_flagged() {
     let c = checker(|_| QueryResult::Fields(vec![FIELD]));

@@ -47,7 +47,8 @@ impl Entry {
     /// Every field that may be on pixels taken after the trigger at `t`: the
     /// last query before `t`, every query after it (a field that showed up
     /// later is masked too; masking too much is safe), and each focused field
-    /// until two queries after its focus, both before `t`, have found it gone.
+    /// until two queries after its focus and after the last query that found
+    /// it, both before `t`, have found it gone.
     ///
     /// Keyed on the trigger, not the pixel read (#66, ADR 0002): nothing
     /// completed after the trigger removes a field.
@@ -65,12 +66,17 @@ impl Entry {
             }
         }
         for (at, field) in &self.focused {
-            let confirmed_gone = Self::checked_between(&self.completions, Some(*at), t)
-                && self
-                    .completions
-                    .iter()
-                    .filter(|(c, _)| *c > *at && *c <= t)
-                    .all(|(_, f)| !f.contains(field));
+            // Counted from the last query that still found it, not from the
+            // focus: the queries while the password is typed find the field,
+            // and after a reload it is gone from where it was (#144 run).
+            let last_seen = self
+                .completions
+                .iter()
+                .filter(|(c, f)| *c > *at && *c <= t && f.contains(field))
+                .map(|(c, _)| *c)
+                .max()
+                .unwrap_or(*at);
+            let confirmed_gone = Self::checked_between(&self.completions, Some(last_seen), t);
             if !confirmed_gone {
                 add(field);
             }
