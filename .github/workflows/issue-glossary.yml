@@ -13,7 +13,6 @@ on:
 
 permissions:
   contents: read
-  issues: write
 
 concurrency:
   group: issue-glossary-${{ github.event.issue.number }}
@@ -22,9 +21,14 @@ concurrency:
 jobs:
   check:
     name: Issue uses glossary terms
+    permissions:
+      contents: read
+      issues: write
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Check the title and body
         id: check

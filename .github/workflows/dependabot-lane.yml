@@ -12,13 +12,14 @@ on:
     types: [opened, reopened]
     branches: [main]
 
-permissions:
-  contents: write
-  pull-requests: write
+permissions: {}
 
 jobs:
   # required-checks: exempt -- labels and auto-merges Dependabot PRs, checks nothing
   dependabot-lane:
+    permissions:
+      contents: write
+      pull-requests: write
     if: >-
       github.event.pull_request.user.login == 'dependabot[bot]' &&
       !contains(github.event.pull_request.labels.*.name, 'agent:deps') &&

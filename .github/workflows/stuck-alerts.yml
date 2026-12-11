@@ -12,16 +12,18 @@ on:
 
 permissions:
   contents: read
-  issues: write
-  pull-requests: read
-  # Listing Dependabot alerts needs `vulnerability-alerts: read`
-  # (`security-events` covers code scanning only). actionlint doesn't know this
-  # scope yet; run it with -ignore 'unknown permission scope "vulnerability-alerts"'.
-  vulnerability-alerts: read
 
 jobs:
   stuck-alerts:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: read
+      # Listing Dependabot alerts needs `vulnerability-alerts: read`
+      # (`security-events` covers code scanning only). actionlint doesn't know this
+      # scope yet; run it with -ignore 'unknown permission scope "vulnerability-alerts"'.
+      vulnerability-alerts: read
 
     steps:
       - name: Report stuck Dependabot alerts
