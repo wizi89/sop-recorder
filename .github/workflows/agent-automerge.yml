@@ -12,13 +12,14 @@ on:
     types: [labeled]
     branches: [main]
 
-permissions:
-  contents: write
-  pull-requests: write
+permissions: {}
 
 jobs:
   # required-checks: exempt -- enables or disables auto-merge, checks nothing
   agent-automerge:
+    permissions:
+      contents: write
+      pull-requests: write
     if: >-
       startsWith(github.event.pull_request.head.ref, 'agent/') &&
       github.event.pull_request.head.repo.full_name == github.repository
