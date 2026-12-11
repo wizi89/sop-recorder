@@ -16,7 +16,7 @@ pub fn snapshot(_click: Option<(i32, i32)>) -> Option<Snapshot> {
 
 #[cfg(windows)]
 mod windows_impl {
-    use super::super::window_area::{see_through, Rect, Snapshot, WindowInfo};
+    use super::super::window_area::{see_through, takes_no_focus, Rect, Snapshot, WindowInfo};
     use std::ffi::c_void;
     use windows::core::PCWSTR;
     use windows::Win32::Foundation::{
@@ -169,6 +169,7 @@ mod windows_impl {
             transparent: unsure || click_through,
             click_through,
             excluded: affinity != WDA_NONE.0,
+            focusless: takes_no_focus(ex_style),
         })
     }
 }

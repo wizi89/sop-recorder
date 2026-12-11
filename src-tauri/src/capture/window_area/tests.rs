@@ -319,4 +319,5 @@ fn a_foreground_change_during_the_pixel_read_is_reported() {
     assert!(merge(&before, &after).foreground_changed);
 }
 
+mod focusless;
 mod masking;

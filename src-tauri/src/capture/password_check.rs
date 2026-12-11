@@ -11,6 +11,9 @@ use std::time::{Duration, Instant};
 
 use super::window_area::{visible_fields, Rect};
 
+mod entry;
+use entry::Entry;
+
 /// Per-step budget in the active window mode: one to three windows, a first
 /// query on Chromium up to about 400 ms (spike, design.md).
 pub const ACTIVE_WINDOW_BUDGET: Duration = Duration::from_millis(500);
@@ -34,6 +37,12 @@ pub const WARM_UP_GAP: Duration = Duration::from_millis(100);
 /// When the extra warm-up after a step runs, counted from its trigger (#66): a
 /// slow page has loaded by then, and the next step is checked against it.
 pub const LATE_WARM_UP: Duration = Duration::from_millis(1500);
+/// A page that changed is read again once it has been quiet this long (#129):
+/// a reload or an error banner moves the fields after the late warm-up.
+pub const PAGE_QUIET: Duration = Duration::from_millis(250);
+/// ...and no later than this after the first change of a burst, so a page
+/// that never stops changing (a caret, an animation) is still read.
+pub const PAGE_CHANGE_MAX_WAIT: Duration = Duration::from_secs(1);
 
 /// What one query of one window found.
 #[derive(Debug, Clone, PartialEq)]
@@ -69,79 +78,6 @@ impl<F: Fn(isize) -> QueryResult + Send + Sync> FieldQuery for F {
 /// check without pushing out the completion from before the trigger (#66).
 const KEPT_COMPLETIONS: usize = 16;
 
-/// What the recorder knows about one window's password fields (D5).
-///
-/// Every result is kept with its time, never overwritten: a step's check needs
-/// what was known at its trigger, and a query that finishes after the trigger
-/// (a submitted login, the field gone) must not erase the field the pixels
-/// still show.
-#[derive(Debug, Clone, Default)]
-struct Entry {
-    /// The latest completed queries and what each found, oldest first.
-    completions: Vec<(Instant, Vec<Rect>)>,
-    /// Fields reported by focus, with when.
-    focused: Vec<(Instant, Rect)>,
-}
-
-impl Entry {
-    /// Two completed queries at least `WARM_UP_GAP` apart before `t` (A2).
-    fn checked_before(&self, t: Instant) -> bool {
-        Self::checked_between(&self.completions, None, t)
-    }
-
-    /// Two completed queries at least `WARM_UP_GAP` apart, after `since`
-    /// (when given) and not after `t`.
-    fn checked_between(
-        completions: &[(Instant, Vec<Rect>)],
-        since: Option<Instant>,
-        t: Instant,
-    ) -> bool {
-        let done: Vec<Instant> = completions
-            .iter()
-            .map(|(c, _)| *c)
-            .filter(|c| *c <= t && since.is_none_or(|s| *c > s))
-            .collect();
-        match (done.first(), done.last()) {
-            (Some(first), Some(last)) => done.len() >= 2 && *last - *first >= WARM_UP_GAP,
-            _ => false,
-        }
-    }
-
-    /// Every field that may be on pixels taken after the trigger at `t`: the
-    /// last query before `t`, every query after it (a field that showed up
-    /// later is masked too; masking too much is safe), and each focused field
-    /// until two queries after its focus, both before `t`, have found it gone.
-    ///
-    /// Keyed on the trigger, not the pixel read (#66, ADR 0002): nothing
-    /// completed after the trigger removes a field.
-    fn fields_at(&self, t: Instant) -> Vec<Rect> {
-        let mut fields: Vec<Rect> = Vec::new();
-        let mut add = |f: &Rect| {
-            if !fields.contains(f) {
-                fields.push(*f);
-            }
-        };
-        let last_before = self.completions.iter().rposition(|(c, _)| *c <= t);
-        for (i, (c, found)) in self.completions.iter().enumerate() {
-            if Some(i) == last_before || *c > t {
-                found.iter().for_each(&mut add);
-            }
-        }
-        for (at, field) in &self.focused {
-            let confirmed_gone = Self::checked_between(&self.completions, Some(*at), t)
-                && self
-                    .completions
-                    .iter()
-                    .filter(|(c, _)| *c > *at && *c <= t)
-                    .all(|(_, f)| !f.contains(field));
-            if !confirmed_gone {
-                add(field);
-            }
-        }
-        fields
-    }
-}
-
 /// The outcome of one step's check.
 #[derive(Debug, Default, PartialEq)]
 pub struct CheckOutcome {
@@ -160,6 +96,11 @@ pub struct Checker {
     /// Every query still running: id, window, deadline.
     running: Mutex<Vec<(u64, isize, Instant)>>,
     next_id: AtomicU64,
+    /// Windows whose page changed and is not read yet: first and last change.
+    changes: Mutex<HashMap<isize, (Instant, Instant)>>,
+    /// Windows whose page changed while a query on them was running: they
+    /// are warmed up again when it ends, so the change is not lost.
+    pending: Mutex<Vec<isize>>,
 }
 
 impl Checker {
@@ -170,6 +111,8 @@ impl Checker {
             cache: Mutex::new(HashMap::new()),
             running: Mutex::new(Vec::new()),
             next_id: AtomicU64::new(0),
+            changes: Mutex::new(HashMap::new()),
+            pending: Mutex::new(Vec::new()),
         })
     }
 
@@ -198,17 +141,31 @@ impl Checker {
 
     /// One query, registered while it runs and recorded in the cache when it
     /// completes with fields. It counts as abandoned once `allowed` has passed.
-    fn run_query(&self, hwnd: isize, allowed: Duration) -> QueryResult {
+    fn run_query(self: &Arc<Self>, hwnd: isize, allowed: Duration) -> QueryResult {
         let id = self.next_id.fetch_add(1, Ordering::SeqCst);
         self.running
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .push((id, hwnd, Instant::now() + allowed));
         let result = self.query.query(hwnd);
-        self.running
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .retain(|(i, _, _)| *i != id);
+        // Under the `running` lock, so a change queued by `page_changed`
+        // lands either before this check or while the window is still busy.
+        let was_pending = {
+            let mut running = self.running.lock().unwrap_or_else(|e| e.into_inner());
+            running.retain(|(i, _, _)| *i != id);
+            if running.iter().any(|(_, h, _)| *h == hwnd) {
+                false
+            } else {
+                let mut pending = self.pending.lock().unwrap_or_else(|e| e.into_inner());
+                let was_pending = pending.contains(&hwnd);
+                pending.retain(|h| *h != hwnd);
+                was_pending
+            }
+        };
+        if was_pending {
+            log::debug!("Password check: window {hwnd:#x} changed during a query, warming up");
+            self.warm_up(hwnd);
+        }
         if let QueryResult::Fields(fields) = &result {
             let mut cache = self.cache.lock().unwrap_or_else(|e| e.into_inner());
             let entry = cache.entry(hwnd).or_default();
@@ -227,13 +184,7 @@ impl Checker {
         if self.abandoned() >= ABANDONED_CAP {
             return;
         }
-        let busy = self
-            .running
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .iter()
-            .any(|(_, h, _)| *h == hwnd);
-        if busy {
+        if self.busy(hwnd) {
             return;
         }
         let checker = self.clone();
@@ -241,6 +192,70 @@ impl Checker {
             if let QueryResult::Fields(_) = checker.run_query(hwnd, WARM_UP_DEADLINE) {
                 std::thread::sleep(WARM_UP_GAP);
                 checker.run_query(hwnd, WARM_UP_DEADLINE);
+            }
+        });
+    }
+
+    /// A query of this window is running.
+    fn busy(&self, hwnd: isize) -> bool {
+        self.running
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .iter()
+            .any(|(_, h, _)| *h == hwnd)
+    }
+
+    /// The page in a window changed (#129): a reload, a banner, a field
+    /// moved. The window is warmed up once the changes pause for
+    /// `PAGE_QUIET`, at most `PAGE_CHANGE_MAX_WAIT` after the first, so the
+    /// next step is checked against the page as it is now. A change while a
+    /// query on the window runs is warmed up after that query.
+    pub fn page_changed(self: &Arc<Self>, hwnd: isize) {
+        let now = Instant::now();
+        {
+            let mut changes = self.changes.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some((_, last)) = changes.get_mut(&hwnd) {
+                *last = now;
+                return;
+            }
+            changes.insert(hwnd, (now, now));
+        }
+        let checker = self.clone();
+        std::thread::spawn(move || {
+            loop {
+                let wait = {
+                    let mut changes = checker.changes.lock().unwrap_or_else(|e| e.into_inner());
+                    let (first, last) = changes[&hwnd];
+                    let due = (last + PAGE_QUIET).min(first + PAGE_CHANGE_MAX_WAIT);
+                    let wait = due.saturating_duration_since(Instant::now());
+                    if wait.is_zero() {
+                        changes.remove(&hwnd);
+                    }
+                    wait
+                };
+                if wait.is_zero() {
+                    break;
+                }
+                std::thread::sleep(wait);
+            }
+            // Checked and queued under the `running` lock, so the running
+            // query cannot end in between and miss the queued window.
+            let queued = {
+                let running = checker.running.lock().unwrap_or_else(|e| e.into_inner());
+                let busy = running.iter().any(|(_, h, _)| *h == hwnd);
+                if busy {
+                    let mut pending = checker.pending.lock().unwrap_or_else(|e| e.into_inner());
+                    if !pending.contains(&hwnd) {
+                        pending.push(hwnd);
+                    }
+                }
+                busy
+            };
+            if queued {
+                log::debug!("Password check: window {hwnd:#x} changed, warm-up queued");
+            } else {
+                log::debug!("Password check: window {hwnd:#x} changed, warming up");
+                checker.warm_up(hwnd);
             }
         });
     }
@@ -259,14 +274,16 @@ impl Checker {
     }
 
     /// Check one step: `windows` are those visible in its saved area with
-    /// their visible parts (D4), `trigger_at` is when its click or Return key
-    /// arrived, `pixels_at` is when its pixels were read.
+    /// their visible parts (D4), `focusless` those of them that never take
+    /// focus (`window_area::focusless_windows`), `trigger_at` is when its
+    /// click or Return key arrived, `pixels_at` is when its pixels were read.
     ///
     /// Masks the union of cached and fresh fields (D5) and flags every case
     /// where a field may have been missed.
     pub fn check(
         self: &Arc<Self>,
         windows: &[(isize, Vec<Rect>)],
+        focusless: &[isize],
         trigger_at: Instant,
         pixels_at: Instant,
         foreground_changed: bool,
@@ -293,8 +310,11 @@ impl Checker {
                 .map(|(h, _)| (*h, cache.get(h).cloned().unwrap_or_default()))
                 .collect()
         };
+        // A window that never takes focus (a hover card, a tooltip) cannot
+        // have a password typed into it, so it is not held to "checked
+        // twice" (#129). It is still queried below, and its fields masked.
         for (hwnd, _) in windows {
-            if !cached[hwnd].checked_before(pixels_at) {
+            if !focusless.contains(hwnd) && !cached[hwnd].checked_before(pixels_at) {
                 flags.push(format!(
                     "window {hwnd:#x} had not been checked twice before the step"
                 ));

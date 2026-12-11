@@ -94,6 +94,9 @@ pub struct WindowInfo {
     pub click_through: bool,
     /// Display affinity other than `WDA_NONE`: absent from the pixels.
     pub excluded: bool,
+    /// `WS_EX_NOACTIVATE`: never takes focus, so nothing is typed into it
+    /// (a hover card, a tooltip, a link status bubble; #129).
+    pub focusless: bool,
 }
 
 impl Default for Rect {
@@ -154,6 +157,15 @@ pub fn see_through(ex_style: u32) -> bool {
     ex_style & SEE_THROUGH_EX_STYLES != 0
 }
 
+/// `WS_EX_NOACTIVATE`. `WS_EX_TOOLWINDOW` alone does not count: a tool
+/// window can take focus.
+const NO_ACTIVATE: u32 = 0x0800_0000;
+
+/// Whether a window never takes focus: the `focusless` of `WindowInfo`.
+pub fn takes_no_focus(ex_style: u32) -> bool {
+    ex_style & NO_ACTIVATE != 0
+}
+
 /// Whether a window certainly hides what is below it (D4). Anything that may
 /// let the lower window show through counts as not hiding it, so an error
 /// here over-masks rather than leaks.
@@ -205,6 +217,24 @@ pub fn visible_windows(geometry: &Geometry, shown: &[Rect]) -> Vec<(isize, Vec<R
                 }
             }
             None => out.push((hwnd, parts)),
+        }
+    }
+    out
+}
+
+/// The windows that never take focus in any snapshot they appear in, for
+/// the password check (#129): no password is typed into them, so they are
+/// not held to "checked twice". Focusless in one snapshot only does not
+/// count.
+pub fn focusless_windows(geometry: &Geometry) -> Vec<isize> {
+    let mut out = Vec::new();
+    for w in geometry.snapshots.iter().flat_map(|s| &s.windows) {
+        let always = geometry
+            .snapshots
+            .iter()
+            .all(|s| s.get(w.hwnd).is_none_or(|x| x.focusless));
+        if always && !out.contains(&w.hwnd) {
+            out.push(w.hwnd);
         }
     }
     out
