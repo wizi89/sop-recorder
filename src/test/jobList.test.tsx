@@ -33,6 +33,12 @@ describe("JobList", () => {
     expect(container).toBeEmptyDOMElement();
   });
 
+  it("shows nothing before the first answer arrives", () => {
+    mockInvoke.mockReturnValue(new Promise(() => {}));
+    const { container } = render(<JobList onResend={vi.fn()} />);
+    expect(container).toBeEmptyDOMElement();
+  });
+
   it("lists each job by title with its state (AC1, AC2)", async () => {
     mockInvoke.mockResolvedValue([
       job({ job_id: "a", guide_title: "Erste", state: "queued" }),
@@ -44,7 +50,7 @@ describe("JobList", () => {
     expect(screen.getByText("In Bearbeitung")).toBeInTheDocument();
     expect(screen.getByText("Erste")).toBeInTheDocument();
     expect(screen.getAllByText("wird verarbeitet")).toHaveLength(2);
-    expect(screen.getByText("fertig")).toBeInTheDocument();
+    expect(screen.getByText("fertig")).not.toHaveClass("text-error");
     expect(screen.queryByText("erneut senden")).not.toBeInTheDocument();
   });
 
@@ -54,7 +60,7 @@ describe("JobList", () => {
     ]);
     render(<JobList onResend={vi.fn()} />);
     await flush();
-    expect(screen.getByText("fehlgeschlagen")).toBeInTheDocument();
+    expect(screen.getByText("fehlgeschlagen")).toHaveClass("text-error");
     expect(screen.getByText("PII gefunden: E-Mail {x}")).toBeInTheDocument();
   });
 
