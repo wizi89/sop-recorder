@@ -31,6 +31,7 @@ const de = {
   "status.ready": "Bereit",
   "status.start": "Aufnahme starten",
   "status.stop": "Aufnahme stoppen",
+  "status.starting": "Aufnahme startet...",
   "status.done_uploaded": "Fertig! Gespeichert und hochgeladen",
   "status.no_clicks":
     "Keine Screenshots aufgezeichnet. Bitte erneut versuchen.",

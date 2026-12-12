@@ -31,6 +31,36 @@ describe("useRecorder", () => {
     expect(mockInvoke).toHaveBeenCalledWith("start_recording");
   });
 
+  it("ignores stop and cancel while the start is still pending", async () => {
+    // A slow microphone keeps start_recording pending for seconds; a stop
+    // sent then ended the recording the moment it started (#155).
+    let finishStart: () => void = () => {};
+    mockInvoke.mockImplementation((cmd: string) =>
+      cmd === "start_recording"
+        ? new Promise<void>((resolve) => {
+            finishStart = resolve;
+          })
+        : Promise.resolve({ output_dir: "x", failed_captures: 0 }),
+    );
+    const { result } = renderHook(() => useRecorder());
+
+    let started: Promise<void> = Promise.resolve();
+    act(() => {
+      started = result.current.start();
+    });
+    await act(async () => {
+      await result.current.stop();
+      await result.current.cancel();
+    });
+    expect(mockInvoke).not.toHaveBeenCalledWith("stop_recording");
+
+    await act(async () => {
+      finishStart();
+      await started;
+    });
+    expect(result.current.status).toBe("recording");
+  });
+
   it("stop transitions to review, then confirmGeneration completes to done", async () => {
     const outputDir = "C:\\Users\\test\\output";
     const stopped = { output_dir: outputDir, failed_captures: 0 };

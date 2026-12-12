@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { emit, listen } from "@tauri-apps/api/event";
+import { ask } from "@tauri-apps/plugin-dialog";
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { LoginScreen } from "../components/LoginScreen";
@@ -340,12 +341,44 @@ describe("RecordingBar", () => {
   });
 
   it("emits bar:stop when the stop button is clicked", async () => {
+    vi.mocked(listen).mockImplementation((async (
+      event: string,
+      handler: unknown,
+    ) => {
+      if (event === "recording:started") {
+        (handler as (e: { payload: null }) => void)({ payload: null });
+      }
+      return () => {};
+    }) as unknown as typeof listen);
+
     render(<RecordingBar />);
 
     await userEvent.click(
-      screen.getByRole("button", { name: /aufnahme stoppen/i }),
+      await screen.findByRole("button", { name: /aufnahme stoppen/i }),
     );
     expect(emit).toHaveBeenCalledWith("bar:stop");
+  });
+
+  it("offers no stop or cancel while the recording is still starting", async () => {
+    // The bar is shown before the microphone opens, which can take seconds.
+    // A stop clicked then waited in Rust and ended the recording the moment
+    // it started, with no steps (#155).
+    render(<RecordingBar />);
+
+    const starting = screen.getByRole("button", {
+      name: /aufnahme startet/i,
+    });
+    expect(starting).toBeDisabled();
+    expect(
+      screen.queryByRole("button", { name: /aufnahme stoppen/i }),
+    ).not.toBeInTheDocument();
+    const cancel = screen.getByRole("button", { name: /abbrechen/i });
+    expect(cancel).toBeDisabled();
+
+    await userEvent.click(starting);
+    await userEvent.click(cancel);
+    expect(emit).not.toHaveBeenCalled();
+    expect(ask).not.toHaveBeenCalled();
   });
 
   it("emits bar:undo when the undo button is enabled and clicked", async () => {
