@@ -196,6 +196,18 @@ describe("RecorderScreen", () => {
     ).toBeInTheDocument();
   });
 
+  it("after a hand-off says the recording is processed and offers the next one", () => {
+    render(<RecorderScreen {...defaults} statusMessage="handed_off" />);
+    expect(
+      screen.getByText(
+        "Deine Aufnahme wird verarbeitet. Du kannst weiterarbeiten.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /aufnahme starten/i }),
+    ).toBeInTheDocument();
+  });
+
   it("shows done message and open folder button", () => {
     render(<RecorderScreen {...defaults} status="done" />);
     expect(screen.getByText(/fertig/i)).toBeInTheDocument();

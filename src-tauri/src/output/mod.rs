@@ -1,3 +1,4 @@
+pub mod job;
 pub mod markdown;
 pub mod pending;
 pub mod redactions;

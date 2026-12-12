@@ -179,7 +179,19 @@ export function useRecorder() {
     }));
     generatingRef.current = true;
     try {
-      await runGeneration(dir);
+      const outcome = await runGeneration(dir);
+      if (outcome === "handed_off") {
+        // The guide is saved into the folder when the job ends; the user
+        // goes on now. No folder is kept for retry: it is on the server.
+        outputDirRef.current = null;
+        setState((s) => ({
+          ...s,
+          status: "idle" as const,
+          outputDir: null,
+          statusMessage: "handed_off",
+        }));
+        return;
+      }
       setState((s) => ({ ...s, status: "done" as const, statusMessage: "" }));
     } catch (e) {
       const msg = String(e);

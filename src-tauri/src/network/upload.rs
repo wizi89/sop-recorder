@@ -2,7 +2,11 @@ use reqwest::multipart;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use crate::output::step_meta::{self, CaptureScope, PasswordCheck, StepMeta};
+use crate::output::step_meta::StepMeta;
+
+mod capture_counts;
+
+use capture_counts::capture_counts;
 
 const UPLOAD_TIMEOUT_SECS: u64 = 300;
 
@@ -17,63 +21,19 @@ pub struct UploadScreenshot {
     pub bytes: Vec<u8>,
 }
 
-/// How the uploaded screenshots were protected, counted per value
-/// (privacy-capture D9), and how many came from a partial window list. Taken
-/// from the sidecars next to the PNGs, never from settings, so a regenerated or legacy folder reports what its files say; a
-/// screenshot without a sidecar counts as `unknown`.
-///
-/// `steps` are those sidecars, already read by the caller, when they pair one
-/// to one with the screenshots; only when they do not is the folder read
-/// again, to count the screenshots that have one.
-fn capture_counts(
-    screenshots: &[UploadScreenshot],
-    steps: Option<&[StepMeta]>,
-) -> (serde_json::Value, serde_json::Value, usize) {
-    let mut scopes = serde_json::Map::new();
-    for scope in [
-        CaptureScope::Window,
-        CaptureScope::Monitor,
-        CaptureScope::MonitorFallback,
-        CaptureScope::Unknown,
-    ] {
-        scopes.insert(scope.as_str().into(), 0.into());
-    }
-    let mut checks = serde_json::Map::new();
-    for check in [
-        PasswordCheck::Ok,
-        PasswordCheck::Flagged,
-        PasswordCheck::Off,
-        PasswordCheck::Unknown,
-    ] {
-        checks.insert(check.as_str().into(), 0.into());
-    }
-    let records: Vec<StepMeta> = match steps {
-        Some(steps) if steps.len() == screenshots.len() => steps.to_vec(),
-        _ => {
-            // Every screenshot of an upload lives in one `screenshots` folder.
-            let dir = screenshots
-                .first()
-                .and_then(|shot| shot.path.parent())
-                .unwrap_or(Path::new("."));
-            let orders: Vec<u32> = screenshots.iter().map(|shot| shot.order).collect();
-            step_meta::capture_records(dir, &orders)
-        }
-    };
-    for meta in &records {
-        for (map, key) in [
-            (&mut scopes, meta.capture_scope.as_str()),
-            (&mut checks, meta.password_check.as_str()),
-        ] {
-            let count = map[key].as_u64().unwrap_or(0) + 1;
-            map.insert(key.into(), count.into());
-        }
-    }
-    let partial = records.iter().filter(|m| m.window_list_partial).count();
-    (scopes.into(), checks.into(), partial)
+/// What the server did with an accepted upload.
+#[derive(Debug)]
+pub enum Accepted {
+    /// `202`: the job is queued and no stream is opened; its result is
+    /// fetched later from `GET /generate/{job_id}/result`.
+    HandedOff { job_id: String },
+    /// Any other 2xx: a server that ignores `Prefer: respond-async` answers
+    /// with the SSE stream, read by `sse::consume_sse_stream`.
+    Stream(reqwest::Response),
 }
 
-/// Upload audio + screenshots to the generation endpoint.
-/// Returns the SSE stream URL or response.
+/// Upload audio + screenshots to the generation endpoint, asking for
+/// asynchronous generation (`Prefer: respond-async`).
 // ponytail: ten real parameters, not an abstraction waiting to happen.
 #[allow(
     clippy::too_many_arguments,
@@ -90,7 +50,7 @@ pub async fn upload_multipart(
     generation_model: &str,
     steps: Option<&[StepMeta]>,
     pipeline_id: Option<&str>,
-) -> Result<reqwest::Response, String> {
+) -> Result<Accepted, String> {
     let base_url = api_url.unwrap_or_else(|| super::auth::api_url_for_target(None));
     let url = format!("{}/generate", base_url);
 
@@ -161,6 +121,7 @@ pub async fn upload_multipart(
     let req = client
         .post(&url)
         .header("Authorization", format!("Bearer {}", access_token))
+        .header("Prefer", "respond-async")
         .multipart(form);
 
     let response = req.send().await.map_err(|e| {
@@ -198,10 +159,29 @@ pub async fn upload_multipart(
         });
     }
 
-    // For SSE, we need to return the response to stream events
-    // Re-send as SSE request... actually the /generate endpoint returns SSE directly
-    // So we return the response for the SSE consumer
-    Ok(response)
+    if status == reqwest::StatusCode::ACCEPTED {
+        let body: serde_json::Value = response.json().await.unwrap_or_default();
+        return match body["job_id"].as_str().filter(|id| !id.is_empty()) {
+            Some(job_id) => Ok(Accepted::HandedOff {
+                job_id: job_id.to_string(),
+            }),
+            None => Err(format!("{NO_JOB_ID} {body}")),
+        };
+    }
+    Ok(Accepted::Stream(response))
+}
+
+/// A 202 whose body names no job: the server queued one all the same.
+const NO_JOB_ID: &str = "Server accepted the upload without a job id (202):";
+
+/// 429, 5xx and network errors are worth another attempt. Other 4xx are not,
+/// and 401 goes back at once so the caller can refresh the token and retry. A
+/// 202 without a job id is not: the server queued a job, and sending the
+/// recording again would queue a second.
+fn is_retryable(error: &str) -> bool {
+    !(error.contains("(401)")
+        || (error.contains("(4") && !error.contains("(429)"))
+        || error.starts_with(NO_JOB_ID))
 }
 
 /// Retry logic with exponential backoff for transient errors.
@@ -222,7 +202,7 @@ pub async fn upload_with_retry(
     generation_model: &str,
     steps: Option<&[StepMeta]>,
     pipeline_id: Option<&str>,
-) -> Result<reqwest::Response, String> {
+) -> Result<Accepted, String> {
     let mut last_err = String::new();
     let delays = [1, 2, 4]; // seconds
 
@@ -245,14 +225,7 @@ pub async fn upload_with_retry(
             Err(e) => {
                 last_err = e.clone();
 
-                // Don't retry 4xx errors (except 429 rate-limit and
-                // 401 auth errors, which the caller can recover from
-                // by refreshing the token).
-                if e.contains("(4") && !e.contains("(429)") && !e.contains("(401)") {
-                    return Err(e);
-                }
-                // 401: return immediately so the caller can refresh and retry
-                if e.contains("(401)") {
+                if !is_retryable(&e) {
                     return Err(e);
                 }
 
@@ -276,157 +249,117 @@ pub async fn upload_with_retry(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::output::step_meta::write_sidecar;
-    use tempfile::tempdir;
+    use std::io::{BufRead, BufReader, Read, Write};
+    use std::net::TcpListener;
+    use std::sync::mpsc;
 
-    fn recording(
-        dir: &Path,
-        steps: &[(u32, Option<(CaptureScope, PasswordCheck)>)],
-    ) -> Vec<(u32, PathBuf)> {
-        steps
-            .iter()
-            .map(|(order, record)| {
-                let png = dir.join(format!("step_{:02}.png", order));
-                std::fs::write(&png, b"png").unwrap();
-                if let Some((capture_scope, password_check)) = record {
-                    write_sidecar(
-                        dir,
-                        &StepMeta {
-                            order: *order,
-                            capture_scope: *capture_scope,
-                            password_check: *password_check,
-                            ..Default::default()
-                        },
-                    )
-                    .unwrap();
+    /// Answers one request with `status` and `body`, and hands back the
+    /// request's header lines. Reads the whole body first, so the client
+    /// never sees a reset mid-upload.
+    fn serve_once(
+        status: &'static str,
+        content_type: &'static str,
+        body: &'static str,
+    ) -> (String, mpsc::Receiver<Vec<String>>) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let (tx, rx) = mpsc::channel();
+        std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut reader = BufReader::new(stream.try_clone().unwrap());
+            let mut headers = Vec::new();
+            loop {
+                let mut line = String::new();
+                reader.read_line(&mut line).unwrap();
+                if line == "\r\n" || line.is_empty() {
+                    break;
                 }
-                (*order, png)
-            })
-            .collect()
+                headers.push(line.trim_end().to_ascii_lowercase());
+            }
+            let length: usize = headers
+                .iter()
+                .find_map(|h| h.strip_prefix("content-length: "))
+                .and_then(|n| n.parse().ok())
+                .unwrap_or(0);
+            let mut sink = vec![0; length];
+            reader.read_exact(&mut sink).unwrap();
+            let _ = tx.send(headers);
+            let response = format!(
+                "HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+            stream.write_all(response.as_bytes()).unwrap();
+        });
+        (format!("http://{addr}"), rx)
     }
 
-    fn shots(paths: &[(u32, PathBuf)]) -> Vec<UploadScreenshot> {
-        paths
-            .iter()
-            .map(|(order, path)| UploadScreenshot {
-                order: *order,
-                path: path.clone(),
-                bytes: Vec::new(),
-            })
-            .collect()
-    }
-
-    fn counts(paths: &[(u32, PathBuf)]) -> (serde_json::Value, serde_json::Value, usize) {
-        capture_counts(&shots(paths), None)
-    }
-
-    /// The spec's "default settings" scenario: five window steps, one flagged.
-    #[test]
-    fn a_normal_recording_is_counted_from_its_sidecars() {
-        let dir = tempdir().unwrap();
-        let mut steps: Vec<_> = (1..=4)
-            .map(|n| (n, Some((CaptureScope::Window, PasswordCheck::Ok))))
-            .collect();
-        steps.push((5, Some((CaptureScope::Window, PasswordCheck::Flagged))));
-        let (scopes, checks, _) = counts(&recording(dir.path(), &steps));
-        assert_eq!(scopes["window"], 5);
-        assert_eq!(scopes["unknown"], 0);
-        assert_eq!(checks["ok"], 4);
-        assert_eq!(checks["flagged"], 1);
-    }
-
-    /// Counted apart from the password checks, with masking off too (#57).
-    #[test]
-    fn steps_from_a_partial_window_list_are_counted() {
-        let dir = tempdir().unwrap();
-        for (order, partial) in [(1, true), (2, false), (3, true)] {
-            write_sidecar(
-                dir.path(),
-                &StepMeta {
-                    order,
-                    capture_scope: CaptureScope::Monitor,
-                    password_check: PasswordCheck::Off,
-                    window_list_partial: partial,
-                    ..Default::default()
-                },
-            )
-            .unwrap();
-            std::fs::write(dir.path().join(format!("step_{order:02}.png")), b"png").unwrap();
-        }
-        let paths: Vec<_> = (1..=3)
-            .map(|n| (n, dir.path().join(format!("step_{n:02}.png"))))
-            .collect();
-        let (_, checks, partial) = counts(&paths);
-        assert_eq!(partial, 2);
-        assert_eq!(checks["off"], 3);
-        assert_eq!(checks["flagged"], 0);
-    }
-
-    #[test]
-    fn regenerating_a_folder_reports_the_same_counts() {
-        let dir = tempdir().unwrap();
-        let paths = recording(
-            dir.path(),
-            &[
-                (1, Some((CaptureScope::Monitor, PasswordCheck::Off))),
-                (2, Some((CaptureScope::MonitorFallback, PasswordCheck::Ok))),
-            ],
-        );
-        assert_eq!(counts(&paths), counts(&paths));
-        assert_eq!(counts(&paths).0["monitor_fallback"], 1);
-    }
-
-    /// The upload counts from the sidecars it already read for
-    /// `metadata.steps`, and gets what reading the folder again would give.
-    #[test]
-    fn counting_from_the_steps_already_read_matches_the_folder() {
-        let dir = tempdir().unwrap();
-        let paths = recording(
-            dir.path(),
-            &[
-                (1, Some((CaptureScope::Window, PasswordCheck::Ok))),
-                (
-                    3,
-                    Some((CaptureScope::MonitorFallback, PasswordCheck::Flagged)),
-                ),
-            ],
-        );
-        let steps = step_meta::read_all(dir.path());
-        assert_eq!(capture_counts(&shots(&paths), Some(&steps)), counts(&paths));
-    }
-
-    #[test]
-    fn a_legacy_folder_reports_unknown() {
-        let dir = tempdir().unwrap();
-        std::fs::write(
-            dir.path().join("step_01.json"),
-            r#"{"order":1,"timestamp_seconds":1.0,"click_x":null,"click_y":null,"trigger":"enter_key"}"#,
+    async fn upload(url: &str) -> Result<Accepted, String> {
+        let dir = tempfile::tempdir().unwrap();
+        let audio = dir.path().join("recording.wav");
+        std::fs::write(&audio, b"RIFF").unwrap();
+        let shots = [UploadScreenshot {
+            order: 1,
+            path: dir.path().join("step_01.png"),
+            bytes: b"png".to_vec(),
+        }];
+        upload_multipart(
+            "token",
+            &audio,
+            &shots,
+            "Rechnung buchen",
+            Some(url),
+            false,
+            1,
+            "model",
+            None,
+            None,
         )
-        .unwrap();
-        let paths = recording(dir.path(), &[(1, None), (2, None)]);
-        let (scopes, checks, _) = counts(&paths);
-        assert_eq!(scopes["unknown"], 2);
-        assert_eq!(checks["unknown"], 2);
+        .await
     }
 
-    #[test]
-    fn a_screenshot_without_a_sidecar_counts_as_unknown() {
-        let dir = tempdir().unwrap();
-        let paths = recording(
-            dir.path(),
-            &[
-                (1, Some((CaptureScope::Window, PasswordCheck::Ok))),
-                (2, None),
-            ],
+    #[tokio::test]
+    async fn a_202_hands_the_recording_off() {
+        let (url, headers) = serve_once(
+            "202 Accepted",
+            "application/json",
+            r#"{"job_id":"job-7","status":"processing"}"#,
         );
-        let (scopes, checks, _) = counts(&paths);
-        assert_eq!(
-            (scopes["window"].clone(), scopes["unknown"].clone()),
-            (1.into(), 1.into())
+
+        let accepted = upload(&url).await.expect("the upload is accepted");
+
+        assert!(
+            matches!(&accepted, Accepted::HandedOff { job_id } if job_id == "job-7"),
+            "{accepted:?}"
         );
-        assert_eq!(
-            (checks["ok"].clone(), checks["unknown"].clone()),
-            (1.into(), 1.into())
+        let headers = headers.recv().unwrap();
+        assert!(
+            headers.contains(&"prefer: respond-async".to_string()),
+            "{headers:?}"
         );
+    }
+
+    /// A server that ignores the header streams, as before.
+    #[tokio::test]
+    async fn any_other_2xx_is_the_sse_stream() {
+        let (url, _) = serve_once(
+            "200 OK",
+            "text/event-stream",
+            "event: status\ndata: {\"message\":\"x\"}\n\n",
+        );
+
+        let accepted = upload(&url).await.expect("the upload is accepted");
+
+        assert!(matches!(accepted, Accepted::Stream(_)), "{accepted:?}");
+    }
+
+    /// The server queued a job, so sending the recording again would make a
+    /// second one; without its id the app cannot follow it either.
+    #[tokio::test]
+    async fn a_202_without_a_job_id_is_an_error_that_is_not_retried() {
+        let (url, _) = serve_once("202 Accepted", "application/json", "{}");
+
+        let error = upload(&url).await.expect_err("no job id");
+
+        assert!(!is_retryable(&error), "{error}");
     }
 }

@@ -33,9 +33,10 @@ pub fn clear_pending(output_dir: &Path) {
 
 /// The newest recording that was stopped but never generated: a folder under
 /// `workflows_dir` with a pending.json written within `max_age` of `now`, and
-/// at least one captured step. Older markers are left alone -- an offer about
-/// a recording from months ago is noise, and the folder is still there to
-/// generate from by hand.
+/// at least one captured step, and no handed-off job other than a failed one
+/// (`job::has_live_job`): that recording is on the server already. Older
+/// markers are left alone -- an offer about a recording from months ago is
+/// noise, and the folder is still there to generate from by hand.
 pub fn find_pending(
     workflows_dir: &Path,
     now: std::time::SystemTime,
@@ -60,7 +61,7 @@ pub fn find_pending(
         .ok()?
         .filter_map(|e| e.ok())
         .map(|e| e.path())
-        .filter(|p| p.is_dir() && recent(p) && has_steps(p))
+        .filter(|p| p.is_dir() && recent(p) && has_steps(p) && !super::job::has_live_job(p))
         .collect();
 
     // Folder names start with the recording's timestamp, which sorts.
@@ -146,6 +147,33 @@ mod tests {
             std::time::SystemTime::now() + 8 * 24 * std::time::Duration::from_secs(3600);
 
         assert!(find_pending(base.path(), in_eight_days, WEEK).is_none());
+    }
+
+    /// Accepting the offer would upload the recording a second time while
+    /// its handed-off job runs or after it finished (#147 AC5).
+    #[test]
+    fn a_recording_with_a_job_is_offered_only_when_the_job_failed() {
+        use crate::output::job::{write_job, Job, JobState};
+        for (state, offered) in [
+            (JobState::Queued, false),
+            (JobState::Processing, false),
+            (JobState::Completed, false),
+            (JobState::Failed, true),
+        ] {
+            let base = tempdir().unwrap();
+            let dir = recording(base.path(), "SOP 2026-01-01");
+            let job = Job {
+                job_id: "job-1".into(),
+                guide_title: "SOP".into(),
+                created_at: "2026-01-01T10:00:00Z".into(),
+                state,
+                error: None,
+            };
+            write_job(&dir, &job).unwrap();
+
+            let found = find_pending(base.path(), std::time::SystemTime::now(), WEEK);
+            assert_eq!(found.is_some(), offered, "{state:?}");
+        }
     }
 
     #[test]

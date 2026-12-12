@@ -66,6 +66,36 @@ describe("useRecorder", () => {
     });
   });
 
+  it("a handed-off generation returns to idle at once, ready for the next recording", async () => {
+    const outputDir = "C:\\Users\\test\\output";
+    mockInvoke
+      .mockResolvedValueOnce(undefined) // start_recording
+      .mockResolvedValueOnce({ output_dir: outputDir, failed_captures: 0 })
+      .mockResolvedValueOnce("handed_off"); // run_generation
+
+    const { result } = renderHook(() => useRecorder());
+    await act(async () => {
+      await result.current.start();
+    });
+    await act(async () => {
+      await result.current.stop();
+    });
+    await act(async () => {
+      await result.current.confirmGeneration();
+    });
+
+    expect(result.current.status).toBe("idle");
+    expect(result.current.statusMessage).toBe("handed_off");
+    // Nothing to retry from: the recording is on the server.
+    expect(result.current.outputDir).toBeNull();
+
+    mockInvoke.mockResolvedValueOnce(undefined); // start_recording
+    await act(async () => {
+      await result.current.start();
+    });
+    expect(result.current.status).toBe("recording");
+  });
+
   it("cancelFromReview discards session and returns to idle", async () => {
     const outputDir = "C:\\Users\\test\\output";
     const stopped = { output_dir: outputDir, failed_captures: 0 };

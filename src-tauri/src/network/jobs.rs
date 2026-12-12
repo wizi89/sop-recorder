@@ -3,6 +3,25 @@ use std::time::Duration;
 use super::auth;
 use super::sse::SSEResultPayload;
 
+/// Why polling a job gave no result.
+#[derive(Debug, PartialEq, Eq)]
+pub enum JobError {
+    /// The server says the job failed (`failed` or `partial`): its `error`
+    /// text, German and meant for the user.
+    Failed(String),
+    /// The job may still be running: the attempts ran out, or the session
+    /// ended. Asking again later can still find its result.
+    Unfinished(String),
+}
+
+impl std::fmt::Display for JobError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            JobError::Failed(text) | JobError::Unfinished(text) => f.write_str(text),
+        }
+    }
+}
+
 /// Poll the server for a generation job's result.
 /// Returns the result once the job completes, or an error if it fails/times out.
 ///
@@ -19,7 +38,7 @@ pub async fn poll_job_result(
     api_url: Option<&str>,
     api_base: &str,
     max_attempts: u32,
-) -> Result<SSEResultPayload, String> {
+) -> Result<SSEResultPayload, JobError> {
     poll_with_backoff(
         initial_token,
         job_id,
@@ -56,14 +75,14 @@ async fn poll_with_backoff(
     api_base: &str,
     max_attempts: u32,
     backoff: fn(u32) -> Duration,
-) -> Result<SSEResultPayload, String> {
+) -> Result<SSEResultPayload, JobError> {
     let base_url = api_url.unwrap_or_else(|| super::auth::api_url_for_target(None));
     let url = format!("{}/generate/{}/result", base_url, job_id);
 
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(15))
         .build()
-        .map_err(|e| format!("HTTP client error: {}", e))?;
+        .map_err(|e| JobError::Unfinished(format!("HTTP client error: {}", e)))?;
 
     let mut token = initial_token.to_string();
     let mut last_error = String::from("no attempt was made");
@@ -117,7 +136,9 @@ async fn poll_with_backoff(
                 }
                 // Only a rejected refresh token means the session is over.
                 Ok(None) => {
-                    return Err("Sitzung abgelaufen. Bitte erneut anmelden.".into());
+                    return Err(JobError::Unfinished(
+                        "Sitzung abgelaufen. Bitte erneut anmelden.".into(),
+                    ));
                 }
                 // A refresh that failed on the network is as transient as
                 // the poll itself: try again on the next attempt.
@@ -198,7 +219,7 @@ async fn poll_with_backoff(
                     .get("error")
                     .and_then(|v| v.as_str())
                     .unwrap_or("Generation failed on server");
-                return Err(error.to_string());
+                return Err(JobError::Failed(error.to_string()));
             }
             _ => {
                 log::warn!("Poll: unexpected status '{}' for job {}", status, job_id);
@@ -207,10 +228,10 @@ async fn poll_with_backoff(
         }
     }
 
-    Err(format!(
+    Err(JobError::Unfinished(format!(
         "Generation job {} did not complete after {} poll attempts (last: {})",
         job_id, max_attempts, last_error
-    ))
+    )))
 }
 
 #[cfg(test)]
@@ -275,7 +296,7 @@ mod tests {
     const COMPLETED: &str =
         r##"{"status":"completed","markdown":"# Anleitung","job_id":"job-1","enriched":[]}"##;
 
-    async fn poll(url: &str, max_attempts: u32) -> Result<SSEResultPayload, String> {
+    async fn poll(url: &str, max_attempts: u32) -> Result<SSEResultPayload, JobError> {
         poll_with_backoff("token", "job-1", Some(url), url, max_attempts, no_wait).await
     }
 
@@ -305,7 +326,10 @@ mod tests {
     async fn an_unreachable_server_fails_after_every_attempt_naming_the_last_error() {
         let url = refused_url();
 
-        let error = poll(&url, 2).await.expect_err("nothing ever answers");
+        let error = poll(&url, 2)
+            .await
+            .expect_err("nothing ever answers")
+            .to_string();
 
         assert!(error.contains("job-1"), "{error}");
         assert!(error.contains("2 poll attempts"), "{error}");
@@ -320,8 +344,26 @@ mod tests {
         let url = serve(vec![Reply::Ok(processing), Reply::Ok(processing)]);
 
         let error = poll(&url, 2).await.expect_err("the job never finishes");
+        assert!(matches!(error, JobError::Unfinished(_)), "{error:?}");
+        let error = error.to_string();
 
         assert!(error.ends_with("(last: job still processing)"), "{error}");
+    }
+
+    /// A PII block in hand-off mode is a plain `failed` job; its text is
+    /// passed on, never parsed.
+    #[tokio::test]
+    async fn a_failed_job_ends_the_poll_with_the_servers_text() {
+        let url = serve(vec![Reply::Ok(
+            r#"{"status":"failed","error":"Personenbezogene Daten erkannt."}"#,
+        )]);
+
+        let error = poll(&url, 5).await.expect_err("the job failed");
+
+        assert_eq!(
+            error,
+            JobError::Failed("Personenbezogene Daten erkannt.".into())
+        );
     }
 
     #[test]

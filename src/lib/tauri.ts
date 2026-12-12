@@ -278,7 +278,13 @@ export async function restartApp(): Promise<void> {
   return invoke("restart_app");
 }
 
-export async function runGeneration(outputDir: string): Promise<void> {
+/** `handed_off`: the server queued the job (`Prefer: respond-async`); the
+ *  app follows it in the background and is ready for the next recording. */
+export type GenerationOutcome = "done" | "handed_off";
+
+export async function runGeneration(
+  outputDir: string,
+): Promise<GenerationOutcome> {
   return invoke("run_generation", { outputDir });
 }
 

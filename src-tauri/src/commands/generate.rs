@@ -1,89 +1,34 @@
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{Emitter, State};
 use tauri_plugin_store::StoreExt;
 
 use crate::commands::auth::SessionCache;
 use crate::network::{auth as net_auth, export, jobs, sse, upload};
-use crate::output::{markdown, pending, step_meta};
+use crate::output::{pending, step_meta};
 use crate::state::{AppState, RecordingStatus};
 
+mod handoff;
+mod inputs;
 mod redact;
+mod save;
+
+use inputs::{collect_step_screenshots, steps_for_upload};
 
 use redact::build_upload_screenshots;
 pub use redact::REDACTION_REFUSAL;
 
 static GENERATING: AtomicBool = AtomicBool::new(false);
 
-/// Every screenshot in a recording folder, in ascending step order.
-///
-/// Reads the directory rather than counting upward from 1. The count-and-stop
-/// version this replaces ended enumeration at the first missing number, so a
-/// single failed capture silently removed every later screenshot from the
-/// upload -- 21 clicks shipped as one step in the 2026-09-03 test. A gap is a
-/// capture that failed, not the end of the recording, and the steps after it
-/// are still the user's work.
-///
-/// Sorting is on the parsed number, not the filename: lexicographically
-/// `step_10.png` precedes `step_09.png`, which would reorder the guide the
-/// moment a recording passes nine steps.
-fn collect_step_screenshots(screenshots_dir: &Path) -> Result<Vec<(u32, PathBuf)>, String> {
-    let entries = std::fs::read_dir(screenshots_dir)
-        .map_err(|e| format!("Failed to read {}: {}", screenshots_dir.display(), e))?;
-
-    let mut found: Vec<(u32, PathBuf)> = entries
-        .filter_map(|entry| entry.ok())
-        .filter_map(|entry| {
-            let path = entry.path();
-            let step = step_meta::step_number(&path.file_name()?.to_string_lossy(), ".png")?;
-            Some((step, path))
-        })
-        .collect();
-    found.sort_by_key(|(step, _)| *step);
-
-    if let Some((last, _)) = found.last() {
-        let present: std::collections::HashSet<u32> = found.iter().map(|(n, _)| *n).collect();
-        let missing: Vec<u32> = (1..=*last).filter(|n| !present.contains(n)).collect();
-        if !missing.is_empty() {
-            // The count is what tells a reader whether the recording lost work,
-            // so it is stated even though the steps are recoverable.
-            log::warn!(
-                "generate: {} screenshot(s) present, {} missing from the sequence ({:?}) \
-                 (failed capture or deleted in review); uploading what is on disk",
-                found.len(),
-                missing.len(),
-                missing,
-            );
-        }
-    }
-
-    Ok(found)
-}
-
-/// The per-step metadata to send with an upload, or `None` to send none.
-///
-/// The server pairs `metadata.steps` to the screenshots by position and only
-/// when the two lengths agree (`routes_generate.py`); it never reads `order`.
-/// So a divergence has to drop the array outright -- shipping a shorter one
-/// would describe every step after the divergence against the wrong image,
-/// which is worse than having no per-step transcript at all.
-fn steps_for_upload(
-    metas: &[step_meta::StepMeta],
-    screenshot_count: usize,
-) -> Option<&[step_meta::StepMeta]> {
-    if metas.len() == screenshot_count && !metas.is_empty() {
-        return Some(metas);
-    }
-    // Logged even when there are no sidecars at all: "none were readable" and
-    // "there were none" look identical in the resulting guide, and the
-    // 2026-09-03 test showed what silence here costs.
-    log::warn!(
-        "generate: alignment dropped -- {} sidecar(s) for {} screenshot(s); \
-         the guide will have no per-step transcript",
-        metas.len(),
-        screenshot_count,
-    );
-    None
+/// How a generation the server accepted went on.
+#[derive(serde::Serialize, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum GenerationOutcome {
+    /// The guide is saved in the recording's folder (the SSE stream).
+    Done,
+    /// The server queued the job (`202`); it is followed in the background
+    /// and the app is ready for the next recording.
+    HandedOff,
 }
 
 #[tauri::command]
@@ -92,7 +37,7 @@ pub async fn run_generation(
     app: tauri::AppHandle,
     session: State<'_, SessionCache>,
     state: State<'_, AppState>,
-) -> Result<(), String> {
+) -> Result<GenerationOutcome, String> {
     // Prevent concurrent/duplicate generation calls
     if GENERATING.swap(true, Ordering::SeqCst) {
         return Err("Generation already in progress".into());
@@ -118,7 +63,7 @@ async fn run_generation_inner(
     app: tauri::AppHandle,
     session: State<'_, SessionCache>,
     state: State<'_, AppState>,
-) -> Result<(), String> {
+) -> Result<GenerationOutcome, String> {
     let output_path = PathBuf::from(&output_dir);
 
     // Wait for any in-flight screenshot captures to finish
@@ -276,7 +221,7 @@ async fn run_generation_inner(
     // If the first attempt fails with 401 (token invalid despite refresh),
     // refresh the token once more and retry.  This covers clock-skew,
     // server-side revocation, and network-blip-during-refresh scenarios.
-    let response = match upload::upload_with_retry(
+    let accepted = match upload::upload_with_retry(
         &access_token,
         &audio_path,
         &upload_screenshots,
@@ -348,6 +293,25 @@ async fn run_generation_inner(
         Err(e) => return Err(e),
     };
 
+    let response = match accepted {
+        upload::Accepted::HandedOff { job_id } => {
+            handoff::hand_off(
+                &output_path,
+                job_id,
+                &guide_title,
+                access_token,
+                api_url,
+                api_base,
+            );
+            *state
+                .recording_status
+                .lock()
+                .unwrap_or_else(|e| e.into_inner()) = RecordingStatus::Idle;
+            return Ok(GenerationOutcome::HandedOff);
+        }
+        upload::Accepted::Stream(response) => response,
+    };
+
     // Consume SSE stream.
     // If the stream drops mid-generation (network issue), the server keeps
     // running the generation task.  We capture the job_id early so we can
@@ -376,49 +340,25 @@ async fn run_generation_inner(
                     },
                 );
                 jobs::poll_job_result(&access_token, job_id, api_url.as_deref(), api_base, 40)
-                    .await?
+                    .await
+                    .map_err(|e| e.to_string())?
             } else {
                 return Err(e);
             }
         }
     };
 
-    // Save markdown
-    markdown::save_markdown(&output_path, &result.markdown)
-        .map_err(|e| format!("Failed to save markdown: {}", e))?;
-
-    // The PDF is the server's. Without it the guide is still complete -- on
-    // the server and as markdown here -- so a missing PDF does not fail the
-    // generation. There used to be a local fallback, but it only found fonts
-    // on Windows: on macOS it turned this case into a failed generation.
     let _ = app.emit(
         "sse:status",
         sse::SSEStatusPayload {
             message: "PDF wird heruntergeladen...".into(),
         },
     );
-
-    match result.pdf_url.as_deref() {
-        Some(pdf_url) => match export::download_pdf(
-            &access_token,
-            pdf_url,
-            api_url.as_deref(),
-            api_base,
-            &output_path,
-        )
-        .await
-        {
-            Ok(export::PdfOutcome::Saved) => log::info!(
-                "Server PDF downloaded to {}",
-                output_path.join("guide.pdf").display()
-            ),
-            Ok(export::PdfOutcome::NotFound) => {
-                log::warn!("Server has no PDF for this guide (404); no PDF saved")
-            }
-            Err(e) => log::warn!("Server PDF download failed ({}); no PDF saved", e),
-        },
-        None => log::warn!("No pdf_url in result; no PDF saved"),
-    }
+    let (token, url, dir) = (&access_token, api_url.as_deref(), &output_path);
+    save::save_result(&result, &output_path, |pdf_url| async move {
+        export::download_pdf(token, &pdf_url, url, api_base, dir).await
+    })
+    .await?;
 
     // Clear pending marker
     pending::clear_pending(&output_path);
@@ -428,7 +368,7 @@ async fn run_generation_inner(
         .lock()
         .unwrap_or_else(|e| e.into_inner()) = RecordingStatus::Done;
 
-    Ok(())
+    Ok(GenerationOutcome::Done)
 }
 
 #[cfg(test)]

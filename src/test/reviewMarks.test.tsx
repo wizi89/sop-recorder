@@ -51,6 +51,16 @@ async function renderReview() {
 const generate = () => screen.getByRole("button", { name: "Generieren" });
 
 describe("review marks", () => {
+  it("says before submitting how the recording is handled", async () => {
+    records = [ok(PATHS[0]), ok(PATHS[1]), ok(PATHS[2])];
+    await renderReview();
+    expect(
+      screen.getByText(
+        "Deine Aufnahme wird verschlüsselt übertragen und nach der Verarbeitung vom Server gelöscht.",
+      ),
+    ).toBeInTheDocument();
+  });
+
   it("marks flagged and fallback steps and needs the confirmation", async () => {
     records = [
       {

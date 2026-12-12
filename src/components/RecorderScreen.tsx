@@ -129,6 +129,7 @@ export function RecorderScreen({
   const displayMessage = (() => {
     if (error) return error;
     if (statusMessage === "no_clicks") return t("status.no_clicks");
+    if (statusMessage === "handed_off") return t("status.handed_off");
     if (statusMessage) return statusMessage;
     if (status === "done") return t("status.done_uploaded");
     return t("status.ready");
