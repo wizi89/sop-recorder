@@ -28,7 +28,7 @@ pub struct Job {
     pub created_at: String,
     pub state: JobState,
     /// The server's `error` text of a failed job, kept as is and never parsed.
-    /// Not shown to the user yet: the "In Bearbeitung" list (#157) will.
+    /// Shown as is in the recorder screen's "In Bearbeitung" list.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
 }

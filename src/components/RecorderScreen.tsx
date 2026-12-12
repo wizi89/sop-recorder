@@ -3,6 +3,7 @@ import { StatusBar } from "./StatusBar";
 import { PiiBlockedModal } from "./PiiBlockedModal";
 import { RateLimitModal } from "./RateLimitModal";
 import { ReviewScreen } from "./ReviewScreen";
+import { JobList } from "./JobList";
 import { useCaptureCount } from "../hooks/useCaptureCount";
 import { useElapsedTime } from "../hooks/useElapsedTime";
 import { useProcessingProgress } from "../hooks/useProcessingProgress";
@@ -47,6 +48,9 @@ interface RecorderScreenProps {
   /** When provided, renders a secondary button to run generation against a
    *  picked recording folder (regenerate an existing recording). */
   onGenerateFromFolder?: () => void;
+  /** When provided, the "In Bearbeitung" list shows below the actions, and
+   *  a failed job's "erneut senden" passes its folder here. */
+  onResend?: (dir: string) => void;
   /** Set when the current error is one worth reporting (design D6). Renders a
    *  button beside the message rather than a modal on top of it: the user is
    *  already looking at an error and choosing what to do next, and a modal
@@ -82,6 +86,7 @@ export function RecorderScreen({
   onCancelFromReview,
   onUpgradeQuota,
   onGenerateFromFolder,
+  onResend,
   onSendErrorReport,
   version,
 }: RecorderScreenProps) {
@@ -397,6 +402,10 @@ export function RecorderScreen({
               >
                 {t("status.generate_from_folder")}
               </button>
+            )}
+          {onResend &&
+            (status === "idle" || status === "done" || status === "error") && (
+              <JobList onResend={onResend} />
             )}
         </div>
       </div>
