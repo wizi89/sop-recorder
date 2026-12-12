@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { ask } from "@tauri-apps/plugin-dialog";
-import { unfinishedRecording } from "../lib/tauri";
+import { catchUpJobs, unfinishedRecording } from "../lib/tauri";
 import { t } from "../i18n";
 
 /**
@@ -9,6 +9,9 @@ import { t } from "../i18n";
  * review screen, Generate failed, or the app crashed after Stop. Accepting
  * opens it on the review screen, where it can be generated or discarded;
  * "later" offers it again on the next start.
+ *
+ * At the same moment (signed in, so a token exists) it starts the catch-up of
+ * jobs handed off before the app was closed; that runs in the background.
  */
 export function useOfferUnfinished(
   ready: boolean,
@@ -18,6 +21,7 @@ export function useOfferUnfinished(
   useEffect(() => {
     if (!ready || offered.current) return;
     offered.current = true;
+    void catchUpJobs().catch(() => {});
     void (async () => {
       const unfinished = await unfinishedRecording().catch(() => null);
       if (!unfinished) return;

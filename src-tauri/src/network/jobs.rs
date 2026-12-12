@@ -50,6 +50,55 @@ pub async fn poll_job_result(
     .await
 }
 
+/// The ids of the caller's jobs the server still has queued or processing
+/// (`GET /generate/incomplete`). A 401 refreshes the token and asks once more.
+pub async fn fetch_incomplete(
+    token: &str,
+    api_url: Option<&str>,
+    api_base: &str,
+) -> Result<Vec<String>, String> {
+    #[derive(serde::Deserialize)]
+    struct Incomplete {
+        job_id: String,
+    }
+
+    let base_url = api_url.unwrap_or_else(|| auth::api_url_for_target(None));
+    let url = format!("{}/generate/incomplete", base_url);
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(15))
+        .build()
+        .map_err(|e| format!("HTTP client error: {}", e))?;
+    let get = |token: String| {
+        client
+            .get(&url)
+            .header("Authorization", format!("Bearer {}", token))
+            .send()
+    };
+
+    let mut response = get(token.to_string())
+        .await
+        .map_err(|e| format!("incomplete jobs: {}", with_causes(&e)))?;
+    if response.status().as_u16() == 401 {
+        let session = auth::refresh_session(api_base)
+            .await?
+            .ok_or("Sitzung abgelaufen. Bitte erneut anmelden.")?;
+        response = get(session.access_token)
+            .await
+            .map_err(|e| format!("incomplete jobs: {}", with_causes(&e)))?;
+    }
+    if !response.status().is_success() {
+        return Err(format!(
+            "incomplete jobs: server returned {}",
+            response.status()
+        ));
+    }
+    let jobs: Vec<Incomplete> = response
+        .json()
+        .await
+        .map_err(|e| format!("incomplete jobs: unreadable body: {}", with_causes(&e)))?;
+    Ok(jobs.into_iter().map(|job| job.job_id).collect())
+}
+
 /// Exponential backoff: 3s, 6s, 12s, ... capped at 30s.
 fn backoff_delay(attempt: u32) -> Duration {
     Duration::from_secs(std::cmp::min(3 * (1u64 << attempt.min(4)), 30))
@@ -247,6 +296,8 @@ mod tests {
         Drop,
         /// Answer 200 with this body.
         Ok(&'static str),
+        /// Answer with this status and an empty JSON object.
+        Status(u16),
     }
 
     /// A tiny HTTP server that handles one connection per scripted reply, in
@@ -267,9 +318,14 @@ mod tests {
                 }
                 match reply {
                     Reply::Drop => drop(stream),
-                    Reply::Ok(body) => {
+                    Reply::Ok(_) | Reply::Status(_) => {
+                        let (code, body) = match reply {
+                            Reply::Ok(body) => (200, body),
+                            Reply::Status(code) => (code, "{}"),
+                            Reply::Drop => unreachable!(),
+                        };
                         let response = format!(
-                            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                            "HTTP/1.1 {code} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
                             body.len()
                         );
                         stream.write_all(response.as_bytes()).unwrap();
@@ -364,6 +420,42 @@ mod tests {
             error,
             JobError::Failed("Personenbezogene Daten erkannt.".into())
         );
+    }
+
+    #[tokio::test]
+    async fn the_incomplete_list_gives_the_job_ids() {
+        let url = serve(vec![Reply::Ok(
+            r#"[{"job_id":"job-1","status":"processing","guide_title":"A","created_at":"2026-12-12T10:00:00Z"},
+                {"job_id":"job-2","status":"processing","guide_title":"B","created_at":"2026-12-12T11:00:00Z"}]"#,
+        )]);
+
+        let ids = fetch_incomplete("token", Some(&url), &url).await.unwrap();
+
+        assert_eq!(ids, vec!["job-1", "job-2"]);
+    }
+
+    #[tokio::test]
+    async fn an_empty_incomplete_list_is_no_job() {
+        let url = serve(vec![Reply::Ok("[]")]);
+        assert_eq!(
+            fetch_incomplete("token", Some(&url), &url).await,
+            Ok(Vec::new())
+        );
+    }
+
+    #[tokio::test]
+    async fn an_incomplete_list_the_server_refuses_is_an_error() {
+        let url = serve(vec![Reply::Status(500)]);
+        let error = fetch_incomplete("token", Some(&url), &url)
+            .await
+            .expect_err("a 500 is no list");
+        assert!(error.contains("500"), "{error}");
+    }
+
+    #[tokio::test]
+    async fn an_unreadable_incomplete_list_is_an_error() {
+        let url = serve(vec![Reply::Ok("<html>Gateway</html>")]);
+        assert!(fetch_incomplete("token", Some(&url), &url).await.is_err());
     }
 
     #[test]

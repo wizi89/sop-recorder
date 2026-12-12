@@ -106,6 +106,29 @@ export async function unfinishedRecording(): Promise<UnfinishedRecording | null>
   return invoke("unfinished_recording");
 }
 
+/** A handed-off generation job, from the `job.json` in its folder. */
+export interface JobEntry {
+  output_dir: string;
+  job_id: string;
+  guide_title: string;
+  created_at: string;
+  state: "queued" | "processing" | "completed" | "failed";
+  error?: string;
+}
+
+/** Every handed-off job from the last week, newest first. */
+export async function listJobs(): Promise<JobEntry[]> {
+  return invoke("list_jobs");
+}
+
+/**
+ * Follow again the handed-off jobs the app was following when it closed, and
+ * save what the finished ones ended in. Once per start; needs a sign-in.
+ */
+export async function catchUpJobs(): Promise<void> {
+  return invoke("catch_up_jobs");
+}
+
 /** Stop offering a recording at startup. Its files stay on disk. */
 export async function discardRecording(outputDir: string): Promise<void> {
   return invoke("discard_recording", { outputDir });

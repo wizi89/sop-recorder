@@ -143,7 +143,9 @@ with backoff (3 s doubling, capped at 30 s).
 
 After a `202` the recorder polls this in the background, about an hour per job
 (`src-tauri/src/commands/generate/handoff.rs`), and keeps the job in `job.json` in the recording's
-folder. A job blocked by the PII check answers `failed` with its `error` text; the recorder keeps
+folder. At the next start it follows every job still `queued` or `processing` there again: a job
+`GET /generate/incomplete` lists (or every one, when that list fails) for another hour, any other
+with a single call (`src-tauri/src/commands/generate/catch_up.rs`). A job blocked by the PII check answers `failed` with its `error` text; the recorder keeps
 that text in `job.json` and does not parse it.
 
 The `completed` answer keeps `markdown` and `pdf_url`, so a client using asynchronous generation can
@@ -151,7 +153,8 @@ save both files locally after the fact.
 
 ### `GET /generate/incomplete`
 
-Client: not yet in the recorder (#151). Auth: bearer.
+Client: the catch-up on start (`src-tauri/src/network/jobs.rs`, `fetch_incomplete`; called by
+`src-tauri/src/commands/generate/catch_up.rs`). Auth: bearer.
 
 - Response: array of the caller's generation jobs that are queued or processing, each
   `{"job_id": string, "status": "processing", "guide_title": string, "created_at": string}`
@@ -242,4 +245,5 @@ production serves what the build needs; a new endpoint the app depends on gets a
 Whether a change may break older clients is set by the contract phase line in `AGENTS.md`.
 
 Under way: queued and asynchronous generation. The recorder hands off with `Prefer: respond-async`
-(#147); `GET /generate/incomplete` follows with the list of jobs (#151).
+(#147); at the next start, `GET /generate/incomplete` tells which jobs the app still has to follow
+(#151).

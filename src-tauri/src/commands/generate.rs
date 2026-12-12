@@ -8,6 +8,7 @@ use crate::network::{auth as net_auth, export, jobs, sse, upload};
 use crate::output::{pending, step_meta};
 use crate::state::{AppState, RecordingStatus};
 
+pub mod catch_up;
 mod handoff;
 mod inputs;
 mod redact;
@@ -56,6 +57,18 @@ pub async fn run_generation(
     }
     crate::error_reports::set_phase(crate::error_reports::Phase::Idle);
     result
+}
+
+/// The API the user's `upload_target` setting names, if any.
+fn api_url(app: &tauri::AppHandle) -> Option<String> {
+    app.store("settings.json")
+        .ok()
+        .and_then(|store| {
+            store
+                .get("upload_target")
+                .and_then(|v| v.as_str().map(String::from))
+        })
+        .map(|target| net_auth::api_url_for_target(Some(&target)).to_string())
 }
 
 async fn run_generation_inner(
@@ -207,15 +220,7 @@ async fn run_generation_inner(
     // the dropdown to orgs in ADVANCED_SETTINGS_ORGS (server-driven via
     // features.advanced_settings), so end users can't accidentally route
     // their traffic away from production.
-    let api_url = app
-        .store("settings.json")
-        .ok()
-        .and_then(|store| {
-            store
-                .get("upload_target")
-                .and_then(|v| v.as_str().map(String::from))
-        })
-        .map(|target| net_auth::api_url_for_target(Some(&target)).to_string());
+    let api_url = api_url(&app);
 
     // Upload with retry.
     // If the first attempt fails with 401 (token invalid despite refresh),

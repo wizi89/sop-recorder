@@ -65,6 +65,21 @@ describe("useOfferUnfinished", () => {
     rerender({ ready: false });
     rerender({ ready: true });
     await settle();
-    expect(mockInvoke).toHaveBeenCalledTimes(1);
+    const calls = (cmd: string) =>
+      mockInvoke.mock.calls.filter(([c]) => c === cmd).length;
+    expect(calls("unfinished_recording")).toBe(1);
+    expect(calls("catch_up_jobs")).toBe(1);
+  });
+
+  it("still offers the recording when the catch-up of handed-off jobs fails", async () => {
+    mockInvoke.mockImplementation(async (cmd) => {
+      if (cmd === "catch_up_jobs") throw new Error("offline");
+      return unfinished;
+    });
+    mockAsk.mockResolvedValue(false);
+    renderHook(() => useOfferUnfinished(true, vi.fn()));
+    await settle();
+    expect(mockInvoke).toHaveBeenCalledWith("catch_up_jobs");
+    expect(mockAsk).toHaveBeenCalled();
   });
 });
