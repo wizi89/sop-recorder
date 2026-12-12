@@ -56,6 +56,9 @@ export function useRecorder() {
     reviewError: null,
   });
   const generatingRef = useRef(false);
+  // A stop or cancel sent while `startRecording` is pending would wait in Rust
+  // and end the recording the moment it started, with no steps (#155).
+  const startingRef = useRef(false);
   // Keep the latest outputDir in a ref so async actions can read it without
   // falling back into stale-closure bugs across act() boundaries in tests.
   const outputDirRef = useRef<string | null>(null);
@@ -64,6 +67,7 @@ export function useRecorder() {
   }, [state.outputDir]);
 
   const start = useCallback(async () => {
+    startingRef.current = true;
     try {
       await startRecording();
       setState({
@@ -89,6 +93,8 @@ export function useRecorder() {
         rateLimit: null,
         reviewError: null,
       });
+    } finally {
+      startingRef.current = false;
     }
   }, []);
 
@@ -108,7 +114,7 @@ export function useRecorder() {
    * to idle with a `no_clicks` hint, matching the legacy behavior.
    */
   const stop = useCallback(async () => {
-    if (generatingRef.current) return;
+    if (generatingRef.current || startingRef.current) return;
     // Immediately show the localized "stopping" message so the user gets
     // feedback while the Rust side waits for in-flight captures. Uses the
     // already-translated string directly (no sentinel + mapping dance) so
@@ -266,6 +272,7 @@ export function useRecorder() {
   }, []);
 
   const cancel = useCallback(async () => {
+    if (startingRef.current) return;
     try {
       // Stop writes the marker that offers a recording at startup; a cancelled
       // one is not to be offered.

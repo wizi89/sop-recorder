@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - On Windows, after a login page reloads (for example with an error message above the form), the next screenshot blacks out the password field where it is now, no longer also the spot where it was before, which could cover the user name field.
+- While a recording is starting (opening the microphone can take a few seconds), the recording bar shows "Aufnahme startet..." and its stop and cancel buttons wait, so a second click no longer ends the recording at once with no steps.
 - On Windows, steps on a browser are no longer marked "Prüfen" just because a tab preview, a tooltip or a link preview appeared with the click.
 
 ## [0.21.0] - 2026-11-30

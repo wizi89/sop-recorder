@@ -60,12 +60,15 @@ export function RecordingBar() {
     <div className="flex items-center h-full bg-surface overflow-hidden select-none">
       <button
         onClick={handleCancel}
-        className="h-full border-none cursor-pointer font-semibold"
+        disabled={!recording}
+        className="h-full border-none font-semibold"
         style={{
           fontSize: "0.6rem",
           width: "32%",
           backgroundColor: "var(--color-error)",
           color: "#fff",
+          cursor: recording ? "pointer" : "not-allowed",
+          opacity: recording ? 1 : 0.5,
         }}
       >
         {t("status.cancel")}
@@ -163,17 +166,22 @@ export function RecordingBar() {
           </div>
         )}
       </div>
+      {/* The bar appears before the microphone opens, which can take seconds.
+          A stop clicked then would wait in Rust and end the recording the
+          moment it started, so stop and cancel wait for `recording:started`. */}
       <button
         onClick={() => void emit("bar:stop")}
-        className="h-full border-none cursor-pointer font-semibold"
+        disabled={!recording}
+        className="h-full border-none font-semibold"
         style={{
           fontSize: "0.6rem",
           width: "33%",
           backgroundColor: "var(--color-primary)",
           color: "#fff",
+          cursor: recording ? "pointer" : "wait",
         }}
       >
-        {t("status.stop")}
+        {recording ? t("status.stop") : t("status.starting")}
       </button>
     </div>
   );
