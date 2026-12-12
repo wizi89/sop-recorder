@@ -60,7 +60,7 @@ Source: `src-tauri/src/network/auth.rs:408` (`refresh_session`). Auth: none.
 
 ### `POST /generate`
 
-Source: `src-tauri/src/network/upload.rs:28` (`upload_multipart`). Auth: bearer.
+Source: `src-tauri/src/network/upload.rs:42` (`upload_multipart`). Auth: bearer.
 `multipart/form-data`, 300 s timeout.
 
 Parts:
@@ -90,7 +90,8 @@ Parts:
   - `pipeline_id` (optional, left out when nothing is selected): an id from `GET /pipelines`.
 - `skip_pii_check` (optional): the text `true`, sent only when the check is skipped.
 
-Headers (optional): `Prefer: respond-async` (RFC 7240) asks for asynchronous generation.
+Headers (optional): `Prefer: respond-async` (RFC 7240) asks for asynchronous generation. The
+recorder always sends it and handles both answers below.
 
 Response:
 
@@ -140,12 +141,17 @@ with backoff (3 s doubling, capped at 30 s).
   - `failed` or `partial`: `error` (string) is the message, German text meant for the user.
 - Status codes: 401 refreshes the token and retries; other non-2xx are retried on the next attempt.
 
+After a `202` the recorder polls this in the background, about an hour per job
+(`src-tauri/src/commands/generate/handoff.rs`), and keeps the job in `job.json` in the recording's
+folder. A job blocked by the PII check answers `failed` with its `error` text; the recorder shows
+that text and does not parse it.
+
 The `completed` answer keeps `markdown` and `pdf_url`, so a client using asynchronous generation can
 save both files locally after the fact.
 
 ### `GET /generate/incomplete`
 
-Client: not yet in the recorder (#147). Auth: bearer.
+Client: not yet in the recorder (#151). Auth: bearer.
 
 - Response: array of the caller's generation jobs that are queued or processing, each
   `{"job_id": string, "status": "processing", "guide_title": string, "created_at": string}`
@@ -235,6 +241,5 @@ The `server-contract` job (`.github/workflows/release.yml:17`) holds the release
 production serves what the build needs; a new endpoint the app depends on gets a line there.
 Whether a change may break older clients is set by the contract phase line in `AGENTS.md`.
 
-Under way: queued and asynchronous generation (`Prefer: respond-async`, `GET /generate/incomplete`,
-server-side retries and retention). Contract first (#146), then the server, then the recorder
-(#147).
+Under way: queued and asynchronous generation. The recorder hands off with `Prefer: respond-async`
+(#147); `GET /generate/incomplete` follows with the list of jobs (#151).

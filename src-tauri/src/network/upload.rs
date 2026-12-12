@@ -21,8 +21,19 @@ pub struct UploadScreenshot {
     pub bytes: Vec<u8>,
 }
 
-/// Upload audio + screenshots to the generation endpoint.
-/// Returns the SSE stream URL or response.
+/// What the server did with an accepted upload.
+#[derive(Debug)]
+pub enum Accepted {
+    /// `202`: the job is queued and no stream is opened; its result is
+    /// fetched later from `GET /generate/{job_id}/result`.
+    HandedOff { job_id: String },
+    /// Any other 2xx: a server that ignores `Prefer: respond-async` answers
+    /// with the SSE stream, read by `sse::consume_sse_stream`.
+    Stream(reqwest::Response),
+}
+
+/// Upload audio + screenshots to the generation endpoint, asking for
+/// asynchronous generation (`Prefer: respond-async`).
 // ponytail: ten real parameters, not an abstraction waiting to happen.
 #[allow(
     clippy::too_many_arguments,
@@ -39,7 +50,7 @@ pub async fn upload_multipart(
     generation_model: &str,
     steps: Option<&[StepMeta]>,
     pipeline_id: Option<&str>,
-) -> Result<reqwest::Response, String> {
+) -> Result<Accepted, String> {
     let base_url = api_url.unwrap_or_else(|| super::auth::api_url_for_target(None));
     let url = format!("{}/generate", base_url);
 
@@ -110,6 +121,7 @@ pub async fn upload_multipart(
     let req = client
         .post(&url)
         .header("Authorization", format!("Bearer {}", access_token))
+        .header("Prefer", "respond-async")
         .multipart(form);
 
     let response = req.send().await.map_err(|e| {
@@ -147,10 +159,29 @@ pub async fn upload_multipart(
         });
     }
 
-    // For SSE, we need to return the response to stream events
-    // Re-send as SSE request... actually the /generate endpoint returns SSE directly
-    // So we return the response for the SSE consumer
-    Ok(response)
+    if status == reqwest::StatusCode::ACCEPTED {
+        let body: serde_json::Value = response.json().await.unwrap_or_default();
+        return match body["job_id"].as_str().filter(|id| !id.is_empty()) {
+            Some(job_id) => Ok(Accepted::HandedOff {
+                job_id: job_id.to_string(),
+            }),
+            None => Err(format!("{NO_JOB_ID} {body}")),
+        };
+    }
+    Ok(Accepted::Stream(response))
+}
+
+/// A 202 whose body names no job: the server queued one all the same.
+const NO_JOB_ID: &str = "Server accepted the upload without a job id (202):";
+
+/// 429, 5xx and network errors are worth another attempt. Other 4xx are not,
+/// and 401 goes back at once so the caller can refresh the token and retry. A
+/// 202 without a job id is not: the server queued a job, and sending the
+/// recording again would queue a second.
+fn is_retryable(error: &str) -> bool {
+    !(error.contains("(401)")
+        || (error.contains("(4") && !error.contains("(429)"))
+        || error.starts_with(NO_JOB_ID))
 }
 
 /// Retry logic with exponential backoff for transient errors.
@@ -171,7 +202,7 @@ pub async fn upload_with_retry(
     generation_model: &str,
     steps: Option<&[StepMeta]>,
     pipeline_id: Option<&str>,
-) -> Result<reqwest::Response, String> {
+) -> Result<Accepted, String> {
     let mut last_err = String::new();
     let delays = [1, 2, 4]; // seconds
 
@@ -194,14 +225,7 @@ pub async fn upload_with_retry(
             Err(e) => {
                 last_err = e.clone();
 
-                // Don't retry 4xx errors (except 429 rate-limit and
-                // 401 auth errors, which the caller can recover from
-                // by refreshing the token).
-                if e.contains("(4") && !e.contains("(429)") && !e.contains("(401)") {
-                    return Err(e);
-                }
-                // 401: return immediately so the caller can refresh and retry
-                if e.contains("(401)") {
+                if !is_retryable(&e) {
                     return Err(e);
                 }
 
@@ -220,4 +244,122 @@ pub async fn upload_with_retry(
     }
 
     Err(last_err)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::{BufRead, BufReader, Read, Write};
+    use std::net::TcpListener;
+    use std::sync::mpsc;
+
+    /// Answers one request with `status` and `body`, and hands back the
+    /// request's header lines. Reads the whole body first, so the client
+    /// never sees a reset mid-upload.
+    fn serve_once(
+        status: &'static str,
+        content_type: &'static str,
+        body: &'static str,
+    ) -> (String, mpsc::Receiver<Vec<String>>) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let (tx, rx) = mpsc::channel();
+        std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut reader = BufReader::new(stream.try_clone().unwrap());
+            let mut headers = Vec::new();
+            loop {
+                let mut line = String::new();
+                reader.read_line(&mut line).unwrap();
+                if line == "\r\n" || line.is_empty() {
+                    break;
+                }
+                headers.push(line.trim_end().to_ascii_lowercase());
+            }
+            let length: usize = headers
+                .iter()
+                .find_map(|h| h.strip_prefix("content-length: "))
+                .and_then(|n| n.parse().ok())
+                .unwrap_or(0);
+            let mut sink = vec![0; length];
+            reader.read_exact(&mut sink).unwrap();
+            let _ = tx.send(headers);
+            let response = format!(
+                "HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+            stream.write_all(response.as_bytes()).unwrap();
+        });
+        (format!("http://{addr}"), rx)
+    }
+
+    async fn upload(url: &str) -> Result<Accepted, String> {
+        let dir = tempfile::tempdir().unwrap();
+        let audio = dir.path().join("recording.wav");
+        std::fs::write(&audio, b"RIFF").unwrap();
+        let shots = [UploadScreenshot {
+            order: 1,
+            path: dir.path().join("step_01.png"),
+            bytes: b"png".to_vec(),
+        }];
+        upload_multipart(
+            "token",
+            &audio,
+            &shots,
+            "Rechnung buchen",
+            Some(url),
+            false,
+            1,
+            "model",
+            None,
+            None,
+        )
+        .await
+    }
+
+    #[tokio::test]
+    async fn a_202_hands_the_recording_off() {
+        let (url, headers) = serve_once(
+            "202 Accepted",
+            "application/json",
+            r#"{"job_id":"job-7","status":"processing"}"#,
+        );
+
+        let accepted = upload(&url).await.expect("the upload is accepted");
+
+        assert!(
+            matches!(&accepted, Accepted::HandedOff { job_id } if job_id == "job-7"),
+            "{accepted:?}"
+        );
+        let headers = headers.recv().unwrap();
+        assert!(
+            headers.contains(&"prefer: respond-async".to_string()),
+            "{headers:?}"
+        );
+    }
+
+    /// A server that ignores the header streams, as before.
+    #[tokio::test]
+    async fn any_other_2xx_is_the_sse_stream() {
+        let (url, _) = serve_once(
+            "200 OK",
+            "text/event-stream",
+            "event: status\ndata: {\"message\":\"x\"}\n\n",
+        );
+
+        let accepted = upload(&url).await.expect("the upload is accepted");
+
+        assert!(matches!(accepted, Accepted::Stream(_)), "{accepted:?}");
+    }
+
+    /// The server queued a job, so sending the recording again would make a
+    /// second one; without its id the app cannot follow it either.
+    #[tokio::test]
+    async fn a_202_without_a_job_id_is_an_error_that_is_not_retried() {
+        let (url, _) = serve_once("202 Accepted", "application/json", "{}");
+
+        let error = upload(&url).await.expect_err("no job id");
+
+        assert!(!is_retryable(&error), "{error}");
+    }
 }

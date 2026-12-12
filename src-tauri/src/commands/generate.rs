@@ -4,10 +4,11 @@ use tauri::{Emitter, State};
 use tauri_plugin_store::StoreExt;
 
 use crate::commands::auth::SessionCache;
-use crate::network::{auth as net_auth, jobs, sse, upload};
+use crate::network::{auth as net_auth, export, jobs, sse, upload};
 use crate::output::{pending, step_meta};
 use crate::state::{AppState, RecordingStatus};
 
+mod handoff;
 mod inputs;
 mod redact;
 mod save;
@@ -19,13 +20,24 @@ pub use redact::REDACTION_REFUSAL;
 
 static GENERATING: AtomicBool = AtomicBool::new(false);
 
+/// How a generation the server accepted went on.
+#[derive(serde::Serialize, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum GenerationOutcome {
+    /// The guide is saved in the recording's folder (the SSE stream).
+    Done,
+    /// The server queued the job (`202`); it is followed in the background
+    /// and the app is ready for the next recording.
+    HandedOff,
+}
+
 #[tauri::command]
 pub async fn run_generation(
     output_dir: String,
     app: tauri::AppHandle,
     session: State<'_, SessionCache>,
     state: State<'_, AppState>,
-) -> Result<(), String> {
+) -> Result<GenerationOutcome, String> {
     // Prevent concurrent/duplicate generation calls
     if GENERATING.swap(true, Ordering::SeqCst) {
         return Err("Generation already in progress".into());
@@ -51,7 +63,7 @@ async fn run_generation_inner(
     app: tauri::AppHandle,
     session: State<'_, SessionCache>,
     state: State<'_, AppState>,
-) -> Result<(), String> {
+) -> Result<GenerationOutcome, String> {
     let output_path = PathBuf::from(&output_dir);
 
     // Wait for any in-flight screenshot captures to finish
@@ -209,7 +221,7 @@ async fn run_generation_inner(
     // If the first attempt fails with 401 (token invalid despite refresh),
     // refresh the token once more and retry.  This covers clock-skew,
     // server-side revocation, and network-blip-during-refresh scenarios.
-    let response = match upload::upload_with_retry(
+    let accepted = match upload::upload_with_retry(
         &access_token,
         &audio_path,
         &upload_screenshots,
@@ -281,6 +293,25 @@ async fn run_generation_inner(
         Err(e) => return Err(e),
     };
 
+    let response = match accepted {
+        upload::Accepted::HandedOff { job_id } => {
+            handoff::hand_off(
+                &output_path,
+                job_id,
+                &guide_title,
+                access_token,
+                api_url,
+                api_base,
+            );
+            *state
+                .recording_status
+                .lock()
+                .unwrap_or_else(|e| e.into_inner()) = RecordingStatus::Idle;
+            return Ok(GenerationOutcome::HandedOff);
+        }
+        upload::Accepted::Stream(response) => response,
+    };
+
     // Consume SSE stream.
     // If the stream drops mid-generation (network issue), the server keeps
     // running the generation task.  We capture the job_id early so we can
@@ -309,21 +340,24 @@ async fn run_generation_inner(
                     },
                 );
                 jobs::poll_job_result(&access_token, job_id, api_url.as_deref(), api_base, 40)
-                    .await?
+                    .await
+                    .map_err(|e| e.to_string())?
             } else {
                 return Err(e);
             }
         }
     };
 
-    save::save_result(
-        &app,
-        &access_token,
-        &result,
-        api_url.as_deref(),
-        api_base,
-        &output_path,
-    )
+    let _ = app.emit(
+        "sse:status",
+        sse::SSEStatusPayload {
+            message: "PDF wird heruntergeladen...".into(),
+        },
+    );
+    let (token, url, dir) = (&access_token, api_url.as_deref(), &output_path);
+    save::save_result(&result, &output_path, |pdf_url| async move {
+        export::download_pdf(token, &pdf_url, url, api_base, dir).await
+    })
     .await?;
 
     // Clear pending marker
@@ -334,7 +368,7 @@ async fn run_generation_inner(
         .lock()
         .unwrap_or_else(|e| e.into_inner()) = RecordingStatus::Done;
 
-    Ok(())
+    Ok(GenerationOutcome::Done)
 }
 
 #[cfg(test)]

@@ -513,6 +513,10 @@ export function ReviewScreen({
           </div>
         )}
 
+        <p className="px-4 pt-2 text-xs text-on-surface-variant">
+          {t("review.upload_notice")}
+        </p>
+
         {/* Action buttons */}
         <div className="flex gap-2 px-4 pb-3 pt-2">
           <button

@@ -49,6 +49,8 @@ const de = {
     "Dieser Ordner enthält keine Aufnahme. Bitte einen Ordner mit einer Aufzeichnung (recording.wav und screenshots/) wählen.",
   "status.undo_last": "Letzten Schritt entfernen",
   "status.stopping": "Aufnahmen werden verarbeitet...",
+  "status.handed_off":
+    "Deine Aufnahme wird verarbeitet. Du kannst weiterarbeiten.",
   "status.unrecorded_window": "Nicht aufgenommen",
   "status.unrecorded_window_hint":
     "Klicks in diesem Fenster werden nicht aufgenommen – das Programm läuft mit Administratorrechten.",
@@ -67,6 +69,8 @@ const de = {
   "review.step_label": "Schritt {n}",
   "review.step_enlarged": "Schritt {n}, vergrößert",
   "review.confirm": "Generieren",
+  "review.upload_notice":
+    "Deine Aufnahme wird verschlüsselt übertragen und nach der Verarbeitung vom Server gelöscht.",
   "review.cancel": "Verwerfen",
   "review.pipeline_label": "Art der Anleitung",
   "review.pipeline_default": "Standard",
