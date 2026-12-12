@@ -58,6 +58,15 @@ jobs:
           api_post /auth/desktop/exchange
           web_get /desktop/authorize
 
+          # Catch-up of handed-off jobs on start (#151). Without a token an API
+          # with the endpoint answers 401; one without it answers 404 or 405.
+          code=$(curl -sS -m 20 -o /dev/null -w '%{http_code}' "$API/generate/incomplete")
+          if [ "$code" = 404 ] || [ "$code" = 405 ]; then
+            echo "::error::$API/generate/incomplete is missing (HTTP $code). Deploy the server first."; FAILED=1
+          else
+            echo "ok  GET  $API/generate/incomplete -> $code"
+          fi
+
           exit $FAILED
 
   release:

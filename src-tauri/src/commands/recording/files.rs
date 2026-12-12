@@ -19,7 +19,7 @@ pub struct UnfinishedRecording {
 }
 
 /// How far back an unfinished recording is still offered at startup.
-pub(super) const UNFINISHED_MAX_AGE: std::time::Duration =
+pub(crate) const UNFINISHED_MAX_AGE: std::time::Duration =
     std::time::Duration::from_secs(7 * 24 * 3600);
 
 /// The newest recording from the last week that was stopped but never
@@ -39,6 +39,32 @@ pub async fn unfinished_recording(app: tauri::AppHandle) -> Option<UnfinishedRec
         output_dir: dir.to_string_lossy().into(),
         guide_title,
     })
+}
+
+/// A handed-off job, as `list_jobs` shows it.
+#[derive(serde::Serialize)]
+pub struct JobEntry {
+    pub output_dir: String,
+    #[serde(flatten)]
+    pub job: crate::output::job::Job,
+}
+
+/// Every handed-off job from the last week, newest first: its folder, job
+/// id, guide title, when it was handed off, its state and a failed job's
+/// server text.
+#[tauri::command]
+pub async fn list_jobs(app: tauri::AppHandle) -> Vec<JobEntry> {
+    crate::output::job::list_jobs(
+        &get_output_dir(&app),
+        std::time::SystemTime::now(),
+        UNFINISHED_MAX_AGE,
+    )
+    .into_iter()
+    .map(|(dir, job)| JobEntry {
+        output_dir: dir.to_string_lossy().into(),
+        job,
+    })
+    .collect()
 }
 
 /// The user discarded a stopped recording: it is no longer offered at

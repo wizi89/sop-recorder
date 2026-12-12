@@ -5,7 +5,8 @@
 
 use serde::{Deserialize, Serialize};
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime};
 
 const FILE: &str = "job.json";
 
@@ -27,7 +28,7 @@ pub struct Job {
     pub created_at: String,
     pub state: JobState,
     /// The server's `error` text of a failed job, kept as is and never parsed.
-    /// Not shown to the user yet: the "In Bearbeitung" list (#151) will.
+    /// Not shown to the user yet: the "In Bearbeitung" list (#157) will.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
 }
@@ -38,6 +39,30 @@ pub fn write_job(dir: &Path, job: &Job) -> std::io::Result<()> {
     let tmp = dir.join("job.json.tmp");
     fs::write(&tmp, serde_json::to_string_pretty(job)?)?;
     fs::rename(&tmp, dir.join(FILE))
+}
+
+/// Every readable `job.json` one folder below `base` whose job was handed
+/// off within `max_age` of `now`, newest first. Older jobs are left out: the
+/// same week the unfinished-recording offer looks back.
+pub fn list_jobs(base: &Path, now: SystemTime, max_age: Duration) -> Vec<(PathBuf, Job)> {
+    let Ok(entries) = fs::read_dir(base) else {
+        return Vec::new();
+    };
+    let created = |job: &Job| -> Option<SystemTime> {
+        chrono::DateTime::parse_from_rfc3339(&job.created_at)
+            .ok()
+            .map(Into::into)
+    };
+    let mut jobs: Vec<(PathBuf, Job, SystemTime)> = entries
+        .filter_map(|e| e.ok())
+        .map(|e| e.path())
+        .filter(|p| p.is_dir())
+        .filter_map(|p| read_job(&p).map(|job| (p, job)))
+        .filter_map(|(p, job)| created(&job).map(|t| (p, job, t)))
+        .filter(|(_, _, t)| now.duration_since(*t).map_or(true, |age| age <= max_age))
+        .collect();
+    jobs.sort_by_key(|j| std::cmp::Reverse(j.2));
+    jobs.into_iter().map(|(p, job, _)| (p, job)).collect()
 }
 
 pub fn read_job(dir: &Path) -> Option<Job> {
@@ -98,6 +123,48 @@ mod tests {
             write_job(dir.path(), &job(state)).unwrap();
             assert_eq!(has_live_job(dir.path()), live, "{state:?}");
         }
+    }
+
+    const WEEK: Duration = Duration::from_secs(7 * 24 * 3600);
+
+    fn at(rfc3339: &str) -> SystemTime {
+        chrono::DateTime::parse_from_rfc3339(rfc3339)
+            .unwrap()
+            .into()
+    }
+
+    /// A recording folder `name` under `base` with a job handed off at `created_at`.
+    fn handed_off(base: &Path, name: &str, created_at: &str) {
+        let dir = base.join(name);
+        fs::create_dir_all(&dir).unwrap();
+        let mut job = job(JobState::Processing);
+        job.job_id = name.into();
+        job.created_at = created_at.into();
+        write_job(&dir, &job).unwrap();
+    }
+
+    #[test]
+    fn list_jobs_returns_the_last_weeks_jobs_newest_first() {
+        let base = tempdir().unwrap();
+        handed_off(base.path(), "a", "2026-12-10T09:00:00Z");
+        handed_off(base.path(), "b", "2026-12-12T09:00:00Z");
+        handed_off(base.path(), "old", "2026-12-01T09:00:00Z");
+        fs::create_dir_all(base.path().join("no-job")).unwrap();
+        fs::create_dir_all(base.path().join("broken")).unwrap();
+        fs::write(base.path().join("broken").join(FILE), "{not json").unwrap();
+
+        let jobs = list_jobs(base.path(), at("2026-12-12T12:00:00Z"), WEEK);
+
+        let ids: Vec<_> = jobs.iter().map(|(_, j)| j.job_id.as_str()).collect();
+        assert_eq!(ids, vec!["b", "a"]);
+        assert_eq!(jobs[0].0, base.path().join("b"));
+    }
+
+    #[test]
+    fn list_jobs_of_a_missing_output_dir_is_empty() {
+        let base = tempdir().unwrap();
+        let missing = base.path().join("nope");
+        assert!(list_jobs(&missing, at("2026-12-12T12:00:00Z"), WEEK).is_empty());
     }
 
     #[test]

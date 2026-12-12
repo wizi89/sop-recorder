@@ -26,7 +26,7 @@ pub use files::*;
 pub use step::*;
 pub use stop::*;
 
-fn get_output_dir(app: &tauri::AppHandle) -> PathBuf {
+pub(crate) fn get_output_dir(app: &tauri::AppHandle) -> PathBuf {
     let name = app.config().product_name.as_deref().unwrap_or("cogniclone");
     let default_dir = dirs_next::document_dir()
         .unwrap_or_else(|| PathBuf::from("."))

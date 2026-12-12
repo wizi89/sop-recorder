@@ -14,7 +14,7 @@ use super::save;
 
 /// The backoff caps at 30 s, so this follows a job for about an hour. A job
 /// still running after that keeps `state: processing`.
-const POLL_ATTEMPTS: u32 = 120;
+pub(super) const POLL_ATTEMPTS: u32 = 120;
 
 /// Record the job in `dir/job.json` and follow it in the background.
 pub(super) fn hand_off(
@@ -26,12 +26,29 @@ pub(super) fn hand_off(
     api_base: &'static str,
 ) {
     record_job(dir, &job_id, guide_title);
+    follow(
+        dir.to_path_buf(),
+        job_id,
+        token,
+        api_url,
+        api_base,
+        POLL_ATTEMPTS,
+    );
+}
 
-    let dir: PathBuf = dir.to_path_buf();
+/// Poll the job in `dir` for up to `attempts` in the background and save what
+/// it ended in (`finish_job`).
+pub(super) fn follow(
+    dir: PathBuf,
+    job_id: String,
+    token: String,
+    api_url: Option<String>,
+    api_base: &'static str,
+    attempts: u32,
+) {
     tauri::async_runtime::spawn(async move {
         let outcome =
-            jobs::poll_job_result(&token, &job_id, api_url.as_deref(), api_base, POLL_ATTEMPTS)
-                .await;
+            jobs::poll_job_result(&token, &job_id, api_url.as_deref(), api_base, attempts).await;
         let fetch_pdf = |pdf_url: String| {
             let (dir, token, api_url) = (dir.clone(), token.clone(), api_url.clone());
             async move {

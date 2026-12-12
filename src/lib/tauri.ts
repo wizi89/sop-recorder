@@ -106,6 +106,14 @@ export async function unfinishedRecording(): Promise<UnfinishedRecording | null>
   return invoke("unfinished_recording");
 }
 
+/**
+ * Follow again the handed-off jobs the app was following when it closed, and
+ * save what the finished ones ended in. Once per start; needs a sign-in.
+ */
+export async function catchUpJobs(): Promise<void> {
+  return invoke("catch_up_jobs");
+}
+
 /** Stop offering a recording at startup. Its files stay on disk. */
 export async function discardRecording(outputDir: string): Promise<void> {
   return invoke("discard_recording", { outputDir });
