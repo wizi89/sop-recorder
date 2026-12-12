@@ -11,6 +11,7 @@ import { UpdateBanner } from "./components/UpdateBanner";
 import { useAuth } from "./hooks/useAuth";
 import { useRecorder } from "./hooks/useRecorder";
 import { useOfferUnfinished } from "./hooks/useOfferUnfinished";
+import { useGenerateFromFolder } from "./hooks/useGenerateFromFolder";
 import { useErrorReports } from "./hooks/useErrorReports";
 import { useSSE } from "./hooks/useSSE";
 import { useUpdater } from "./hooks/useUpdater";
@@ -23,13 +24,12 @@ import { phaseForScreen } from "./lib/errorPhase";
 import {
   getSettings,
   deleteLastScreenshot,
-  listSessionScreenshots,
   restartApp,
   saveSettings,
   type ErrorReportMode,
 } from "./lib/tauri";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
-import { ask, open } from "@tauri-apps/plugin-dialog";
+import { ask } from "@tauri-apps/plugin-dialog";
 import { safeUnlisten } from "./lib/safeUnlisten";
 import { openSettingsWindow } from "./lib/settingsWindow";
 const IS_DEV = import.meta.env.DEV;
@@ -354,37 +354,11 @@ function MainApp() {
     await recorder.confirmGeneration();
   }, [recorder]);
 
-  // Pick an existing recording folder and run the full generation pipeline
-  // against it, reusing login + the currently selected model/pipeline + upload
-  // + persistence. Lets a user regenerate from a previously captured recording
-  // without re-recording (e.g. retry with a different model/pipeline). The
-  // folder must contain `recording.wav` and a `screenshots/` directory (a
-  // recorder session dir).
-  const handleGenerateFromFolder = useCallback(async () => {
-    try {
-      const dir = await open({
-        directory: true,
-        multiple: false,
-        title: "Aufnahme-Ordner wählen",
-      });
-      if (typeof dir === "string") {
-        // Guard: make sure the picked folder is actually a recording
-        // (has captured screenshots) before kicking off a real generation, so a
-        // wrong folder fails fast with a friendly message instead of a cryptic
-        // pipeline error after upload. list_session_screenshots returns [] when
-        // there is no screenshots/ subdir.
-        const shots = await listSessionScreenshots(dir);
-        if (!shots || shots.length === 0) {
-          recorder.setError(t("status.invalid_recording_folder"));
-          return;
-        }
-        await recorder.generateFromDir(dir);
-      }
-    } catch (e) {
-      console.error("Generate from folder failed:", e);
-      recorder.setError(t("status.invalid_recording_folder"));
-    }
-  }, [recorder, t]);
+  const handleGenerateFromFolder = useGenerateFromFolder(
+    recorder.generateFromDir,
+    recorder.setError,
+    t("status.invalid_recording_folder"),
+  );
 
   // Loading state. Not the browser wait: that has its own screen on
   // LoginScreen, with the hint and the cancel button, and this gate would
@@ -497,6 +471,7 @@ function MainApp() {
           onConfirmGeneration={recorder.confirmGeneration}
           onCancelFromReview={recorder.cancelFromReview}
           onGenerateFromFolder={handleGenerateFromFolder}
+          onResend={recorder.generateFromDir}
           micPermission={micPermission}
           screenRecordingPermission={screenRecordingPermission}
           accessibilityPermission={accessibilityPermission}

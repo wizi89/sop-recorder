@@ -114,6 +114,23 @@ export async function catchUpJobs(): Promise<void> {
   return invoke("catch_up_jobs");
 }
 
+/** A handed-off generation job, as `list_jobs` returns it. */
+export interface JobEntry {
+  output_dir: string;
+  job_id: string;
+  guide_title: string;
+  /** ISO 8601, when the upload was handed off. */
+  created_at: string;
+  state: "queued" | "processing" | "completed" | "failed";
+  /** The server's text of a failed job, as is. */
+  error?: string;
+}
+
+/** Every handed-off job from the last week, newest first. */
+export async function listJobs(): Promise<JobEntry[]> {
+  return invoke("list_jobs");
+}
+
 /** Stop offering a recording at startup. Its files stay on disk. */
 export async function discardRecording(outputDir: string): Promise<void> {
   return invoke("discard_recording", { outputDir });
