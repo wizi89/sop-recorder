@@ -1,5 +1,7 @@
 # Redactions are opaque boxes applied at upload; originals stay on disk
 
+> Partly superseded by [ADR 0007](./0007-a-recording-is-one-file-outside-the-output-folder.md): the boxes live in the recording's file, and each guide folder holds a redacted copy of the screenshots in `bilder/`.
+
 A redaction is an opaque box, not a blur, because blur can be partly reversed and small text stays
 guessable. The boxes are stored apart from the screenshots (`redactions.json`) and burned into the
 image bytes once per upload, on every upload path; the PNG on disk stays the original. That keeps a
