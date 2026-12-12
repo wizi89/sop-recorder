@@ -471,6 +471,7 @@ function MainApp() {
           onConfirmGeneration={recorder.confirmGeneration}
           onCancelFromReview={recorder.cancelFromReview}
           onGenerateFromFolder={handleGenerateFromFolder}
+          onResend={recorder.generateFromDir}
           micPermission={micPermission}
           screenRecordingPermission={screenRecordingPermission}
           accessibilityPermission={accessibilityPermission}

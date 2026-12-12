@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The recorder screen lists your recordings that were handed off for processing under "In Bearbeitung", each as "wird verarbeitet", "fertig" or "fehlgeschlagen", and updates the list every few seconds. A failed one shows the server's message and an "erneut senden" button that opens the recording on the review screen, so you can send it again.
+
 ### Changed
 
 - After "Generieren" you no longer wait for the guide: the app says "Deine Aufnahme wird verarbeitet. Du kannst weiterarbeiten." and you can start the next recording at once. When the guide is ready, `guide.md` and `guide.pdf` are saved into the recording's folder as before, even while you record. If the server could not make the guide, the recording is offered again at the next start so you can send it once more; a recording that is still being processed or is done is no longer offered, so it is never uploaded twice.

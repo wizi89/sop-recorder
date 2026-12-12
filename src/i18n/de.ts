@@ -52,6 +52,11 @@ const de = {
   "status.stopping": "Aufnahmen werden verarbeitet...",
   "status.handed_off":
     "Deine Aufnahme wird verarbeitet. Du kannst weiterarbeiten.",
+  "jobs.title": "In Bearbeitung",
+  "jobs.processing": "wird verarbeitet",
+  "jobs.completed": "fertig",
+  "jobs.failed": "fehlgeschlagen",
+  "jobs.resend": "erneut senden",
   "status.unrecorded_window": "Nicht aufgenommen",
   "status.unrecorded_window_hint":
     "Klicks in diesem Fenster werden nicht aufgenommen – das Programm läuft mit Administratorrechten.",
