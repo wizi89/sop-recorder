@@ -21,8 +21,8 @@ The service that turns a recording into a guide. The recorder knows it only thro
 contract.
 
 **Recording**:
-One run from Start to Stop: the narration and the steps captured in it, kept together as one folder
-on the user's machine.
+One run from Start to Stop: the narration and the steps captured in it, kept together as one file in
+the recorder's data folder, out of the user's sight. Only its guide is written where the user looks.
 _Avoid_: recording session, capture (for the whole run)
 
 **Narration**:
@@ -53,7 +53,8 @@ unchanged.
 The small always-on-top window shown while recording. It is not part of any screenshot.
 
 **Unfinished recording**:
-A stopped recording that has not produced a guide yet. The recorder offers to pick it up again.
+A stopped recording that has not produced a guide yet. The recorder offers to pick it up again. It
+is deleted 30 days after Stop if no guide is made from it.
 
 ### Capture
 
@@ -137,12 +138,26 @@ _Avoid_: crash report
 The screen between Stop and Generate where the user looks over, redacts and deletes steps.
 
 **Generate**:
-Sending a recording to the server and receiving its guide back. It can be repeated for any earlier
-recording ("Aus Ordner generieren").
+Sending a recording to the server and receiving its guide back. It can be repeated from the
+recordings screen while the recording exists.
 
 **Guide**:
-The step-by-step instructions the server makes from one recording, saved next to it.
+The step-by-step instructions the server makes from one recording, saved in its own folder in the
+output folder, with its images. Generating again overwrites that folder.
 _Avoid_: SOP (for the file)
+
+**Output folder**:
+The one place the user chooses ("Ausgabeordner"). Only guides are written there, never a recording.
+_Avoid_: export folder
+
+**Recordings screen**:
+The screen that lists every recording still on the machine, with its size and state, and lets the
+user generate it again or delete it.
+_Avoid_: recordings list
+
+**Recording deletion**:
+Removing a recording's data from the machine for good. Its guide in the output folder and on the
+server stays.
 
 **Generation job**:
 The server's run that turns one recording into a guide. The recorder can follow it again after its
