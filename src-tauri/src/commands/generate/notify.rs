@@ -31,28 +31,58 @@ pub(super) fn notice(job: &Job, guide_id: Option<&str>, web_base: &str) -> Optio
     }
 }
 
-/// Show the notice as a Windows toast. A click opens its URL in the browser
-/// while the app runs; after the app has closed, a click does nothing.
+/// The toast's XML. With a URL, the toast uses protocol activation: Windows
+/// itself opens the URL in the default browser on a click, whether on the
+/// live toast or in Action Center, and also after the app has closed.
+/// Without a URL, a click opens nothing.
+#[cfg(any(windows, test))]
+fn toast_xml(notice: &Notice) -> String {
+    let launch = notice.url.as_deref().map_or(String::new(), |url| {
+        format!(r#" activationType="protocol" launch="{}""#, escape(url))
+    });
+    let body = notice
+        .body
+        .as_deref()
+        .map_or(String::new(), |b| format!("<text>{}</text>", escape(b)));
+    format!(
+        r#"<toast{launch}><visual><binding template="ToastGeneric"><text>{}</text>{body}</binding></visual></toast>"#,
+        escape(&notice.title)
+    )
+}
+
+#[cfg(any(windows, test))]
+fn escape(s: &str) -> String {
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&apos;")
+}
+
+/// Show the notice as a Windows toast.
 #[cfg(windows)]
 pub(super) fn show(notice: Notice) {
-    use tauri_winrt_notification::Toast;
-
-    let mut toast = Toast::new("com.cogniclone.recorder").title(&notice.title);
-    if let Some(body) = &notice.body {
-        toast = toast.text1(body);
-    }
-    if let Some(url) = notice.url {
-        toast = toast.on_activated(move |_| {
-            if let Err(e) = tauri_plugin_opener::open_url(&url, None::<&str>) {
-                log::warn!("notify: guide not opened: {e}");
-            }
-            Ok(())
-        });
-    }
-    if let Err(e) = toast.show() {
-        log::warn!("notify: toast not shown: {e}");
+    match show_toast(&toast_xml(&notice)) {
+        Ok(()) => log::info!("notify: toast shown, link: {}", notice.url.is_some()),
+        Err(e) => log::warn!("notify: toast not shown: {e}"),
     }
 }
+
+#[cfg(windows)]
+fn show_toast(xml: &str) -> windows::core::Result<()> {
+    use windows::core::HSTRING;
+    use windows::Data::Xml::Dom::XmlDocument;
+    use windows::UI::Notifications::{ToastNotification, ToastNotificationManager};
+
+    let doc = XmlDocument::new()?;
+    doc.LoadXml(&HSTRING::from(xml))?;
+    let toast = ToastNotification::CreateToastNotification(&doc)?;
+    ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(APP_ID))?.Show(&toast)
+}
+
+/// The app's AppUserModelID, the one its Start menu shortcut carries.
+#[cfg(windows)]
+const APP_ID: &str = "com.cogniclone.recorder";
 
 /// Only the Windows app shows a notification.
 #[cfg(not(windows))]
@@ -113,6 +143,32 @@ mod tests {
                 url: None,
             })
         );
+    }
+
+    #[test]
+    fn the_toast_xml_escapes_its_text_and_opens_the_url_by_protocol() {
+        let xml = toast_xml(&Notice {
+            title: "Anleitung fertig: A & B <\"x\">".into(),
+            body: Some("it's".into()),
+            url: Some("https://app.example/chat?guideId=g-1&x=1".into()),
+        });
+        assert_eq!(
+            xml,
+            "<toast activationType=\"protocol\" launch=\"https://app.example/chat?guideId=g-1&amp;x=1\">\
+             <visual><binding template=\"ToastGeneric\">\
+             <text>Anleitung fertig: A &amp; B &lt;&quot;x&quot;&gt;</text><text>it&apos;s</text>\
+             </binding></visual></toast>"
+        );
+    }
+
+    #[test]
+    fn a_toast_without_a_url_has_no_click_target() {
+        let xml = toast_xml(&Notice {
+            title: "Anleitung fehlgeschlagen: X".into(),
+            body: None,
+            url: None,
+        });
+        assert!(!xml.contains("activationType") && !xml.contains("launch"));
     }
 
     #[test]
