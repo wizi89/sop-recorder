@@ -131,7 +131,7 @@ same value works from a job result polled later. It is no longer a pre-signed st
 
 ### `GET /generate/{job_id}/result`
 
-Source: `src-tauri/src/network/jobs.rs:20` (`poll_job_result`). Auth: bearer. 15 s timeout, polled
+Source: `src-tauri/src/network/jobs.rs:35` (`poll_job_result`). Auth: bearer. 15 s timeout, polled
 with backoff (3 s doubling, capped at 30 s).
 
 - Response fields read: `status`, and
@@ -143,8 +143,8 @@ with backoff (3 s doubling, capped at 30 s).
 
 After a `202` the recorder polls this in the background, about an hour per job
 (`src-tauri/src/commands/generate/handoff.rs`), and keeps the job in `job.json` in the recording's
-folder. A job blocked by the PII check answers `failed` with its `error` text; the recorder shows
-that text and does not parse it.
+folder. A job blocked by the PII check answers `failed` with its `error` text; the recorder keeps
+that text in `job.json` and does not parse it.
 
 The `completed` answer keeps `markdown` and `pdf_url`, so a client using asynchronous generation can
 save both files locally after the fact.

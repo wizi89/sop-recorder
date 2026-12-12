@@ -38,7 +38,7 @@ pub(super) fn hand_off(
                 export::download_pdf(&token, &pdf_url, api_url.as_deref(), api_base, &dir).await
             }
         };
-        finish_job(&dir, outcome, fetch_pdf).await;
+        finish_job(&dir, &job_id, outcome, fetch_pdf).await;
     });
 }
 
@@ -68,6 +68,7 @@ fn record_job(dir: &Path, job_id: &str, guide_title: &str) {
 /// again. A job that may still be running is left as it is.
 pub(super) async fn finish_job<F, Fut>(
     dir: &Path,
+    job_id: &str,
     outcome: Result<sse::SSEResultPayload, JobError>,
     fetch_pdf: F,
 ) where
@@ -78,6 +79,14 @@ pub(super) async fn finish_job<F, Fut>(
         log::error!("generate: no readable job.json in {}", dir.display());
         return;
     };
+    if job.job_id != job_id {
+        // The folder was handed off again since; job.json is the newer job's.
+        log::warn!(
+            "generate: job {job_id} ended, {} now owns the folder",
+            job.job_id
+        );
+        return;
+    }
     match outcome {
         Ok(result) => {
             if let Err(e) = save::save_result(&result, dir, fetch_pdf).await {
@@ -149,7 +158,7 @@ mod tests {
         let dir = handed_off();
         let pdf_dir = dir.path().to_path_buf();
 
-        finish_job(dir.path(), Ok(completed()), |pdf_url| async move {
+        finish_job(dir.path(), "job-1", Ok(completed()), |pdf_url| async move {
             assert_eq!(pdf_url, "/guides/g-1/export/guide.pdf");
             fs::write(pdf_dir.join("guide.pdf"), b"%PDF").unwrap();
             Ok(export::PdfOutcome::Saved)
@@ -167,7 +176,7 @@ mod tests {
     async fn a_failed_pdf_download_still_completes_the_job() {
         let dir = handed_off();
 
-        finish_job(dir.path(), Ok(completed()), |_| async {
+        finish_job(dir.path(), "job-1", Ok(completed()), |_| async {
             Err("server returned 500".to_string())
         })
         .await;
@@ -181,7 +190,13 @@ mod tests {
         let dir = handed_off();
         let text = "Personenbezogene Daten erkannt. Erzeugung abgebrochen.";
 
-        finish_job(dir.path(), Err(JobError::Failed(text.into())), no_pdf).await;
+        finish_job(
+            dir.path(),
+            "job-1",
+            Err(JobError::Failed(text.into())),
+            no_pdf,
+        )
+        .await;
 
         assert_eq!(
             state(dir.path()),
@@ -197,6 +212,7 @@ mod tests {
 
         finish_job(
             dir.path(),
+            "job-1",
             Err(JobError::Unfinished("120 poll attempts".into())),
             no_pdf,
         )
@@ -204,6 +220,28 @@ mod tests {
 
         assert_eq!(state(dir.path()), (JobState::Processing, None));
         assert!(!dir.path().join("guide.md").exists());
+    }
+
+    #[tokio::test]
+    async fn an_older_job_leaves_a_newer_hand_off_of_the_same_folder_alone() {
+        // "Aus Ordner generieren" on a folder whose job-1 still runs hands it
+        // off again as job-2; job-1 ending must not rewrite job-2's state.
+        let dir = handed_off();
+        record_job(dir.path(), "job-2", "Rechnung buchen");
+
+        finish_job(
+            dir.path(),
+            "job-1",
+            Err(JobError::Failed("x".into())),
+            no_pdf,
+        )
+        .await;
+
+        let job = job::read_job(dir.path()).unwrap();
+        assert_eq!(
+            (job.job_id.as_str(), job.state, job.error),
+            ("job-2", JobState::Processing, None)
+        );
     }
 
     #[test]
