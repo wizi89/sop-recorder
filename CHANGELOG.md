@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - The recorder screen lists your recordings that were handed off for processing under "In Bearbeitung", each as "wird verarbeitet", "fertig" or "fehlgeschlagen", and updates the list every few seconds. A failed one shows the server's message and an "erneut senden" button that opens the recording on the review screen, so you can send it again.
+- On Windows, a notification says "Anleitung fertig: <Titel>" when a guide made in the background is ready; a click opens it in the web app while the recorder is running. If the server could not make the guide, the notification "Anleitung fehlgeschlagen: <Titel>" shows the server's reason. This also works for a guide that finishes after the app was restarted.
 
 ### Changed
 

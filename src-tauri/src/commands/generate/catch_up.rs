@@ -34,6 +34,7 @@ pub async fn catch_up_jobs(
     }
     let api_base = crate::commands::auth::get_api_base(&app);
     let api_url = super::api_url(&app);
+    let web_base = super::web_base(&app);
     let base = crate::commands::recording::get_output_dir(&app);
     let jobs = job::list_jobs(
         &base,
@@ -52,6 +53,7 @@ pub async fn catch_up_jobs(
             token.clone(),
             api_url.clone(),
             api_base,
+            web_base,
             attempts,
         );
     }

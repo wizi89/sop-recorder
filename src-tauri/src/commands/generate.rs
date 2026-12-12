@@ -11,6 +11,7 @@ use crate::state::{AppState, RecordingStatus};
 pub mod catch_up;
 mod handoff;
 mod inputs;
+mod notify;
 mod redact;
 mod save;
 
@@ -59,16 +60,23 @@ pub async fn run_generation(
     result
 }
 
+/// The user's `upload_target` setting, if any.
+fn upload_target(app: &tauri::AppHandle) -> Option<String> {
+    app.store("settings.json").ok().and_then(|store| {
+        store
+            .get("upload_target")
+            .and_then(|v| v.as_str().map(String::from))
+    })
+}
+
 /// The API the user's `upload_target` setting names, if any.
 fn api_url(app: &tauri::AppHandle) -> Option<String> {
-    app.store("settings.json")
-        .ok()
-        .and_then(|store| {
-            store
-                .get("upload_target")
-                .and_then(|v| v.as_str().map(String::from))
-        })
-        .map(|target| net_auth::api_url_for_target(Some(&target)).to_string())
+    upload_target(app).map(|target| net_auth::api_url_for_target(Some(&target)).to_string())
+}
+
+/// The web app of the same environment, for the link in a notification.
+fn web_base(app: &tauri::AppHandle) -> &'static str {
+    crate::config::webapp_url_for_target(upload_target(app).as_deref())
 }
 
 async fn run_generation_inner(
@@ -307,6 +315,7 @@ async fn run_generation_inner(
                 access_token,
                 api_url,
                 api_base,
+                web_base(&app),
             );
             *state
                 .recording_status
