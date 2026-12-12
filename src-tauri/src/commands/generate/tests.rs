@@ -1,4 +1,5 @@
 use super::*;
+use std::path::Path;
 use tempfile::tempdir;
 
 fn touch(dir: &Path, name: &str) {
