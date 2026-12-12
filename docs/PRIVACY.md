@@ -109,6 +109,9 @@ nach Ihrer Zustimmung, steht in [ARCHITECTURE.md](./ARCHITECTURE.md#what-leaves-
 
 ## Was auf dem Server bleibt
 
+- **Die hochgeladene Aufnahme** (Ton und Screenshots, wie gesendet) wartet dort verschlüsselt,
+  bis die Anleitung erstellt ist oder die Erstellung endgültig fehlschlägt, und wird dann
+  gelöscht, spätestens nach 24 Stunden.
 - **Screenshots, Transkripte und Anleitungen** bleiben dort gespeichert,
   bis Sie die Anleitung löschen.
 - **Inhalte der KI-Aufrufe** (was an die KI-Dienste geht und von dort zurückkommt) werden nicht
@@ -122,7 +125,9 @@ Der Aufnahme-Ordner enthält:
 - die Screenshots, mit geschwärzten Passwortfeldern und fremden Fenstern, aber **ohne** die
   Rahmen vom Prüfbildschirm,
 - die Angaben pro Schritt,
-- die gezeichneten Rahmen (`redactions.json`).
+- die gezeichneten Rahmen (`redactions.json`),
+- nach dem Erstellen die Anleitung (`guide.md`, `guide.pdf`) und den Auftrag beim Server
+  (`job.json`: Auftragsnummer, Titel, Zeitpunkt, Stand und gegebenenfalls die Fehlermeldung).
 
 Die Rahmen wendet nur dieser Recorder beim Hochladen an. Andere Programme, die den Ordner öffnen,
 und ältere Versionen des Recorders sehen die Screenshots ohne Rahmen. Den Ordner verwalten Sie
