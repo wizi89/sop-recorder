@@ -10,6 +10,7 @@ use crate::network::{export, sse};
 use crate::output::job::{self, Job, JobState};
 use crate::output::pending;
 
+use super::notify;
 use super::save;
 
 /// The backoff caps at 30 s, so this follows a job for about an hour. A job
@@ -24,6 +25,7 @@ pub(super) fn hand_off(
     token: String,
     api_url: Option<String>,
     api_base: &'static str,
+    web_base: &'static str,
 ) {
     record_job(dir, &job_id, guide_title);
     follow(
@@ -32,18 +34,20 @@ pub(super) fn hand_off(
         token,
         api_url,
         api_base,
+        web_base,
         POLL_ATTEMPTS,
     );
 }
 
-/// Poll the job in `dir` for up to `attempts` in the background and save what
-/// it ended in (`finish_job`).
+/// Poll the job in `dir` for up to `attempts` in the background, save what
+/// it ended in (`finish_job`) and notify the user.
 pub(super) fn follow(
     dir: PathBuf,
     job_id: String,
     token: String,
     api_url: Option<String>,
     api_base: &'static str,
+    web_base: &'static str,
     attempts: u32,
 ) {
     tauri::async_runtime::spawn(async move {
@@ -55,7 +59,9 @@ pub(super) fn follow(
                 export::download_pdf(&token, &pdf_url, api_url.as_deref(), api_base, &dir).await
             }
         };
-        finish_job(&dir, &job_id, outcome, fetch_pdf).await;
+        if let Some(notice) = finish_job(&dir, &job_id, outcome, web_base, fetch_pdf).await {
+            notify::show(notice);
+        }
     });
 }
 
@@ -82,19 +88,22 @@ fn record_job(dir: &Path, job_id: &str, guide_title: &str) {
 /// Save what a job ended in. `completed`: the guide's files go into `dir`,
 /// the job is `completed` and the recording is no longer offered at startup.
 /// `failed`: the server's text is kept and the recording stays, to be sent
-/// again. A job that may still be running is left as it is.
+/// again. A job that may still be running is left as it is. Gives the
+/// notification for a job that ended here.
 pub(super) async fn finish_job<F, Fut>(
     dir: &Path,
     job_id: &str,
     outcome: Result<sse::SSEResultPayload, JobError>,
+    web_base: &str,
     fetch_pdf: F,
-) where
+) -> Option<notify::Notice>
+where
     F: FnOnce(String) -> Fut,
     Fut: Future<Output = Result<export::PdfOutcome, String>>,
 {
     let Some(mut job) = job::read_job(dir) else {
         log::error!("generate: no readable job.json in {}", dir.display());
-        return;
+        return None;
     };
     if job.job_id != job_id {
         // The folder was handed off again since; job.json is the newer job's.
@@ -102,16 +111,18 @@ pub(super) async fn finish_job<F, Fut>(
             "generate: job {job_id} ended, {} now owns the folder",
             job.job_id
         );
-        return;
+        return None;
     }
+    let mut guide_id = None;
     match outcome {
         Ok(result) => {
             if let Err(e) = save::save_result(&result, dir, fetch_pdf).await {
                 // Still `processing`: the guide is on the server, and asking
                 // again later can save it.
                 log::error!("generate: job {} completed, not saved: {e}", job.job_id);
-                return;
+                return None;
             }
+            guide_id = result.guide_id;
             job.state = JobState::Completed;
             pending::clear_pending(dir);
         }
@@ -122,12 +133,13 @@ pub(super) async fn finish_job<F, Fut>(
         }
         Err(JobError::Unfinished(why)) => {
             log::warn!("generate: job {} not finished yet: {why}", job.job_id);
-            return;
+            return None;
         }
     }
     if let Err(e) = job::write_job(dir, &job) {
         log::error!("generate: job {} state not saved: {e}", job.job_id);
     }
+    notify::notice(&job, guide_id.as_deref(), web_base)
 }
 
 #[cfg(test)]
@@ -158,8 +170,11 @@ mod tests {
             markdown: "# Rechnung buchen".into(),
             job_id: Some("job-1".into()),
             pdf_url: Some("/guides/g-1/export/guide.pdf".into()),
+            guide_id: Some("g-1".into()),
         }
     }
+
+    const WEB: &str = "https://app.example";
 
     fn state(dir: &Path) -> (JobState, Option<String>) {
         let job = job::read_job(dir).unwrap();
@@ -175,11 +190,17 @@ mod tests {
         let dir = handed_off();
         let pdf_dir = dir.path().to_path_buf();
 
-        finish_job(dir.path(), "job-1", Ok(completed()), |pdf_url| async move {
-            assert_eq!(pdf_url, "/guides/g-1/export/guide.pdf");
-            fs::write(pdf_dir.join("guide.pdf"), b"%PDF").unwrap();
-            Ok(export::PdfOutcome::Saved)
-        })
+        finish_job(
+            dir.path(),
+            "job-1",
+            Ok(completed()),
+            WEB,
+            |pdf_url| async move {
+                assert_eq!(pdf_url, "/guides/g-1/export/guide.pdf");
+                fs::write(pdf_dir.join("guide.pdf"), b"%PDF").unwrap();
+                Ok(export::PdfOutcome::Saved)
+            },
+        )
         .await;
 
         let md = fs::read_to_string(dir.path().join("guide.md")).unwrap();
@@ -193,7 +214,7 @@ mod tests {
     async fn a_failed_pdf_download_still_completes_the_job() {
         let dir = handed_off();
 
-        finish_job(dir.path(), "job-1", Ok(completed()), |_| async {
+        finish_job(dir.path(), "job-1", Ok(completed()), WEB, |_| async {
             Err("server returned 500".to_string())
         })
         .await;
@@ -211,6 +232,7 @@ mod tests {
             dir.path(),
             "job-1",
             Err(JobError::Failed(text.into())),
+            WEB,
             no_pdf,
         )
         .await;
@@ -231,6 +253,7 @@ mod tests {
             dir.path(),
             "job-1",
             Err(JobError::Unfinished("120 poll attempts".into())),
+            WEB,
             no_pdf,
         )
         .await;
@@ -250,6 +273,7 @@ mod tests {
             dir.path(),
             "job-1",
             Err(JobError::Failed("x".into())),
+            WEB,
             no_pdf,
         )
         .await;
@@ -259,6 +283,68 @@ mod tests {
             (job.job_id.as_str(), job.state, job.error),
             ("job-2", JobState::Processing, None)
         );
+    }
+
+    #[tokio::test]
+    async fn a_completed_job_gives_the_notice_that_opens_the_guide() {
+        let dir = handed_off();
+
+        let notice = finish_job(dir.path(), "job-1", Ok(completed()), WEB, |_| async {
+            Ok(export::PdfOutcome::Saved)
+        })
+        .await
+        .expect("a notice");
+
+        assert_eq!(notice.title, "Anleitung fertig: Rechnung buchen");
+        assert_eq!(
+            notice.url.as_deref(),
+            Some("https://app.example/chat?guideId=g-1")
+        );
+    }
+
+    #[tokio::test]
+    async fn a_failed_job_gives_the_notice_with_the_servers_text() {
+        let dir = handed_off();
+
+        let notice = finish_job(
+            dir.path(),
+            "job-1",
+            Err(JobError::Failed("Zu leise.".into())),
+            WEB,
+            no_pdf,
+        )
+        .await
+        .expect("a notice");
+
+        assert_eq!(notice.title, "Anleitung fehlgeschlagen: Rechnung buchen");
+        assert_eq!(notice.body.as_deref(), Some("Zu leise."));
+    }
+
+    #[tokio::test]
+    async fn a_job_that_may_still_run_gives_no_notice() {
+        let dir = handed_off();
+
+        let notice = finish_job(
+            dir.path(),
+            "job-1",
+            Err(JobError::Unfinished("120 poll attempts".into())),
+            WEB,
+            no_pdf,
+        )
+        .await;
+
+        assert_eq!(notice, None);
+    }
+
+    #[tokio::test]
+    async fn a_completed_job_whose_guide_was_not_saved_gives_no_notice() {
+        let dir = handed_off();
+        // A folder where guide.md should go: the markdown cannot be saved.
+        fs::create_dir_all(dir.path().join("guide.md").join("x")).unwrap();
+
+        let notice = finish_job(dir.path(), "job-1", Ok(completed()), WEB, no_pdf).await;
+
+        assert_eq!(notice, None);
     }
 
     #[test]

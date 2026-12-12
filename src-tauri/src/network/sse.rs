@@ -15,6 +15,9 @@ pub struct SSEResultPayload {
     pub job_id: Option<String>,
     #[serde(default)]
     pub pdf_url: Option<String>,
+    /// The saved guide; a completed job's `/result` carries it, the stream may not.
+    #[serde(default)]
+    pub guide_id: Option<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]

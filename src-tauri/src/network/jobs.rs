@@ -248,11 +248,17 @@ async fn poll_with_backoff(
                     .and_then(|v| v.as_str())
                     .map(String::from);
 
+                let guide_id = body
+                    .get("guide_id")
+                    .and_then(|v| v.as_str())
+                    .map(String::from);
+
                 return Ok(SSEResultPayload {
                     enriched,
                     markdown,
                     job_id,
                     pdf_url,
+                    guide_id,
                 });
             }
             "processing" => {
@@ -404,6 +410,17 @@ mod tests {
         let error = error.to_string();
 
         assert!(error.ends_with("(last: job still processing)"), "{error}");
+    }
+
+    #[tokio::test]
+    async fn a_completed_job_names_the_saved_guide() {
+        let url = serve(vec![Reply::Ok(
+            r##"{"status":"completed","markdown":"# A","guide_id":"g-1","guide_name":"A"}"##,
+        )]);
+
+        let result = poll(&url, 1).await.expect("the job completed");
+
+        assert_eq!(result.guide_id.as_deref(), Some("g-1"));
     }
 
     /// A PII block in hand-off mode is a plain `failed` job; its text is

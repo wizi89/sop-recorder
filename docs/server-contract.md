@@ -135,7 +135,9 @@ Source: `src-tauri/src/network/jobs.rs:35` (`poll_job_result`). Auth: bearer. 15
 with backoff (3 s doubling, capped at 30 s).
 
 - Response fields read: `status`, and
-  - `completed`: `enriched`, `markdown`, `job_id`, `pdf_url` (same shape as the SSE `result`).
+  - `completed`: `enriched`, `markdown`, `job_id`, `pdf_url` (same shape as the SSE `result`),
+    plus `guide_id` (string), the saved guide, and `guide_name` (string, not read). An older job
+    may lack both; the recorder then notifies without a link to the guide.
   - `processing`: keep polling. A queued generation job also answers `processing`; there is no
     separate status value for it.
   - `failed` or `partial`: `error` (string) is the message, German text meant for the user.
@@ -233,6 +235,13 @@ the query `redirect_uri`, `state`, `code_challenge`, `code_challenge_method=S256
 Source: `src-tauri/src/network/loopback.rs:67-68`. The loopback listener answers the browser with a
 302 to `/desktop/signed-in` on success, or to `/desktop/sign-in-failed?reason=<reason>` with
 `reason` one of `verification`, `denied`, `unsupported`, `error`.
+
+### `/chat?guideId=<guide_id>`
+
+Source: `src-tauri/src/commands/generate/notify.rs`. Opens a guide in the web app. On Windows the
+recorder's "Anleitung fertig" notification opens it in the browser on a click, with the web app
+base of the Upload target (the table under Base URLs; a runtime config `webapp_url` overrides it)
+and the `guide_id` of the completed `/result`.
 
 ## Changing the contract
 
