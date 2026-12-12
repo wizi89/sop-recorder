@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - After "Generieren" you no longer wait for the guide: the app says "Deine Aufnahme wird verarbeitet. Du kannst weiterarbeiten." and you can start the next recording at once. When the guide is ready, `guide.md` and `guide.pdf` are saved into the recording's folder as before, even while you record. If the server could not make the guide, the recording is offered again at the next start so you can send it once more; a recording that is still being processed or is done is no longer offered, so it is never uploaded twice.
-- The review screen says before you generate that the recording is sent encrypted and deleted from the server after processing.
+- The review screen says before you generate that the recording is sent encrypted and that the uploaded copy is deleted from the server once processing ends. The finished guide and its screenshots stay on the server as before, until you delete the guide.
 - The review screen now says "(eventuell auch der Klick danach)" after the names of programs that could not be recorded: the step after such a program may be missing, but when you leave it with Alt+Tab, that step is recorded.
 
 ### Fixed

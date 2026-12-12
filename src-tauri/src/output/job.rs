@@ -26,7 +26,8 @@ pub struct Job {
     /// ISO 8601, when the upload was handed off.
     pub created_at: String,
     pub state: JobState,
-    /// The server's `error` text of a failed job, shown to the user as is.
+    /// The server's `error` text of a failed job, kept as is and never parsed.
+    /// Not shown to the user yet: the "In Bearbeitung" list (#151) will.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
 }

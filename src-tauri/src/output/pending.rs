@@ -34,9 +34,9 @@ pub fn clear_pending(output_dir: &Path) {
 /// The newest recording that was stopped but never generated: a folder under
 /// `workflows_dir` with a pending.json written within `max_age` of `now`, and
 /// at least one captured step, and no handed-off job other than a failed one
-/// (`job::has_live_job`): that recording is on the server already. Older markers are left alone -- an offer about
-/// a recording from months ago is noise, and the folder is still there to
-/// generate from by hand.
+/// (`job::has_live_job`): that recording is on the server already. Older
+/// markers are left alone -- an offer about a recording from months ago is
+/// noise, and the folder is still there to generate from by hand.
 pub fn find_pending(
     workflows_dir: &Path,
     now: std::time::SystemTime,
