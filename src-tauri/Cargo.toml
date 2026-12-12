@@ -96,6 +96,8 @@ windows = { version = "0.58", features = [
   "implement",
 ] }
 windows-core = "0.58"
+# The toast when a handed-off guide is ready or failed (#152).
+tauri-winrt-notification = "0.8"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 core-graphics = "0.24"

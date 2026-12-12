@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- On Windows, a notification says "Anleitung fertig: <Titel>" when a guide made in the background is ready; a click opens it in the web app while the recorder is running. If the server could not make the guide, the notification "Anleitung fehlgeschlagen: <Titel>" shows the server's reason. This also works for a guide that finishes after the app was restarted.
+
 ### Changed
 
 - After "Generieren" you no longer wait for the guide: the app says "Deine Aufnahme wird verarbeitet. Du kannst weiterarbeiten." and you can start the next recording at once. When the guide is ready, `guide.md` and `guide.pdf` are saved into the recording's folder as before, even while you record. If the server could not make the guide, the recording is offered again at the next start so you can send it once more; a recording that is still being processed or is done is no longer offered, so it is never uploaded twice.
