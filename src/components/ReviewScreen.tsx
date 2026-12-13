@@ -1,17 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { useTranslation } from "../hooks/useTranslation";
-import {
-  deleteStep,
-  listCaptureRecords,
-  listSessionScreenshots,
-  loadRedactions,
-  loadUnrecorded,
-  readScreenshotBytes,
-  resetRedactions,
-  saveRedactions,
-  type RedactionBox,
-  type StepCaptureRecord,
-} from "../lib/tauri";
+import type { RedactionBox } from "../lib/tauri";
+import type { RecordingRef } from "../lib/recordingFile";
+import { useReviewLoad } from "./review/useReviewLoad";
+import { recordingKey, reviewSource } from "./review/reviewSource";
 import { StepEditor, boxKey, hasBox, type Thumb } from "./StepEditor";
 import { ReviewThumb } from "./ReviewThumb";
 import { LimboCard, limboApps } from "./Limbo";
@@ -20,7 +12,7 @@ import { formatElapsed } from "../hooks/useElapsedTime";
 import { PipelineSelector } from "./PipelineSelector";
 
 interface ReviewScreenProps {
-  outputDir: string;
+  recording: RecordingRef;
   /** Count captured during the recording (from the live telemetry hook). */
   captureCount: number;
   /**
@@ -43,23 +35,6 @@ interface ReviewScreenProps {
 
 type BoxesByStep = Record<number, RedactionBox[]>;
 
-/**
- * A step the user has to look at before generating (privacy-capture D7): the
- * password check may have missed a field, the active window could not be
- * determined, the window list was partial (masking on or off), or the step
- * carries no record of how it was captured.
- */
-function needsReview(record: StepCaptureRecord | undefined): boolean {
-  if (!record) return true;
-  return (
-    record.password_check === "flagged" ||
-    record.password_check === "unknown" ||
-    record.capture_scope === "monitor_fallback" ||
-    record.capture_scope === "unknown" ||
-    record.window_list_partial
-  );
-}
-
 function toBoxesByStep(
   steps: Record<string, RedactionBox[]> | undefined,
 ): BoxesByStep {
@@ -69,7 +44,7 @@ function toBoxesByStep(
 }
 
 export function ReviewScreen({
-  outputDir,
+  recording,
   captureCount,
   elapsedSec,
   failedCaptures = 0,
@@ -86,8 +61,6 @@ export function ReviewScreen({
   const [openedWith, setOpenedWith] = useState(0);
   const [deletedCount, setDeletedCount] = useState(0);
   const [reviewed, setReviewed] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   /** When each step was taken, to place the limbos between them. */
   const [times, setTimes] = useState<Record<number, number>>({});
   const [visits, setVisits] = useState<UnrecordedVisit[]>([]);
@@ -110,79 +83,26 @@ export function ReviewScreen({
   const [openStep, setOpenStep] = useState<number | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
+  // "Verwerfen" on a recording file deletes it for good (ADR-0007).
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [natural, setNatural] = useState<
     Record<number, { w: number; h: number }>
   >({});
 
-  useEffect(() => {
-    let cancelled = false;
-    const createdUrls: string[] = [];
-
-    (async () => {
-      try {
-        // The records list every screenshot, so they are also the list of
-        // paths. Only if they cannot be read is the folder listed on its own,
-        // and then every step is marked: no record is never read as safe.
-        let shots: Array<{
-          step: number;
-          path: string;
-          record?: StepCaptureRecord;
-        }>;
-        try {
-          shots = (await listCaptureRecords(outputDir)).map((record) => ({
-            step: record.step,
-            path: record.path,
-            record,
-          }));
-        } catch {
-          shots = await listSessionScreenshots(outputDir);
-        }
-        const loaded = await loadRedactions(outputDir);
-        // Informational only: a file that cannot be read shows no limbos
-        // rather than keeping the user from their steps.
-        const unrecorded =
-          (await loadUnrecorded(outputDir).catch(() => [])) ?? [];
-        // Read each file's bytes and wrap in a Blob URL for display.
-        const entries = await Promise.all(
-          shots.map(async ({ step, path, record }) => {
-            const bytes = await readScreenshotBytes(path);
-            const blob = new Blob([bytes], { type: "image/png" });
-            const url = URL.createObjectURL(blob);
-            createdUrls.push(url);
-            return { step, path, url, marked: needsReview(record) };
-          }),
-        );
-        if (cancelled) {
-          createdUrls.forEach((u) => URL.revokeObjectURL(u));
-          return;
-        }
-        const boxes = toBoxesByStep(loaded.steps);
-        setThumbs(entries);
-        setOpenedWith(entries.length);
-        setTimes(
-          Object.fromEntries(
-            shots.map((x) => [x.step, x.record?.timestamp_seconds ?? 0]),
-          ),
-        );
-        setVisits(unrecorded);
-        setStored(boxes);
-        setDesired(boxes);
-        setLeftovers(loaded.leftover_steps ?? []);
-        setUnreadable(loaded.unreadable ?? null);
-        setLoading(false);
-      } catch (e) {
-        if (cancelled) return;
-        setError(String(e));
-        setLoading(false);
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-      // Revoke blob URLs to free memory on unmount.
-      createdUrls.forEach((u) => URL.revokeObjectURL(u));
-    };
-  }, [outputDir]);
+  const key = recordingKey(recording);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `key` is the recording
+  const source = useMemo(() => reviewSource(recording), [key]);
+  const { loading, error } = useReviewLoad(source, key, (load) => {
+    const boxes = toBoxesByStep(load.loaded.steps);
+    setThumbs(load.thumbs);
+    setOpenedWith(load.thumbs.length);
+    setTimes(load.times);
+    setVisits(load.visits);
+    setStored(boxes);
+    setDesired(boxes);
+    setLeftovers(load.loaded.leftover_steps ?? []);
+    setUnreadable(load.loaded.unreadable ?? null);
+  });
 
   /** Saves, deletes and the reset run one at a time, in order (D5). */
   const enqueue = useCallback((op: () => Promise<void>) => {
@@ -197,7 +117,7 @@ export function ReviewScreen({
     (step: number, list: RedactionBox[]) => {
       enqueue(async () => {
         try {
-          const now = await saveRedactions(outputDir, step, list);
+          const now = await source.saveBoxes(step, list);
           setStored((s) => ({ ...s, [step]: now }));
           setFailedSaves((f) => {
             const { [step]: _, ...rest } = f;
@@ -208,7 +128,7 @@ export function ReviewScreen({
         }
       });
     },
-    [enqueue, outputDir],
+    [enqueue, source],
   );
 
   /** `change` gets the latest list, not this render's, so no change is lost. */
@@ -227,26 +147,24 @@ export function ReviewScreen({
   /** After a delete failed, the disk decides what is left (D5). */
   const resync = useCallback(async () => {
     try {
-      const present = new Set(
-        (await listSessionScreenshots(outputDir)).map((s) => s.step),
-      );
+      const present = new Set(await source.presentSteps());
       const gone = thumbsRef.current.filter((x) => !present.has(x.step)).length;
       setThumbs((ts) => ts.filter((x) => present.has(x.step)));
       setDeletedCount((n) => n + gone);
-      const loaded = await loadRedactions(outputDir);
+      const loaded = await source.boxes();
       setLeftovers(loaded.leftover_steps ?? []);
       setUnreadable(loaded.unreadable ?? null);
       setRefusalCleared(true);
     } catch (e) {
       setOpError(String(e));
     }
-  }, [outputDir]);
+  }, [source]);
 
   const removeStep = useCallback(
     (step: number) => {
       enqueue(async () => {
         try {
-          await deleteStep(outputDir, step);
+          await source.deleteStep(step);
           setOpError(null);
           setRefusalCleared(true);
           if (thumbsRef.current.some((x) => x.step === step)) {
@@ -271,30 +189,32 @@ export function ReviewScreen({
         }
       });
     },
-    [enqueue, outputDir, resync, t],
+    [enqueue, source, resync, t],
   );
 
   const reset = useCallback(() => {
     enqueue(async () => {
       try {
-        await resetRedactions(outputDir);
+        await source.resetBoxes();
         setStored({});
         setDesired({});
         setFailedSaves({});
         setOpError(null);
         setRefusalCleared(true);
-        const loaded = await loadRedactions(outputDir);
+        const loaded = await source.boxes();
         setLeftovers(loaded.leftover_steps ?? []);
         setUnreadable(loaded.unreadable ?? null);
       } catch (e) {
         setOpError(t("review.reset_failed", { error: String(e) }));
       }
     });
-  }, [enqueue, outputDir, t]);
+  }, [enqueue, source, t]);
 
   const markedCount = thumbs.filter((thumb) => thumb.marked).length;
   const failedSteps = Object.keys(failedSaves).map(Number);
   const blocked =
+    // Generate from a recording file comes with its own ticket (#179).
+    recording.kind === "file" ||
     loading ||
     error !== null ||
     thumbs.length === 0 ||
@@ -498,10 +418,34 @@ export function ReviewScreen({
           </p>
         </div>
 
+        {confirmDiscard && (
+          <div role="alert" className="flex flex-col gap-1.5 px-4 pt-2 text-xs">
+            <p>{t("review.discard_confirm")}</p>
+            <div className="flex gap-2">
+              <button
+                className="btn-secondary px-2 py-1 text-xs"
+                onClick={onCancel}
+              >
+                {t("review.delete_confirm_yes")}
+              </button>
+              <button
+                className="btn-secondary px-2 py-1 text-xs"
+                onClick={() => setConfirmDiscard(false)}
+              >
+                {t("review.delete_confirm_no")}
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Action buttons */}
         <div className="flex gap-2 px-4 pb-3 pt-2">
           <button
-            onClick={onCancel}
+            onClick={
+              recording.kind === "file"
+                ? () => setConfirmDiscard(true)
+                : onCancel
+            }
             className="btn-secondary flex-1 py-2 text-xs"
           >
             {t("review.cancel")}

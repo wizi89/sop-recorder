@@ -9,7 +9,8 @@ pub mod runtime_config;
 pub mod state;
 pub mod store;
 use commands::{
-    auth, generate, glossary, permissions, pipelines, quota, recording, review, settings, window,
+    auth, generate, glossary, permissions, pipelines, quota, recording, review, review_file,
+    settings, window,
 };
 
 /// The saved `error_reports` mode, read straight from the settings file.
@@ -207,6 +208,14 @@ pub fn run() {
             review::save_redactions,
             review::reset_redactions,
             review::delete_step,
+            review_file::recording_steps,
+            review_file::recording_screenshot,
+            review_file::recording_unrecorded,
+            review_file::recording_boxes,
+            review_file::save_recording_boxes,
+            review_file::reset_recording_boxes,
+            review_file::delete_recording_step,
+            review_file::delete_recording,
             generate::run_generation,
             generate::catch_up::catch_up_jobs,
             quota::get_quota,

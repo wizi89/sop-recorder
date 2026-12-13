@@ -14,7 +14,7 @@ const mockInvoke = vi.mocked(invoke);
  */
 describe("ReviewScreen failed-capture notice", () => {
   const defaults = {
-    outputDir: "/tmp/session",
+    recording: { kind: "folder", path: "/tmp/session" } as const,
     captureCount: 3,
     elapsedSec: 30,
     onConfirm: vi.fn(),

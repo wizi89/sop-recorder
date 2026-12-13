@@ -3,6 +3,7 @@ import { StatusBar } from "./StatusBar";
 import { PiiBlockedModal } from "./PiiBlockedModal";
 import { RateLimitModal } from "./RateLimitModal";
 import { ReviewScreen } from "./ReviewScreen";
+import type { RecordingRef } from "../lib/recordingFile";
 import { useCaptureCount } from "../hooks/useCaptureCount";
 import { useElapsedTime } from "../hooks/useElapsedTime";
 import { useProcessingProgress } from "../hooks/useProcessingProgress";
@@ -24,6 +25,8 @@ interface RecorderScreenProps {
   rateLimit?: RateLimitInfo | null;
   quota?: Quota | null;
   outputDir: string | null;
+  /** The recording file to review, when the recording went to one. */
+  recordingId?: string | null;
   skipPiiCheck?: boolean;
   /** Captures that failed during the recording just stopped. */
   failedCaptures?: number;
@@ -64,6 +67,7 @@ export function RecorderScreen({
   rateLimit,
   quota,
   outputDir,
+  recordingId = null,
   skipPiiCheck,
   failedCaptures = 0,
   reviewError = null,
@@ -110,10 +114,15 @@ export function RecorderScreen({
 
   // Review mode: user has stopped recording and is inspecting captured
   // screenshots before committing to a generation.
-  if (status === "review" && outputDir) {
+  const recording: RecordingRef | null = recordingId
+    ? { kind: "file", id: recordingId }
+    : outputDir
+      ? { kind: "folder", path: outputDir }
+      : null;
+  if (status === "review" && recording) {
     return (
       <ReviewScreen
-        outputDir={outputDir}
+        recording={recording}
         captureCount={captureCount}
         elapsedSec={elapsedSec}
         failedCaptures={failedCaptures}
