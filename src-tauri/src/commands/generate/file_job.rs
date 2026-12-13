@@ -27,7 +27,12 @@ pub(super) struct FileRecording {
 /// before the first request goes out.
 pub(super) fn upload_key(rec: &FileRecording) -> Result<String, String> {
     let (recording, _) = current(rec)?;
-    if let Some(key) = recording.upload_key {
+    // A key that is no UUID (a damaged file) would fail every send as a
+    // header; a new one is safe.
+    if let Some(key) = recording
+        .upload_key
+        .filter(|k| uuid::Uuid::parse_str(k).is_ok())
+    {
         return Ok(key);
     }
     let key = uuid::Uuid::new_v4().to_string();

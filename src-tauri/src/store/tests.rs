@@ -461,6 +461,35 @@ fn the_upload_key_goes_when_its_job_ends() {
     }
 }
 
+/// A redaction or a deleted step changes what is sent, so a re-send after it
+/// must not carry the old key: the server would answer with the job it made
+/// from the unredacted content.
+#[test]
+fn an_edit_on_the_review_screen_drops_the_upload_key() {
+    let data = tempfile::tempdir().unwrap();
+    let writer = writer(&data);
+    writer.write(Msg::Start(started())).unwrap();
+    writer.write(Msg::Step(step(1, 10))).unwrap();
+    writer.write(Msg::Step(step(2, 10))).unwrap();
+    let key = || {
+        let conn = open(data.path(), ID).unwrap();
+        read::recording(&conn).unwrap().unwrap().upload_key
+    };
+
+    for edit in [
+        Msg::Boxes {
+            step: 1,
+            boxes: vec![[1, 2, 3, 4]],
+        },
+        Msg::ResetBoxes,
+        Msg::DeleteStep(2),
+    ] {
+        writer.write(Msg::UploadKey("k-1".to_string())).unwrap();
+        writer.write(edit.clone()).unwrap();
+        assert_eq!(key(), None, "{edit:?}");
+    }
+}
+
 #[test]
 fn an_unrecorded_window_of_an_unknown_kind_is_refused_on_read() {
     let data = tempfile::tempdir().unwrap();

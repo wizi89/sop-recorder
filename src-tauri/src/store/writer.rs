@@ -196,14 +196,17 @@ fn apply(conn: &mut Connection, msg: Msg) -> Result<(), Error> {
                     params![step, x, y, w, h],
                 )?;
             }
+            clear_upload_key(&tx)?;
         }
         Msg::ResetBoxes => {
             tx.execute("DELETE FROM redaction", [])?;
+            clear_upload_key(&tx)?;
         }
         Msg::DeleteStep(number) => {
             if tx.execute("DELETE FROM step WHERE number = ?1", params![number])? == 0 {
                 return Err(Error::NoStep);
             }
+            clear_upload_key(&tx)?;
         }
         Msg::Job(job) => {
             tx.execute(
@@ -254,6 +257,13 @@ fn apply(conn: &mut Connection, msg: Msg) -> Result<(), Error> {
         }
     }
     tx.commit()?;
+    Ok(())
+}
+
+/// What is sent changed (a redaction, a deleted step): the next send is a new
+/// one, so the server cannot answer it with a job made from the old content.
+fn clear_upload_key(tx: &Transaction) -> Result<(), Error> {
+    tx.execute("UPDATE recording SET upload_key = NULL", [])?;
     Ok(())
 }
 

@@ -96,6 +96,23 @@ async fn the_upload_key_is_stored_before_the_send_and_kept_until_its_job_ends() 
     assert_eq!(on_disk(), Some(second));
 }
 
+/// A stored key that is no UUID would fail every send as a header value.
+#[test]
+fn a_damaged_upload_key_is_replaced() {
+    let tmp = tempdir().unwrap();
+    drop(fixture::started(&tmp.path().join("data")));
+    let rec = FileRecording {
+        data_dir: tmp.path().join("data"),
+        id: fixture::ID.to_string(),
+        output_dir: tmp.path().join("Anleitungen"),
+    };
+    write(&rec, Msg::UploadKey("bad\r\nX-Evil: 1".into())).unwrap();
+
+    let key = upload_key(&rec).unwrap();
+
+    assert!(uuid::Uuid::parse_str(&key).is_ok(), "{key}");
+}
+
 #[tokio::test]
 async fn a_completed_job_saves_the_guide_into_its_guide_folder() {
     let (_tmp, rec) = handed_off();
