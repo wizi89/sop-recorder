@@ -180,6 +180,10 @@ The AI model the server uses to write the guide, chosen from the ones the server
 **Quota**:
 How many guides the user may generate, and how many are left.
 
+**Org glossary**:
+The names and terms an org keeps so the server spells them right in narration and guide
+("Wörterbuch"). Every member sees it in the recorder; it is changed only in the web app.
+
 **Upload target**:
 Which server a recording goes to: production, staging or local.
 

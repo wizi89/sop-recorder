@@ -16,8 +16,10 @@ import {
 } from "../lib/tauri";
 import { safeUnlisten } from "../lib/safeUnlisten";
 import {
+  DEFAULT_SECTION,
   SETTINGS_SECTIONS,
   SHOW_SECTION_EVENT,
+  VIEW_SECTIONS,
   isSettingsSection,
   type SettingsSection,
 } from "../lib/settingsWindow";
@@ -29,6 +31,7 @@ import {
 import { CapturePage } from "./settings/CapturePage";
 import { FOCUS } from "./settings/controls";
 import { GeneralPage } from "./settings/GeneralPage";
+import { GlossaryPage } from "./settings/GlossaryPage";
 import { PrivacyPage } from "./settings/PrivacyPage";
 import { SettingsNav, panelId, tabId } from "./settings/SettingsNav";
 
@@ -39,6 +42,7 @@ interface SettingsPageProps {
 }
 
 const TITLES: Record<SettingsSection, TranslationKey> = {
+  glossary: "settings.page_glossary",
   capture: "settings.page_capture",
   privacy: "settings.page_privacy",
   general: "settings.page_general",
@@ -53,7 +57,7 @@ const TITLES: Record<SettingsSection, TranslationKey> = {
 export function SettingsPage({ isDev, section }: SettingsPageProps) {
   const { t } = useTranslation();
   const [current, setCurrent] = useState<SettingsSection>(
-    section ?? SETTINGS_SECTIONS[0],
+    section ?? DEFAULT_SECTION,
   );
   const [settings, setSettings] = useState<AppSettings>({
     output_dir: "",
@@ -95,8 +99,11 @@ export function SettingsPage({ isDev, section }: SettingsPageProps) {
     (s) => s !== "advanced" || isDev || advancedSettings,
   );
   // A page asked for before the quota said it exists shows once it does; until
-  // then, and when it never does, the first page stands in.
-  const shown = sections.includes(current) ? current : sections[0];
+  // then, and when it never does, the first settings page stands in.
+  const shown = sections.includes(current) ? current : DEFAULT_SECTION;
+  // A page that only shows something has nothing to save: no footer there. The
+  // form state lives here, so changes on the settings pages survive the visit.
+  const saves = !VIEW_SECTIONS.includes(shown);
 
   // This window is on top of whatever the main window shows, so while it is
   // open it is what the user is doing. The main window reclaims the phase when
@@ -220,6 +227,7 @@ export function SettingsPage({ isDev, section }: SettingsPageProps) {
             <h1 className="mb-4 text-headline font-bold text-ink">
               {t(TITLES[shown])}
             </h1>
+            {shown === "glossary" && <GlossaryPage />}
             {shown === "capture" && <CapturePage {...page} />}
             {shown === "privacy" && (
               <PrivacyPage
@@ -240,33 +248,35 @@ export function SettingsPage({ isDev, section }: SettingsPageProps) {
             )}
           </section>
 
-          <div className="flex flex-col gap-3 px-5 pt-3 pb-4">
-            {saveError && (
-              <p
-                role="alert"
-                className="rounded-control border border-danger/20 bg-danger/8 px-3 py-2 text-xs leading-normal text-danger"
-              >
-                {t("settings.save_failed", { error: saveError })}
-              </p>
-            )}
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => void getCurrentWindow().close()}
-                className={`btn-secondary h-9 px-5 text-sm ${FOCUS}`}
-              >
-                {t("settings.cancel")}
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleSave()}
-                disabled={!loaded}
-                className={`btn-primary h-9 px-5 text-sm ${FOCUS}`}
-              >
-                {loaded ? t("settings.save") : t("settings.loading")}
-              </button>
+          {saves && (
+            <div className="flex flex-col gap-3 px-5 pt-3 pb-4">
+              {saveError && (
+                <p
+                  role="alert"
+                  className="rounded-control border border-danger/20 bg-danger/8 px-3 py-2 text-xs leading-normal text-danger"
+                >
+                  {t("settings.save_failed", { error: saveError })}
+                </p>
+              )}
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => void getCurrentWindow().close()}
+                  className={`btn-secondary h-9 px-5 text-sm ${FOCUS}`}
+                >
+                  {t("settings.cancel")}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleSave()}
+                  disabled={!loaded}
+                  className={`btn-primary h-9 px-5 text-sm ${FOCUS}`}
+                >
+                  {loaded ? t("settings.save") : t("settings.loading")}
+                </button>
+              </div>
             </div>
-          </div>
+          )}
         </div>
       </div>
 

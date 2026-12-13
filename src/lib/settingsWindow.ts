@@ -3,17 +3,25 @@ import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { isDark } from "./theme";
 
 /**
- * The pages of the settings window, in sidebar order. The recordings screen
- * (`recordings`, #183) and the Wörterbuch (`glossary`, #184) come before the
- * settings pages, above a divider, once they exist.
+ * The pages of the settings window, in sidebar order. The pages that show
+ * something (`VIEW_SECTIONS`) come first, above a divider, then the settings
+ * pages. The recordings screen (`recordings`, #183) goes before `glossary`.
  */
 export const SETTINGS_SECTIONS = [
+  "glossary",
   "capture",
   "privacy",
   "general",
   "advanced",
 ] as const;
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
+
+/** The pages above the divider: they show something and save nothing, so
+ *  they have no "Speichern"/"Abbrechen" footer. */
+export const VIEW_SECTIONS: readonly SettingsSection[] = ["glossary"];
+
+/** The page the window opens on when none is asked for: the first settings page. */
+export const DEFAULT_SECTION: SettingsSection = "capture";
 
 /** Sent to an open settings window to show a page. */
 export const SHOW_SECTION_EVENT = "settings:show-section";
@@ -36,7 +44,7 @@ export async function openSettingsWindow(section?: SettingsSection) {
   }
 
   new WebviewWindow("settings", {
-    url: `index.html?page=settings&section=${section ?? SETTINGS_SECTIONS[0]}`,
+    url: `index.html?page=settings&section=${section ?? DEFAULT_SECTION}`,
     title: "Einstellungen",
     width: 640,
     height: 540,

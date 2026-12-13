@@ -203,6 +203,18 @@ Source: `src-tauri/src/network/quota.rs:46` (`fetch_quota`). Auth: bearer.
     `azure/gpt-5.4`.
 - Status codes: any non-2xx is an error.
 
+### `GET /org/glossary`
+
+Source: `src-tauri/src/network/glossary.rs:24` (`fetch_glossary`). Auth: bearer. Read by the
+Wörterbuch page of the settings window; the recorder never adds or deletes terms.
+
+- Response fields read: `terms`: array of `{"id": string, "term": string}`, in the order shown
+  (the server sorts them case-insensitively by `term`; each also carries `created_at`, not read);
+  `can_edit` (bool, absent means false): the caller may add and delete terms, in the web app.
+- Status codes: 404 means the server does not offer the org glossary (a build without it); the page
+  says so neutrally, so the `server-contract` release job does not check this endpoint. Any other
+  non-2xx is an error.
+
 ### `POST /client-reports`
 
 Source: `src-tauri/src/network/reports.rs:75` (`submit_report`). Auth: bearer. 15 s timeout.
@@ -242,6 +254,12 @@ Source: `src-tauri/src/commands/generate/notify.rs`. Opens a guide in the web ap
 recorder's "Anleitung fertig" notification opens it in the browser on a click, with the web app
 base of the Upload target (the table under Base URLs; a runtime config `webapp_url` overrides it)
 and the `guide_id` of the completed `/result`.
+
+### `/account?tab=woerterbuch`
+
+Source: `src/components/settings/GlossaryPage.tsx` (`GLOSSARY_EDIT_PATH`). The web app's Wörterbuch
+tab, where terms are added and deleted. The Wörterbuch page links there when `GET /org/glossary`
+says `can_edit`, with the web app base of the Upload target, as for `/chat` above.
 
 ## Changing the contract
 

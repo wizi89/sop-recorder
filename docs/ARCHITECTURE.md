@@ -21,8 +21,8 @@ A Tauri v2 app: Rust does capture, audio, input hooks, sign-in and networking; a
 | `capture/audio.rs` | Microphone to 16 kHz mono WAV via `cpal`, level meter, "no sound" warning |
 | `capture/permits.rs` | Buffer slots (2 to 6 by monitor size, about 100 MB in total) and capture permits that serialise pixel reads |
 | `recording_bar.rs` | The recording bar's window: built at startup, shown in the work area's corner with its click region reported to the input hook, hidden from captures, follows clicks to another monitor on Windows |
-| `commands/*` | Tauri commands: recording, generate, auth, settings, pipelines, quota, permissions, window, updater, error_reports |
-| `network/*` | HTTP: `auth` (sign-in, refresh, keyring), `loopback` (browser sign-in callback), `upload`, `sse`, `jobs` (result polling), `quota`, `pipelines`, `reports` |
+| `commands/*` | Tauri commands: recording, generate, auth, settings, pipelines, quota, glossary, permissions, window, updater, error_reports |
+| `network/*` | HTTP: `auth` (sign-in, refresh, keyring), `loopback` (browser sign-in callback), `upload`, `sse`, `jobs` (result polling), `quota`, `pipelines`, `glossary` (org glossary), `reports` |
 | `output/*` | `guide.md`, `pending.json`, `job.json` (a handed-off generation job), per-step metadata, `redactions.json` (the review screen's boxes, `output/redactions.rs`) |
 | `store/*` | The recording file (ADR-0007): `recordings/<id>.sqlite` in the data folder, its pragmas and schema version (`open`), the one writer thread per recording that owns the connection (`Writer`), the read side (`read`). Recording writes to it only with the hidden setting `record_to_file` on (`commands/recording/sink.rs`, the audio and unrecorded-window sinks); otherwise recordings are still folders, and nothing reads it yet |
 | `commands/review.rs` | What the review screen changes before upload: saves the boxes per step, deletes a step |
@@ -52,6 +52,7 @@ Browser sign-in with PKCE: a loopback listener on `127.0.0.1:<random port>`, the
 | Generate | The WAV, every screenshot PNG not deleted on the review screen (cropped and masked as captured, with the review screen's boxes burned in), title, pipeline choice and generation model, per-step timestamp, click position, trigger type, marker box, capture scope (`capture_scope`) and password check outcome (`password_check`), whether the step's window list was partial (`window_list_partial`, only when it was), per-recording counts of capture scopes (`capture_scopes`) and password check outcomes (`password_checks`), and how many steps came from a partial window list (`partial_window_lists`) | `POST /generate` |
 | Sign-in, refresh | Auth code / refresh token | `/auth/*` |
 | App start, review screen | Nothing but the session token | `/quota`, `/pipelines` |
+| Settings window, Wörterbuch page | Nothing but the session token | `GET /org/glossary` |
 | After a hand-off, until the job ends | Nothing but the session token and the job id | `GET /generate/{job_id}/result` |
 | App start, signed in, a handed-off job not yet ended | Nothing but the session token (and the job id for the result) | `GET /generate/incomplete`, `GET /generate/{job_id}/result` |
 | After generating | Nothing but the session token | `GET /guides/{guide_id}/export/guide.pdf` (the result's `pdf_url`) |

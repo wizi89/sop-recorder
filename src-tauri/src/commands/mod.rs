@@ -1,6 +1,7 @@
 pub mod auth;
 pub mod error_reports;
 pub mod generate;
+pub mod glossary;
 pub mod permissions;
 pub mod pipelines;
 pub mod quota;
