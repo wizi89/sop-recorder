@@ -71,6 +71,9 @@ dirs-next = "2"
 toml = "0.8"
 rubato = "5"
 tauri-plugin-single-instance = "2"
+# The recording file (ADR-0007). `bundled` compiles SQLite in, so no system
+# library is needed on any platform.
+rusqlite = { version = "0.44", features = ["bundled"] }
 
 # Linux is not a shipped target. It builds so the cloud agent can run clippy
 # and the tests there; keyring without a feature is its in-memory mock store.

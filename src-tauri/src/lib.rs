@@ -7,6 +7,7 @@ pub mod output;
 pub mod recording_bar;
 pub mod runtime_config;
 pub mod state;
+pub mod store;
 use commands::{
     auth, generate, permissions, pipelines, quota, recording, review, settings, window,
 };
