@@ -8,10 +8,10 @@ name: Term check
 #
 # Why pull_request_target: on `pull_request` GitHub runs the PR's own copy of
 # this file with the secret, so a PR could edit the workflow and print it.
-# pull_request_target always runs the base branch's copy of this file, and
-# the PR is only data here: it is checked out into `data/` without
-# credentials, nothing from it is executed, and the script that sees the
-# secret comes from the base branch checkout in `trusted/`. The token is
+# pull_request_target always runs the base branch's copy of this file. The
+# PR is only data here: its commits are fetched as git objects, never checked
+# out, so no file from it is on disk, let alone run. The working tree, and
+# with it the script that sees the secret, is the base branch's. The token is
 # read-only. zizmor's dangerous-triggers is silenced on `on:` below for
 # these reasons.
 on: # zizmor: ignore[dangerous-triggers]
@@ -38,21 +38,18 @@ jobs:
       # secret. A PR that changes the script is checked by the base's
       # version; its own runs from the next push to main. The script's tests
       # run without the secret in ci.yml (term-check-fixtures).
-      - name: Checkout the check script (base branch)
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          path: trusted
-
-      # The PR head (or the pushed commit), as data for git log and git diff
-      # only. No step runs a file from it.
-      - name: Checkout the commits to check (data only)
+      - name: Checkout the base branch
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          path: data
+
+      # The PR head's commits, as objects for git log and git diff only: the
+      # working tree stays the base branch's.
+      - name: Fetch the commits to check (objects only, no checkout)
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: git fetch --no-tags --quiet origin "$HEAD_SHA"
 
       - name: No blocked term in the title, body, commits or added lines
         # A term list, not a credential, and only the base branch's script
@@ -63,11 +60,10 @@ jobs:
           PR_BODY: ${{ github.event.pull_request.body }}
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-        working-directory: data
         run: |
           # A push that created the branch has no `before`; check its last commit.
           if [ "$BASE_SHA" = "0000000000000000000000000000000000000000" ]; then
             BASE_SHA=$(git rev-parse "$HEAD_SHA~1")
           fi
           export BASE_SHA
-          python3 -I "$GITHUB_WORKSPACE/trusted/scripts/check_blocked_terms.py"
+          python3 -I scripts/check_blocked_terms.py

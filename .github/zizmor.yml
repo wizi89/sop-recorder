@@ -7,7 +7,7 @@
 #   - dependabot-red.yml `on:`          dangerous-triggers (workflow_run)
 #   - ci.yml build-signed, release.yml  self-repository (local composite action)
 #   - term-check.yml `on:`              dangerous-triggers (pull_request_target,
-#                                      the PR is checked out as data only)
+#                                      PR commits fetched as data, no checkout)
 #   - term-check.yml BLOCKED_TERMS      secrets-outside-env (a term list)
 # scripts/check_zizmor.sh also runs the auditor-persona audit
 # secrets-outside-env on its own: a secret outside an environment fails.
