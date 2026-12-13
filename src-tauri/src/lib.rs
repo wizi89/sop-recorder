@@ -8,7 +8,7 @@ pub mod recording_bar;
 pub mod runtime_config;
 pub mod state;
 use commands::{
-    auth, generate, permissions, pipelines, quota, recording, review, settings, window,
+    auth, generate, glossary, permissions, pipelines, quota, recording, review, settings, window,
 };
 
 /// The saved `error_reports` mode, read straight from the settings file.
@@ -209,6 +209,7 @@ pub fn run() {
             generate::run_generation,
             generate::catch_up::catch_up_jobs,
             quota::get_quota,
+            glossary::get_org_glossary,
             pipelines::get_pipelines,
             pipelines::get_selected_pipeline,
             pipelines::set_selected_pipeline,

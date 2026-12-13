@@ -38,6 +38,28 @@ pub fn get_api_base(app: &tauri::AppHandle) -> &'static str {
     net_auth::api_url_for_target(target.as_deref())
 }
 
+/// A Bearer token for a request to the server: refreshed first so it is fresh,
+/// the cached one when the refresh fails (for example no network).
+pub async fn fresh_access_token(api_base: &str, session: &SessionCache) -> Result<String, String> {
+    if let Ok(Some(auth)) = net_auth::refresh_session(api_base).await {
+        let token = auth.access_token.clone();
+        *session
+            .access_token
+            .lock()
+            .unwrap_or_else(|e| e.into_inner()) = Some(auth.access_token);
+        if let Some(email) = auth.email {
+            *session.email.lock().unwrap_or_else(|e| e.into_inner()) = Some(email);
+        }
+        return Ok(token);
+    }
+    session
+        .access_token
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone()
+        .ok_or_else(|| "Nicht angemeldet".to_string())
+}
+
 #[tauri::command]
 pub async fn login(
     email: String,

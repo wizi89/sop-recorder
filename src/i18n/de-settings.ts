@@ -1,6 +1,7 @@
 /** The settings window's texts, kept apart so `de.ts` stays under the token cap. */
 const settings = {
   "settings.title": "Einstellungen",
+  "settings.page_glossary": "Wörterbuch",
   "settings.page_capture": "Aufnahme",
   "settings.page_privacy": "Datenschutz",
   "settings.page_general": "Allgemein",
@@ -47,6 +48,25 @@ const settings = {
     "Wenn CogniClone abstürzt oder ein Fehler auftritt, kann ein Bericht an uns gesendet werden. Er enthält nie Aufnahmen, Screenshots oder deine E-Mail-Adresse.",
   "settings.error_reports_disabled_by_org":
     "Von Ihrer Organisation deaktiviert",
+  "settings.glossary_intro":
+    "Namen und Fachbegriffe deiner Organisation. CogniClone schreibt sie in Anleitungen so, wie sie hier stehen.",
+  "settings.glossary_list": "Begriffe",
+  "settings.glossary_count_one": "1 Begriff",
+  "settings.glossary_count": "{count} Begriffe",
+  "settings.glossary_loading": "Wörterbuch wird geladen...",
+  "settings.glossary_edit_hint":
+    "Begriffe fügst du in der Web-App hinzu, unter Einstellungen → Wörterbuch.",
+  "settings.glossary_edit_link": "In der Web-App öffnen",
+  "settings.glossary_empty_title": "Noch keine Begriffe",
+  "settings.glossary_empty":
+    "Deine Organisation hat noch keine Begriffe eingetragen.",
+  "settings.glossary_unavailable_title": "Noch nicht verfügbar",
+  "settings.glossary_unavailable":
+    "Das Wörterbuch steht hier bald zur Verfügung.",
+  "settings.glossary_failed_title": "Wörterbuch nicht geladen",
+  "settings.glossary_failed":
+    "Prüfe deine Internetverbindung und versuche es erneut.",
+  "settings.glossary_retry": "Erneut versuchen",
 } as const;
 
 export default settings;

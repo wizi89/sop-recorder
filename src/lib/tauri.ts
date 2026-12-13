@@ -339,6 +339,27 @@ export async function getWebappUrl(): Promise<string> {
   return invoke("get_webapp_url");
 }
 
+/** One term of the org glossary ("Wörterbuch"). */
+export interface GlossaryTerm {
+  id: string;
+  term: string;
+}
+
+/** The org glossary, sorted by the server; `can_edit`: the caller may change
+ *  it in the web app (the recorder only reads). */
+export interface OrgGlossary {
+  terms: GlossaryTerm[];
+  can_edit: boolean;
+}
+
+/**
+ * Fetch the org glossary. Resolves `null` when the server does not offer it
+ * (an older server answers 404); rejects on every other failure.
+ */
+export async function getOrgGlossary(): Promise<OrgGlossary | null> {
+  return invoke("get_org_glossary");
+}
+
 /**
  * One selectable generation pipeline. `display_name` and `description` are
  * user-facing copy authored on the server; `id` is the only value ever sent

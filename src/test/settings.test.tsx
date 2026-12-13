@@ -274,6 +274,7 @@ describe("SettingsPage sidebar", () => {
 
     await screen.findByRole("tab", { name: "Erweitert" });
     expect(tabNames()).toEqual([
+      "Wörterbuch",
       "Aufnahme",
       "Datenschutz",
       "Allgemein",
@@ -281,6 +282,7 @@ describe("SettingsPage sidebar", () => {
     ]);
 
     const pages: Record<string, string[]> = {
+      Wörterbuch: [],
       Aufnahme: [
         "Aufnahmebereich",
         "Passwortfelder schwärzen",
@@ -319,7 +321,12 @@ describe("SettingsPage sidebar", () => {
 
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("get_quota"));
     await screen.findByRole("button", { name: "Speichern" });
-    expect(tabNames()).toEqual(["Aufnahme", "Datenschutz", "Allgemein"]);
+    expect(tabNames()).toEqual([
+      "Wörterbuch",
+      "Aufnahme",
+      "Datenschutz",
+      "Allgemein",
+    ]);
   });
 
   it("shows Erweitert in a dev build for any org", async () => {
@@ -392,14 +399,14 @@ describe("SettingsPage sidebar", () => {
     expect(screen.getByRole("tab", { name: "Allgemein" })).toHaveFocus();
 
     await user.keyboard("{ArrowDown}");
-    expect(screen.getByRole("tab", { name: "Aufnahme" })).toHaveFocus();
+    expect(screen.getByRole("tab", { name: "Wörterbuch" })).toHaveFocus();
 
     await user.keyboard("{ArrowUp}");
     expect(screen.getByRole("tab", { name: "Allgemein" })).toHaveFocus();
 
     await user.keyboard("{Home}");
-    expect(screen.getByRole("tab", { name: "Aufnahme" })).toHaveFocus();
-    expect(screen.getByRole("heading", { name: "Aufnahme" })).toBeVisible();
+    expect(screen.getByRole("tab", { name: "Wörterbuch" })).toHaveFocus();
+    expect(screen.getByRole("heading", { name: "Wörterbuch" })).toBeVisible();
   });
 
   it("keeps a change made on one page when saving from another", async () => {
