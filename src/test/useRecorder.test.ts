@@ -145,6 +145,8 @@ describe("useRecorder", () => {
     expect(result.current.status).toBe("idle");
     expect(result.current.outputDir).toBeNull();
     expect(result.current.error).toBeNull();
+    // Not the "stopping" message Stop showed while it ran.
+    expect(result.current.statusMessage).toBe("");
   });
 
   it("cancelFromReview discards session and returns to idle", async () => {
