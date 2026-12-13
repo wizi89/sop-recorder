@@ -57,7 +57,7 @@ Browser sign-in with PKCE: a loopback listener on `127.0.0.1:<random port>`, the
 | After a hand-off, until the job ends | Nothing but the session token and the job id | `GET /generate/{job_id}/result` |
 | App start, signed in, a handed-off job not yet ended | Nothing but the session token (and the job id for the result) | `GET /generate/incomplete`, `GET /generate/{job_id}/result` |
 | After generating | Nothing but the session token | `GET /guides/{guide_id}/export/guide.pdf` (the result's `pdf_url`) |
-| Error report, only with consent | Scrubbed log tail (emails, secrets, paths removed), a subset of settings | `/client-reports` |
+| Error report, only with consent | Scrubbed log tail (emails, secrets, paths, guide titles in folder names and recording ids removed), a subset of settings | `/client-reports` |
 | Update check | Nothing personal | GitHub Releases `latest.json` |
 
 Not captured: typed text (only the Return key is detected), UI element names, other mouse buttons, scrolling, and any click or Return in an unrecorded window (an app with more rights than the recorder, an installer, the security prompt); the review screen shows where (`unrecorded.json`, app names only, never uploaded). Nothing is sent while recording.
