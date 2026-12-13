@@ -75,7 +75,8 @@ jobs:
               .github/workflows/dependabot-lane.yml|.github/workflows/dependabot-red.yml) lane=1 ;;
               .github/workflows/one-way-door.yml|.github/workflows/agent-automerge.yml|.github/workflows/ci.yml|.github/workflows/codeql.yml|.github/workflows/term-check.yml) guard=1 ;;
               .githooks/*|.claude/hooks/enable-githooks.sh|.semgrep/*|.gitattributes|biome.json|tsconfig.json|tsconfig.node.json|src/test/tsconfig.test.ts) guard=1 ;;
-              scripts/check_*|scripts/test_check_*|scripts/glossary_*) guard=1 ;;
+              scripts/check_*|scripts/test_check_*|scripts/glossary_*|scripts/zizmor_fixture/*) guard=1 ;;
+              .github/zizmor.yml|.github/zizmor-requirements.txt|src-tauri/deny.toml) guard=1 ;;
             esac
           done <<< "$files"
           # A job exempted from the required checks can fail without blocking

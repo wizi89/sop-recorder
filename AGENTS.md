@@ -83,7 +83,8 @@ workflow's in step.
   `.github/workflows/ci.yml`, `.github/workflows/codeql.yml`, `.github/workflows/term-check.yml`, `.githooks/`,
   `.claude/hooks/enable-githooks.sh`, `.semgrep/`, `.gitattributes`, `biome.json`, `tsconfig.json`,
   `tsconfig.node.json`, `src/test/tsconfig.test.ts`, `scripts/check_*`, `scripts/test_check_*`,
-  `scripts/glossary_*`. The box asks "Does this weaken a check?" and is the owner's: no session
+  `scripts/glossary_*`, `scripts/zizmor_fixture/`, `.github/zizmor.yml`,
+  `.github/zizmor-requirements.txt`, `src-tauri/deny.toml`. The box asks "Does this weaken a check?" and is the owner's: no session
   ticks it. A Dependabot PR gets none while only Dependabot pushed to it.
 
 ## Pre-commit checks
@@ -108,12 +109,20 @@ The `test` job in `.github/workflows/ci.yml`, grouped by what changed:
   One of them is the module boundary: no HTTP client outside `src-tauri/src/network/` (R6).
 - Always, in its own CI job `glossary`: `python3 scripts/check_glossary_terms.py` (a second; run
   it before pushing, a miss costs a CI round).
+- Always, in its own CI job `zizmor`: `bash scripts/check_zizmor.sh`, workflow security (injection,
+  unpinned actions, a secret outside an environment). Locally with `uvx zizmor@<pin>` on PATH as
+  `zizmor`; the pin is in `.github/zizmor-requirements.txt`. A suppression is an inline
+  `# zizmor: ignore[...]` with its reason (`.github/zizmor.yml`).
+- Always, in its own CI job `deps`: `bash scripts/check_dep_gates.sh`, cargo-deny with
+  `src-tauri/deny.toml` (a new advisory fails; an `ignore` needs a reason) and
+  `npm audit --omit=dev --audit-level=high`. Needs `cargo-deny` on PATH.
 - Always, in its own CI job `actionlint`: actionlint with shellcheck on `.github/workflows/`. Don't
   install it mid-session; read the job's result.
 - Always, in its own workflow `term-check.yml` (also on title or body edits): the PR title, body,
   commit messages and added lines against a secret term list. It prints only the place
   (`PR title`, `PR body`, `commit <sha>`, `file:line`), never the term. Reword what is there; if the
-  place gives no clue, ask the owner. It cannot run locally.
+  place gives no clue, ask the owner. It cannot run locally. It runs `main`'s copy of
+  `scripts/check_blocked_terms.py`, so a change to that script takes effect once merged.
 - When `src-tauri/` changed, also run in `src-tauri/`: `cargo fmt --check`,
   `cargo clippy --all-targets -- -D warnings`, `cargo test --lib`.
 - e2e (`npm run e2e`) runs only in CI on Windows; don't run it locally.

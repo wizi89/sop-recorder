@@ -1,6 +1,8 @@
 # Security updates only: open-pull-requests-limit 0 turns version updates off,
 # and the `security` group bundles each ecosystem's fixes into one PR.
 # dependabot-lane.yml and dependabot-red.yml route the resulting PRs.
+# The cooldown holds back version updates for a week after a release (a
+# hijacked release is usually caught by then); security updates ignore it.
 version: 2
 updates:
   - package-ecosystem: npm
@@ -8,6 +10,8 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 0
+    cooldown:
+      default-days: 7
     groups:
       security:
         applies-to: security-updates
@@ -18,6 +22,8 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 0
+    cooldown:
+      default-days: 7
     groups:
       security:
         applies-to: security-updates
@@ -28,6 +34,8 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 0
+    cooldown:
+      default-days: 7
     groups:
       security:
         applies-to: security-updates

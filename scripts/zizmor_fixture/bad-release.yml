@@ -1,0 +1,30 @@
+# Deliberately insecure: the bad fixture scripts/check_zizmor.sh proves the
+# zizmor gate on. It is never run (it lives outside .github/workflows). Each
+# line below is a class Aikido found in this repo's own workflows.
+name: Bad release
+
+on:
+  push:
+    tags: ["v*"]
+  pull_request_target:
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      # A mutable tag on a third-party action in a credentialed job.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      # The tag name expanded into shell source.
+      - run: |
+          curl -X POST "${{ secrets.SLACK_WEBHOOK_URL }}" -d "{\"text\":\"Release ${{ github.ref_name }} ${{ github.event.pull_request.title }}\"}"

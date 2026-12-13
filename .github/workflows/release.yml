@@ -5,20 +5,58 @@ on:
     tags:
       - "v*"
 
-permissions:
-  contents: read
+# Each job asks for what it needs. Only the jobs that need a secret get
+# the `release` environment, which holds the signing secrets and admits only
+# `main` and `v*` tags (a repository setting), while a tag ruleset lets only
+# the owner create or move `v*` tags.
+permissions: {}
 
 jobs:
+  # Before anything with a secret runs: the tag must be a version, match the
+  # app's version, and name a commit that is already in main's history. A tag
+  # on an unreviewed commit (a pushed branch, a fork's commit fetched into the
+  # repo) stops here, so its code never meets a signing key.
+  verify-tag:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: The tag is this version and its commit is on main
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
+            echo "::error::Tag is not a version (vX.Y.Z or vX.Y.Z-pre)"; exit 1
+          fi
+          version=$(jq -r .version src-tauri/tauri.conf.json)
+          if [ "$TAG" != "v$version" ]; then
+            echo "::error::Tag $TAG does not match tauri.conf.json version $version"; exit 1
+          fi
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::Tag commit $GITHUB_SHA is not in main's history"; exit 1
+          fi
+          echo "ok: $TAG at $GITHUB_SHA is on main"
+
   # Every release, beta included, talks to production. A recorder that needs an
   # endpoint production does not serve yet ships a feature that cannot work --
   # browser sign-in against a server without it opens a 404 page. The server
   # has to deploy first, and this is where that order is enforced rather than
   # remembered. When the app starts depending on a new endpoint, add a line and update `docs/server-contract.md`.
   server-contract:
+    needs: verify-tag
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
@@ -70,7 +108,7 @@ jobs:
           exit $FAILED
 
   release:
-    needs: server-contract
+    needs: [verify-tag, server-contract]
     strategy:
       fail-fast: false
       matrix:
@@ -80,20 +118,24 @@ jobs:
           - os: macos-latest
             tauri-args: --bundles app,dmg --target universal-apple-darwin
     runs-on: ${{ matrix.os }}
+    # Holds the signing and deploy secrets; admits only main and v* tags.
+    environment: release
     permissions:
       contents: write
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Setup Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
-          cache: npm
+          # No cache in the credentialed job: a restored cache is code this
+          # run did not build (cache poisoning).
+          package-manager-cache: false
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
@@ -130,18 +172,17 @@ jobs:
           set -euo pipefail
           cargo install trusted-signing-cli --version 0.10.0 --locked
 
+      # No credentials in the command: trusted-signing-cli 0.10.0 reads
+      # AZURE_CLIENT_ID, AZURE_CLIENT_SECRET and AZURE_TENANT_ID from the
+      # environment (clap `env =`), which the build step below sets.
       - name: Generate signing config
         if: runner.os == 'Windows'
         shell: pwsh
-        env:
-          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
-          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
-          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
         run: |
           $config = @{
             bundle = @{
               windows = @{
-                signCommand = "trusted-signing-cli --azure-client-id $env:AZURE_CLIENT_ID --azure-client-secret $env:AZURE_CLIENT_SECRET --azure-tenant-id $env:AZURE_TENANT_ID -e https://weu.codesigning.azure.net -a signing-sop-sorcery -c sop-recorder-profile -d sop-sorcery %1"
+                signCommand = "trusted-signing-cli -e https://weu.codesigning.azure.net -a signing-sop-sorcery -c sop-recorder-profile -d sop-sorcery %1"
               }
             }
           }
@@ -149,7 +190,9 @@ jobs:
 
       - name: Import the macOS signing certificate
         if: runner.os == 'macOS'
-        uses: ./.github/actions/import-macos-signing-cert
+        # `./`, not zizmor's `$/`: the pinned actionlint (1.7.12) is not known to
+        # accept `$/`, and `./` reads the action from this job's own checkout.
+        uses: ./.github/actions/import-macos-signing-cert # zizmor: ignore[self-repository]
         with:
           certificate: ${{ secrets.APPLE_CERTIFICATE }}
           password: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
@@ -185,6 +228,10 @@ jobs:
           # Notarization. APPLE_API_KEY_PATH is exported by the step above.
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
           APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          # Read by trusted-signing-cli through Tauri's signCommand; Windows only.
+          AZURE_CLIENT_ID: ${{ runner.os == 'Windows' && secrets.AZURE_CLIENT_ID || '' }}
+          AZURE_CLIENT_SECRET: ${{ runner.os == 'Windows' && secrets.AZURE_CLIENT_SECRET || '' }}
+          AZURE_TENANT_ID: ${{ runner.os == 'Windows' && secrets.AZURE_TENANT_ID || '' }}
         with:
           tagName: v__VERSION__
           releaseName: "v__VERSION__"
@@ -230,14 +277,20 @@ jobs:
       - name: Deploy installer to server
         if: runner.os == 'Windows'
         shell: bash
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
         run: |
+          set -euo pipefail
           mkdir -p ~/.ssh
-          echo "${{ secrets.DEPLOY_SSH_KEY }}" > ~/.ssh/deploy_key
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
           EXE_FILE=$(ls src-tauri/target/release/bundle/nsis/*-setup.exe)
           scp -o StrictHostKeyChecking=no -i ~/.ssh/deploy_key \
             "$EXE_FILE" \
-            ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}:${{ secrets.DEPLOY_PATH }}/
+            "$DEPLOY_USER@$DEPLOY_HOST:$DEPLOY_PATH/"
 
   # Both platforms are done and uploaded. Make the release visible, then move
   # the beta channel onto it.
@@ -278,11 +331,21 @@ jobs:
   notify:
     needs: publish
     runs-on: ubuntu-latest
+    # The webhook lives with the other release secrets.
+    environment: release
 
     steps:
+      # The tag goes in through env and jq, never into the shell source.
       - name: Notify Slack
         shell: bash
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          TAG: ${{ github.ref_name }}
         run: |
-          curl -X POST "${{ secrets.SLACK_WEBHOOK_URL }}" \
-            -H "Content-Type: application/json" \
-            -d "{\"text\":\"New Recorder release: ${{ github.ref_name }}\",\"blocks\":[{\"type\":\"section\",\"text\":{\"type\":\"mrkdwn\",\"text\":\"*New Recorder Release: ${{ github.ref_name }}*\nChangelog: ${{ github.server_url }}/${{ github.repository }}/blob/${{ github.ref_name }}/CHANGELOG.md\"}}]}"
+          set -euo pipefail
+          changelog="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$TAG/CHANGELOG.md"
+          jq -n --arg tag "$TAG" --arg url "$changelog" '{
+            text: "New Recorder release: \($tag)",
+            blocks: [{type: "section", text: {type: "mrkdwn",
+              text: "*New Recorder Release: \($tag)*\nChangelog: \($url)"}}]
+          }' | curl -sS -X POST -H "Content-Type: application/json" --data @- "$SLACK_WEBHOOK_URL"

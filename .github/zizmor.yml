@@ -1,0 +1,17 @@
+# zizmor settings for the CI job `zizmor` (scripts/check_zizmor.sh).
+#
+# Suppressions are not kept here: each one is an inline
+# `# zizmor: ignore[<audit>] -- <reason>` comment on the line it silences, so
+# the reason sits next to the code it excuses and moves with it. Adding one
+# is a Guardrail change (One-way Door box). Today there are four:
+#   - dependabot-red.yml `on:`          dangerous-triggers (workflow_run)
+#   - ci.yml build-signed, release.yml  self-repository (local composite action)
+#   - term-check.yml BLOCKED_TERMS      secrets-outside-env (a term list)
+# scripts/check_zizmor.sh also runs the auditor-persona audit
+# secrets-outside-env on its own: a secret outside an environment fails.
+rules:
+  unpinned-uses:
+    config:
+      policies:
+        # Every action, first-party included, by full commit SHA.
+        "*": hash-pin
