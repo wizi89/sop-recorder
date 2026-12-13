@@ -322,9 +322,9 @@ export function ReviewScreen({
       {/* `contents` keeps the flex layout; `inert` keeps focus and clicks out
           of the screen behind the open step (#58). */}
       <div className="contents" inert={open !== null}>
-        {/* The notes and the picker give way (scroll) when the window is too
-            short; the thumbnail strip never does. */}
-        <div className="min-h-0 overflow-y-auto">
+        {/* One scroll for everything above the buttons, so no control can
+            hide in a region of its own when the window is short. */}
+        <div className="min-h-0 flex-1 overflow-y-auto">
           <div className="px-4 pt-4 pb-2">
             <p className="text-ink-secondary text-sm font-semibold">
               {t("review.title")}
@@ -431,72 +431,72 @@ export function ReviewScreen({
           </div>
 
           <PipelineSelector />
-        </div>
 
-        {/* Thumbnail strip */}
-        <div className="flex-1 px-4">
-          {loading && (
-            <p className="text-ink-muted text-xs">{t("review.loading")}</p>
-          )}
-          {error && <p className="text-danger text-xs">{error}</p>}
-          {!loading && !error && (
-            <>
+          {/* Thumbnail strip */}
+          <div className="px-4">
+            {loading && (
+              <p className="text-ink-muted text-xs">{t("review.loading")}</p>
+            )}
+            {error && <p className="text-danger text-xs">{error}</p>}
+            {!loading && !error && (
+              <>
+                <p
+                  className="text-ink-muted mb-1.5"
+                  style={{ fontSize: "0.6875rem" }}
+                >
+                  {t("review.open_hint")}
+                </p>
+                <div
+                  className="flex gap-2 overflow-x-auto pb-2"
+                  style={{ scrollbarWidth: "thin" }}
+                >
+                  {thumbs.length > 0 && limboAfter(null)}
+                  {thumbs.flatMap((thumb) => [
+                    <ReviewThumb
+                      key={thumb.path}
+                      thumb={thumb}
+                      natural={natural[thumb.step] ?? { w: 0, h: 0 }}
+                      stored={stored[thumb.step] ?? []}
+                      desired={desired[thumb.step] ?? []}
+                      saveFailed={Boolean(failedSaves[thumb.step])}
+                      onOpen={() => {
+                        setOpenStep(thumb.step);
+                        setConfirmDelete(false);
+                      }}
+                      onNatural={(size) =>
+                        setNatural((n) => ({ ...n, [thumb.step]: size }))
+                      }
+                    />,
+                    ...limboAfter(thumb.step),
+                  ])}
+                </div>
+              </>
+            )}
+          </div>
+
+          {markedCount > 0 && (
+            <div className="px-4 pt-2 flex flex-col gap-1.5">
               <p
-                className="text-ink-muted mb-1.5"
+                className="text-ink-muted leading-snug"
                 style={{ fontSize: "0.6875rem" }}
               >
-                {t("review.open_hint")}
+                {t("review.marked_hint", { count: markedCount })}
               </p>
-              <div
-                className="flex gap-2 overflow-x-auto pb-2"
-                style={{ scrollbarWidth: "thin" }}
-              >
-                {thumbs.length > 0 && limboAfter(null)}
-                {thumbs.flatMap((thumb) => [
-                  <ReviewThumb
-                    key={thumb.path}
-                    thumb={thumb}
-                    natural={natural[thumb.step] ?? { w: 0, h: 0 }}
-                    stored={stored[thumb.step] ?? []}
-                    desired={desired[thumb.step] ?? []}
-                    saveFailed={Boolean(failedSaves[thumb.step])}
-                    onOpen={() => {
-                      setOpenStep(thumb.step);
-                      setConfirmDelete(false);
-                    }}
-                    onNatural={(size) =>
-                      setNatural((n) => ({ ...n, [thumb.step]: size }))
-                    }
-                  />,
-                  ...limboAfter(thumb.step),
-                ])}
-              </div>
-            </>
+              <label className="flex items-center gap-2 text-xs">
+                <input
+                  type="checkbox"
+                  checked={reviewed}
+                  onChange={(e) => setReviewed(e.target.checked)}
+                />
+                {t("review.marked_confirm")}
+              </label>
+            </div>
           )}
+
+          <p className="px-4 pt-2 text-xs text-ink-muted">
+            {t("review.upload_notice")}
+          </p>
         </div>
-
-        {markedCount > 0 && (
-          <div className="px-4 pt-2 flex flex-col gap-1.5">
-            <p
-              className="text-ink-muted leading-snug"
-              style={{ fontSize: "0.6875rem" }}
-            >
-              {t("review.marked_hint", { count: markedCount })}
-            </p>
-            <label className="flex items-center gap-2 text-xs">
-              <input
-                type="checkbox"
-                checked={reviewed}
-                onChange={(e) => setReviewed(e.target.checked)}
-              />
-              {t("review.marked_confirm")}
-            </label>
-          </div>
-        )}
-
-        <p className="px-4 pt-2 text-xs text-ink-muted">
-          {t("review.upload_notice")}
-        </p>
 
         {/* Action buttons */}
         <div className="flex gap-2 px-4 pb-3 pt-2">

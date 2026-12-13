@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 
 /** Focus ring for every control in the settings window (DESIGN: Ink Teal, 2px). */
 export const FOCUS =
@@ -114,20 +114,40 @@ export function PathField({
   actionDisabled?: boolean;
   onAction: () => void;
 }) {
+  const [focused, setFocused] = useState(false);
+  const ink = readOnly ? "text-ink-secondary" : "text-ink";
   return (
     <div className="mt-2 flex gap-2">
-      <input
-        id={id}
-        type="text"
-        value={value}
-        readOnly={readOnly}
-        disabled={disabled}
-        title={value}
-        onChange={(e) => onChange?.(e.target.value)}
-        className={`h-9 min-w-0 flex-1 rounded-control bg-pane px-3 text-sm shadow-pane disabled:opacity-60 ${
-          readOnly ? "text-ink-secondary" : "text-ink"
-        } ${FOCUS}`}
-      />
+      <div
+        className={`relative min-w-0 flex-1 ${disabled ? "opacity-60" : ""}`}
+      >
+        <input
+          id={id}
+          type="text"
+          value={value}
+          readOnly={readOnly}
+          disabled={disabled}
+          title={value}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
+          onChange={(e) => onChange?.(e.target.value)}
+          className={`h-9 w-full rounded-control bg-pane px-3 text-sm shadow-pane ${
+            focused ? ink : "text-transparent"
+          } ${FOCUS}`}
+        />
+        {/* At rest the path is cut at its start, so the folder's own name
+            stays visible; the field shows it whole while it has focus. */}
+        {!focused && (
+          <span
+            aria-hidden="true"
+            className={`pointer-events-none absolute inset-y-0 right-3 left-3 flex items-center text-sm ${ink}`}
+          >
+            <span className="w-full truncate text-left [direction:rtl]">
+              <bdi>{value}</bdi>
+            </span>
+          </span>
+        )}
+      </div>
       <button
         type="button"
         onClick={onAction}
