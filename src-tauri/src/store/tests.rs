@@ -422,3 +422,16 @@ fn a_recording_stays_generated_once_a_job_completed() {
     let conn = open(data.path(), ID).unwrap();
     assert_eq!(read::job(&conn).unwrap(), Some(job("b", JobState::Failed)));
 }
+
+#[test]
+fn an_unrecorded_window_of_an_unknown_kind_is_refused_on_read() {
+    let data = tempfile::tempdir().unwrap();
+    let conn = open(data.path(), ID).unwrap();
+    conn.execute(
+        "INSERT INTO unrecorded_window (kind, name, start_seconds, end_seconds)
+         VALUES ('later_kind', NULL, 1.0, 2.0)",
+        [],
+    )
+    .unwrap();
+    assert!(read::unrecorded(&conn).is_err());
+}

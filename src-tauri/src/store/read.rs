@@ -101,8 +101,17 @@ pub fn unrecorded(conn: &Connection) -> Result<Vec<Visit>, Error> {
             let kind: String = r.get(0)?;
             let window = match kind.as_str() {
                 "app" => UnrecordedWindow::App(r.get(1)?),
+                "unknown_app" => UnrecordedWindow::UnknownApp,
                 "security_prompt" => UnrecordedWindow::SecurityPrompt,
-                _ => UnrecordedWindow::UnknownApp,
+                // A kind this app does not write is an error, as for every
+                // other stored enum (`from_text`), never a guess.
+                _ => {
+                    return Err(rusqlite::Error::FromSqlConversionFailure(
+                        0,
+                        rusqlite::types::Type::Text,
+                        format!("unknown unrecorded window kind: {kind}").into(),
+                    ))
+                }
             };
             Ok(Visit {
                 window,
