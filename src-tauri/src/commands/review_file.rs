@@ -1,0 +1,238 @@
+//! The review screen on a recording file (ADR-0007): the same reads and edits
+//! as `review.rs` does on a folder, addressed by the recording's id and a step
+//! number.
+
+use std::path::{Path, PathBuf};
+
+use tauri::{Manager, State};
+
+use crate::capture::screenshot::PixelBox;
+use crate::capture::unrecorded::Visit;
+use crate::output::step_meta::{CaptureScope, PasswordCheck};
+
+use crate::output::redactions::Boxes;
+use crate::state::{AppState, RecordingStatus};
+use crate::store::{self, read, Msg, Writer};
+
+use super::review::LoadedRedactions;
+
+/// A read or an edit of a recording that is no longer there.
+pub(crate) const GONE: &str = "Diese Aufnahme gibt es nicht mehr.";
+
+/// One step, as the review screen marks it (privacy-capture D7).
+#[derive(serde::Serialize, Debug)]
+pub struct RecordingStep {
+    pub step: u32,
+    pub capture_scope: CaptureScope,
+    pub password_check: PasswordCheck,
+    pub window_list_partial: bool,
+    pub timestamp_seconds: f64,
+}
+
+/// The recording `id` in `data_dir`, opened only if its file is there:
+/// `store::open` would create a missing one.
+fn open_existing(data_dir: &Path, id: &str) -> Result<rusqlite::Connection, String> {
+    let path = store::path(data_dir, id).map_err(|e| e.to_string())?;
+    if !path.is_file() {
+        return Err(GONE.into());
+    }
+    store::open(data_dir, id).map_err(|e| e.to_string())
+}
+
+/// Write `msg` in one transaction, through a writer of its own.
+fn write(data_dir: &Path, id: &str, msg: Msg) -> Result<(), String> {
+    let conn = open_existing(data_dir, id)?;
+    let writer = Writer::spawn(conn).map_err(|e| e.to_string())?;
+    writer.write(msg).map_err(|e| e.to_string())
+}
+
+fn steps_in(data_dir: &Path, id: &str) -> Result<Vec<RecordingStep>, String> {
+    let conn = open_existing(data_dir, id)?;
+    let steps = read::steps(&conn).map_err(|e| e.to_string())?;
+    Ok(steps
+        .into_iter()
+        .map(|m| RecordingStep {
+            step: m.order,
+            capture_scope: m.capture_scope,
+            password_check: m.password_check,
+            window_list_partial: m.window_list_partial,
+            timestamp_seconds: m.timestamp_seconds,
+        })
+        .collect())
+}
+
+fn screenshot_in(data_dir: &Path, id: &str, step: u32) -> Result<Vec<u8>, String> {
+    let conn = open_existing(data_dir, id)?;
+    read::screenshot(&conn, step)
+        .map_err(|e| e.to_string())?
+        .ok_or_else(|| store::Error::NoStep.to_string())
+}
+
+fn unrecorded_in(data_dir: &Path, id: &str) -> Result<Vec<Visit>, String> {
+    let conn = open_existing(data_dir, id)?;
+    read::unrecorded(&conn).map_err(|e| e.to_string())
+}
+
+/// A step deletion is one transaction, so no step is ever left part way:
+/// `leftover_steps` stays empty. Rows that cannot be read set `unreadable`,
+/// and the screen offers only the reset, as for a folder (ADR-0003).
+fn boxes_in(data_dir: &Path, id: &str) -> Result<LoadedRedactions, String> {
+    let conn = open_existing(data_dir, id)?;
+    let read_all = || -> Result<Boxes, store::Error> {
+        let mut out = Boxes::new();
+        for meta in read::steps(&conn)? {
+            let boxes = read::boxes(&conn, meta.order)?;
+            if !boxes.is_empty() {
+                out.insert(meta.order, boxes);
+            }
+        }
+        Ok(out)
+    };
+    Ok(match read_all() {
+        Ok(steps) => LoadedRedactions {
+            steps,
+            leftover_steps: Vec::new(),
+            unreadable: None,
+        },
+        Err(e) => LoadedRedactions {
+            steps: Boxes::new(),
+            leftover_steps: Vec::new(),
+            unreadable: Some(e.to_string()),
+        },
+    })
+}
+
+fn save_boxes_in(
+    data_dir: &Path,
+    id: &str,
+    step: u32,
+    boxes: Vec<PixelBox>,
+) -> Result<Vec<PixelBox>, String> {
+    write(data_dir, id, Msg::Boxes { step, boxes })?;
+    let conn = open_existing(data_dir, id)?;
+    read::boxes(&conn, step).map_err(|e| e.to_string())
+}
+
+fn reset_boxes_in(data_dir: &Path, id: &str) -> Result<(), String> {
+    write(data_dir, id, Msg::ResetBoxes)
+}
+
+/// The step and its boxes go in one transaction (the boxes by the foreign
+/// key's cascade); the other steps keep their numbers.
+fn delete_step_in(data_dir: &Path, id: &str, step: u32) -> Result<(), String> {
+    write(data_dir, id, Msg::DeleteStep(step))?;
+    log::info!("review: step {step} deleted from recording {id}");
+    Ok(())
+}
+
+/// "Verwerfen": the file goes for good. Already gone counts as deleted.
+fn delete_recording_in(data_dir: &Path, id: &str) -> Result<(), String> {
+    let path = store::path(data_dir, id).map_err(|e| e.to_string())?;
+    let mut journal = path.clone().into_os_string();
+    journal.push("-journal");
+    for file in [path.clone(), journal.into()] {
+        match std::fs::remove_file(&file) {
+            Ok(()) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(format!("Die Aufnahme konnte nicht gelöscht werden: {e}")),
+        }
+    }
+    log::info!("review: recording {id} deleted");
+    Ok(())
+}
+
+fn data_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    app.path()
+        .app_local_data_dir()
+        .map_err(|e| format!("No data folder: {e}"))
+}
+
+#[tauri::command]
+pub async fn recording_steps(
+    app: tauri::AppHandle,
+    recording_id: String,
+) -> Result<Vec<RecordingStep>, String> {
+    steps_in(&data_dir(&app)?, &recording_id)
+}
+
+#[tauri::command]
+pub async fn recording_screenshot(
+    app: tauri::AppHandle,
+    recording_id: String,
+    step: u32,
+) -> Result<Vec<u8>, String> {
+    screenshot_in(&data_dir(&app)?, &recording_id, step)
+}
+
+#[tauri::command]
+pub async fn recording_unrecorded(
+    app: tauri::AppHandle,
+    recording_id: String,
+) -> Result<Vec<Visit>, String> {
+    unrecorded_in(&data_dir(&app)?, &recording_id)
+}
+
+#[tauri::command]
+pub async fn recording_boxes(
+    app: tauri::AppHandle,
+    recording_id: String,
+) -> Result<LoadedRedactions, String> {
+    boxes_in(&data_dir(&app)?, &recording_id)
+}
+
+/// Replace one step's boxes; returns what is now stored for it.
+#[tauri::command]
+pub async fn save_recording_boxes(
+    app: tauri::AppHandle,
+    recording_id: String,
+    step: u32,
+    boxes: Vec<PixelBox>,
+) -> Result<Vec<PixelBox>, String> {
+    save_boxes_in(&data_dir(&app)?, &recording_id, step, boxes)
+}
+
+#[tauri::command]
+pub async fn reset_recording_boxes(
+    app: tauri::AppHandle,
+    recording_id: String,
+) -> Result<(), String> {
+    reset_boxes_in(&data_dir(&app)?, &recording_id)
+}
+
+#[tauri::command]
+pub async fn delete_recording_step(
+    app: tauri::AppHandle,
+    recording_id: String,
+    step: u32,
+) -> Result<(), String> {
+    delete_step_in(&data_dir(&app)?, &recording_id, step)
+}
+
+/// Refused while that recording is still being recorded or stopped.
+#[tauri::command]
+pub async fn delete_recording(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    recording_id: String,
+) -> Result<(), String> {
+    let active = state
+        .current_session
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .as_ref()
+        .is_some_and(|s| s.recording_id.as_deref() == Some(recording_id.as_str()));
+    let busy = matches!(
+        *state
+            .recording_status
+            .lock()
+            .unwrap_or_else(|e| e.into_inner()),
+        RecordingStatus::Recording | RecordingStatus::Processing
+    );
+    if active && busy {
+        return Err("Die Aufnahme läuft noch.".into());
+    }
+    delete_recording_in(&data_dir(&app)?, &recording_id)
+}
+
+#[cfg(test)]
+mod tests;

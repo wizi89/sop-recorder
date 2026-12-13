@@ -31,6 +31,8 @@ pub enum Msg {
         step: u32,
         boxes: Vec<PixelBox>,
     },
+    /// The review screen's reset: every redaction of the recording goes.
+    ResetBoxes,
     /// A step deletion on the review screen: the step and its redactions go.
     DeleteStep(u32),
     /// The handed-off job, replacing the one before.
@@ -181,6 +183,9 @@ fn apply(conn: &mut Connection, msg: Msg) -> Result<(), Error> {
                     params![step, x, y, w, h],
                 )?;
             }
+        }
+        Msg::ResetBoxes => {
+            tx.execute("DELETE FROM redaction", [])?;
         }
         Msg::DeleteStep(number) => {
             if tx.execute("DELETE FROM step WHERE number = ?1", params![number])? == 0 {
