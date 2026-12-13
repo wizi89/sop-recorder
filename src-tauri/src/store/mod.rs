@@ -7,8 +7,16 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use rusqlite::Connection;
+use serde::{de::DeserializeOwned, Deserialize, Serialize};
 
+use crate::output::job::JobState;
+use crate::output::step_meta::StepMeta;
+
+pub mod read;
 mod schema;
+mod writer;
+
+pub use writer::{Msg, Writer};
 
 /// The data folder's subfolder that holds the recording files.
 pub const DIR: &str = "recordings";
@@ -25,10 +33,87 @@ pub enum Error {
     UnknownVersion(i64),
     #[error("Ungültige Aufnahme-ID: {0}")]
     BadId(String),
+    /// Undo with no step left, or a step deletion of a number not stored.
+    #[error("Diesen Schritt gibt es in der Aufnahme nicht.")]
+    NoStep,
+    /// A change to the recording's row before `Msg::Start` wrote it.
+    #[error("Die Aufnahme wurde nicht gestartet.")]
+    NotStarted,
+    /// The writer thread is gone, so the message was never written.
+    #[error("Die Aufnahme kann nicht mehr gespeichert werden.")]
+    WriterStopped,
     #[error(transparent)]
     Sqlite(#[from] rusqlite::Error),
     #[error(transparent)]
     Io(#[from] std::io::Error),
+}
+
+/// The recording's own row: what Start set, and what changed since.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Recording {
+    pub id: String,
+    pub title: String,
+    /// Start, ISO 8601.
+    pub started_at: String,
+    /// Stop, ISO 8601; `None` while recording, or after a crash before Stop.
+    pub stopped_at: Option<String>,
+    /// The capture settings at Start, as JSON.
+    pub capture_settings: String,
+    pub state: RecordingState,
+    /// The server finished a job for it once (ADR-0007 point 3). The writer
+    /// sets it with the job update that says so, and never clears it.
+    pub generated: bool,
+    /// The guide folder Generate made for it, once there is one.
+    pub guide_folder: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RecordingState {
+    Recording,
+    Stopped,
+}
+
+/// One step as captured: its metadata (`meta.order` is the step number) and
+/// its screenshot's bytes.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Step {
+    pub meta: StepMeta,
+    pub screenshot: Vec<u8>,
+}
+
+/// About a second of narration: 16-bit mono samples, starting `sample_offset`
+/// samples into the recording.
+#[derive(Debug, Clone, PartialEq)]
+pub struct NarrationChunk {
+    pub sample_offset: u64,
+    pub samples: Vec<i16>,
+}
+
+/// The generation job the recording was handed off to.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Job {
+    pub job_id: String,
+    /// When the upload was handed off, ISO 8601.
+    pub created_at: String,
+    pub state: JobState,
+    /// The server's text about the job (a failed job's `error`), kept as is.
+    pub server_text: Option<String>,
+}
+
+/// An enum's serde name, the text it is stored as.
+fn to_text<T: Serialize>(value: &T) -> String {
+    match serde_json::to_value(value) {
+        Ok(serde_json::Value::String(text)) => text,
+        other => unreachable!("not a unit enum: {other:?}"),
+    }
+}
+
+/// The enum stored as `text` in column `column`.
+fn from_text<T: DeserializeOwned>(column: usize, text: String) -> rusqlite::Result<T> {
+    serde_json::from_value(serde_json::Value::String(text)).map_err(|e| {
+        rusqlite::Error::FromSqlConversionFailure(column, rusqlite::types::Type::Text, e.into())
+    })
 }
 
 /// Where the recording `id` lives in `data_dir`. The id must be a UUID, so it
