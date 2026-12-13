@@ -3,6 +3,7 @@
 //! number.
 
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 use tauri::{Manager, State};
 
@@ -10,6 +11,7 @@ use crate::capture::screenshot::PixelBox;
 use crate::capture::unrecorded::Visit;
 use crate::output::step_meta::{CaptureScope, PasswordCheck};
 
+use crate::output::job::JobState;
 use crate::output::redactions::Boxes;
 use crate::state::{AppState, RecordingStatus};
 use crate::store::{self, read, Msg, Writer};
@@ -18,6 +20,43 @@ use super::review::LoadedRedactions;
 
 /// A read or an edit of a recording that is no longer there.
 pub(crate) const GONE: &str = "Diese Aufnahme gibt es nicht mehr.";
+
+/// A review, an edit or a deletion while the recording's job runs.
+pub(crate) const JOB_RUNS: &str = "Die Anleitung wird gerade erzeugt.";
+
+/// The job runs as far as the app knows: `queued` or `processing`, no guide
+/// generated yet, and handed off within `UNFINISHED_MAX_AGE` of `now`. The
+/// same set the catch-up follows, so a job the server forgot, or one whose
+/// guide was generated but not saved, never locks the recording for good.
+pub(crate) fn job_runs(
+    recording: &store::Recording,
+    job: Option<&store::Job>,
+    now: SystemTime,
+) -> bool {
+    let Some(job) = job else { return false };
+    let Ok(created) = chrono::DateTime::parse_from_rfc3339(&job.created_at) else {
+        return false;
+    };
+    let fresh = now.duration_since(created.into()).map_or(true, |age| {
+        age <= crate::commands::recording::UNFINISHED_MAX_AGE
+    });
+    matches!(job.state, JobState::Queued | JobState::Processing) && !recording.generated && fresh
+}
+
+/// Refused while the recording's job runs. A file that is gone or cannot be
+/// read refuses nothing here; the read or edit itself says why it fails.
+fn refuse_while_job_runs(data_dir: &Path, id: &str) -> Result<(), String> {
+    let Ok(conn) = open_existing(data_dir, id) else {
+        return Ok(());
+    };
+    let (Ok(Some(recording)), Ok(job)) = (read::recording(&conn), read::job(&conn)) else {
+        return Ok(());
+    };
+    if job_runs(&recording, job.as_ref(), SystemTime::now()) {
+        return Err(JOB_RUNS.into());
+    }
+    Ok(())
+}
 
 /// One step, as the review screen marks it (privacy-capture D7).
 #[derive(serde::Serialize, Debug)]
@@ -150,9 +189,12 @@ pub(crate) fn data_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
 #[tauri::command]
 pub async fn recording_steps(
     app: tauri::AppHandle,
+    state: State<'_, AppState>,
     recording_id: String,
 ) -> Result<Vec<RecordingStep>, String> {
-    steps_in(&data_dir(&app)?, &recording_id)
+    let dir = data_dir(&app)?;
+    refuse_while_recording(&state, &dir, &recording_id)?;
+    steps_in(&dir, &recording_id)
 }
 
 #[tauri::command]
@@ -184,34 +226,48 @@ pub async fn recording_boxes(
 #[tauri::command]
 pub async fn save_recording_boxes(
     app: tauri::AppHandle,
+    state: State<'_, AppState>,
     recording_id: String,
     step: u32,
     boxes: Vec<PixelBox>,
 ) -> Result<Vec<PixelBox>, String> {
-    save_boxes_in(&data_dir(&app)?, &recording_id, step, boxes)
+    let dir = data_dir(&app)?;
+    refuse_while_recording(&state, &dir, &recording_id)?;
+    save_boxes_in(&dir, &recording_id, step, boxes)
 }
 
 #[tauri::command]
 pub async fn reset_recording_boxes(
     app: tauri::AppHandle,
+    state: State<'_, AppState>,
     recording_id: String,
 ) -> Result<(), String> {
-    reset_boxes_in(&data_dir(&app)?, &recording_id)
+    let dir = data_dir(&app)?;
+    refuse_while_recording(&state, &dir, &recording_id)?;
+    reset_boxes_in(&dir, &recording_id)
 }
 
 #[tauri::command]
 pub async fn delete_recording_step(
     app: tauri::AppHandle,
+    state: State<'_, AppState>,
     recording_id: String,
     step: u32,
 ) -> Result<(), String> {
-    delete_step_in(&data_dir(&app)?, &recording_id, step)
+    let dir = data_dir(&app)?;
+    refuse_while_recording(&state, &dir, &recording_id)?;
+    delete_step_in(&dir, &recording_id, step)
 }
 
 /// Refused while that recording is still being recorded or stopped: the
 /// session names it until its Stop has finished (`stop.rs` clears it). The
-/// ids are compared as UUIDs, the way `store::path` names the file.
-fn refuse_while_recording(state: &AppState, recording_id: &str) -> Result<(), String> {
+/// ids are compared as UUIDs, the way `store::path` names the file. Also
+/// refused while its job runs (`job_runs`).
+fn refuse_while_recording(
+    state: &AppState,
+    data_dir: &Path,
+    recording_id: &str,
+) -> Result<(), String> {
     let wanted = uuid::Uuid::parse_str(recording_id).ok();
     let active = state
         .current_session
@@ -230,7 +286,7 @@ fn refuse_while_recording(state: &AppState, recording_id: &str) -> Result<(), St
     if active && busy {
         return Err("Die Aufnahme läuft noch.".into());
     }
-    Ok(())
+    refuse_while_job_runs(data_dir, recording_id)
 }
 
 #[tauri::command]
@@ -239,8 +295,9 @@ pub async fn delete_recording(
     state: State<'_, AppState>,
     recording_id: String,
 ) -> Result<(), String> {
-    refuse_while_recording(&state, &recording_id)?;
-    delete_recording_in(&data_dir(&app)?, &recording_id)
+    let dir = data_dir(&app)?;
+    refuse_while_recording(&state, &dir, &recording_id)?;
+    delete_recording_in(&dir, &recording_id)
 }
 
 #[cfg(test)]
