@@ -1,0 +1,141 @@
+import type { ReactNode } from "react";
+
+/** Focus ring for every control in the settings window (DESIGN: Ink Teal, 2px). */
+export const FOCUS =
+  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink";
+
+/** A native select on an inset row: the pane colour lifts it off the row. */
+export const SELECT = `h-9 shrink-0 max-w-[13rem] rounded-control bg-pane px-3 text-sm text-ink shadow-pane disabled:opacity-60 ${FOCUS}`;
+
+/** The rows of one group: inset tone, split by 2px of the pane, no rules. */
+export function Panel({ children }: { children: ReactNode }) {
+  return (
+    <div className="flex flex-col gap-0.5 overflow-hidden rounded-pane">
+      {children}
+    </div>
+  );
+}
+
+/** A hint under a label or below a row: 12px, muted. */
+export function Hint({ id, children }: { id?: string; children: ReactNode }) {
+  return (
+    <p id={id} className="mt-1 text-xs leading-normal text-ink-muted">
+      {children}
+    </p>
+  );
+}
+
+/**
+ * One setting: the label on the left, the control on the right, and under
+ * both the full width for an optional hint and for `below`, such as a folder
+ * field.
+ */
+export function Row({
+  label,
+  htmlFor,
+  hint,
+  hintId,
+  control,
+  below,
+}: {
+  label: ReactNode;
+  htmlFor?: string;
+  hint?: ReactNode;
+  hintId?: string;
+  control?: ReactNode;
+  below?: ReactNode;
+}) {
+  return (
+    <div className="bg-inset px-4 py-3">
+      <div
+        className={`flex items-center justify-between gap-4 ${control ? "min-h-9" : ""}`}
+      >
+        <label
+          htmlFor={htmlFor}
+          className="min-w-0 text-sm font-medium leading-snug text-ink"
+        >
+          {label}
+        </label>
+        {control}
+      </div>
+      {hint && <Hint id={hintId}>{hint}</Hint>}
+      {below}
+    </div>
+  );
+}
+
+export function Switch({
+  id,
+  checked,
+  disabled,
+  describedBy,
+  onChange,
+}: {
+  id: string;
+  checked: boolean;
+  disabled?: boolean;
+  describedBy?: string;
+  onChange: () => void;
+}) {
+  return (
+    <button
+      id={id}
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-describedby={describedBy}
+      className={`switch-track ${FOCUS}`}
+      data-checked={checked}
+      disabled={disabled}
+      onClick={onChange}
+    >
+      <span className="switch-thumb" style={{ left: checked ? 21 : 3 }} />
+    </button>
+  );
+}
+
+/** A path in a field with one action beside it ("Wählen", "Anzeigen"). */
+export function PathField({
+  id,
+  value,
+  readOnly,
+  disabled,
+  onChange,
+  action,
+  actionDisabled,
+  onAction,
+}: {
+  id: string;
+  value: string;
+  readOnly?: boolean;
+  disabled?: boolean;
+  onChange?: (value: string) => void;
+  action: string;
+  actionDisabled?: boolean;
+  onAction: () => void;
+}) {
+  return (
+    <div className="mt-2 flex gap-2">
+      <input
+        id={id}
+        type="text"
+        value={value}
+        readOnly={readOnly}
+        disabled={disabled}
+        title={value}
+        onChange={(e) => onChange?.(e.target.value)}
+        className={`h-9 min-w-0 flex-1 rounded-control bg-pane px-3 text-sm shadow-pane disabled:opacity-60 ${
+          readOnly ? "text-ink-secondary" : "text-ink"
+        } ${FOCUS}`}
+      />
+      <button
+        type="button"
+        onClick={onAction}
+        disabled={actionDisabled}
+        className={`btn-secondary h-9 shrink-0 px-4 text-sm disabled:opacity-60 ${FOCUS}`}
+      >
+        {action}
+      </button>
+    </div>
+  );
+}

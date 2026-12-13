@@ -91,7 +91,7 @@ describe("SettingsPage save failure", () => {
  */
 describe("SettingsPage log directory", () => {
   it("shows the path read-only", async () => {
-    render(<SettingsPage isDev={false} />);
+    render(<SettingsPage isDev={false} section="general" />);
 
     const field = await screen.findByLabelText(/protokollverzeichnis/i);
     expect(field).toHaveValue(LOG_DIR);
@@ -99,7 +99,7 @@ describe("SettingsPage log directory", () => {
   });
 
   it("opens the directory in the file browser", async () => {
-    render(<SettingsPage isDev={false} />);
+    render(<SettingsPage isDev={false} section="general" />);
     const user = userEvent.setup();
 
     await user.click(await screen.findByRole("button", { name: /anzeigen/i }));

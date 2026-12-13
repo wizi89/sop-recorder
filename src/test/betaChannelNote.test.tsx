@@ -51,22 +51,30 @@ const note = () => screen.queryByText(/bis 0\.19\.0 erscheint/i);
 
 describe("the beta channel note", () => {
   it("names the stable version a prerelease build is waiting for", async () => {
-    render(<SettingsPage isDev={false} />);
+    render(<SettingsPage isDev={false} section="general" />);
     await waitFor(() => expect(note()).toBeInTheDocument());
     expect(note()).toHaveTextContent("0.19.0-rc.1");
   });
 
   it("stays hidden while the user is still on the beta channel", async () => {
     mockBetaUpdates = true;
-    render(<SettingsPage isDev={false} />);
-    await waitFor(() => expect(screen.getByText(/pii/i)).toBeInTheDocument());
+    render(<SettingsPage isDev={false} section="general" />);
+    await waitFor(() =>
+      expect(
+        screen.getByRole("switch", { name: "Beta-Versionen erhalten" }),
+      ).toBeEnabled(),
+    );
     expect(note()).not.toBeInTheDocument();
   });
 
   it("stays hidden on a stable build, which has nothing to wait for", async () => {
     mockVersion = "0.19.0";
-    render(<SettingsPage isDev={false} />);
-    await waitFor(() => expect(screen.getByText(/pii/i)).toBeInTheDocument());
+    render(<SettingsPage isDev={false} section="general" />);
+    await waitFor(() =>
+      expect(
+        screen.getByRole("switch", { name: "Beta-Versionen erhalten" }),
+      ).toBeEnabled(),
+    );
     expect(note()).not.toBeInTheDocument();
   });
 });

@@ -163,6 +163,17 @@
     background-color: color-mix(in srgb, var(--color-ink) 16%, transparent);
   }
 
+  /* On light rows a pale track left the white thumb at 1.5:1; the muted ink
+     holds 3:1 against both (WCAG 1.4.11). */
+  [data-theme="light"] .switch-track[data-checked="false"] {
+    background-color: var(--color-ink-muted);
+  }
+
+  .switch-track:disabled {
+    cursor: default;
+    opacity: 0.6;
+  }
+
   .switch-thumb {
     display: block;
     width: 16px;

@@ -1,7 +1,8 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ThemeSwitch } from "../components/ThemeSwitch";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { initTheme } from "../lib/theme";
 
 const mode = () => document.documentElement.dataset.theme;
@@ -44,5 +45,31 @@ describe("light/dark switch", () => {
     localStorage.setItem("cc-theme", "light");
     window.dispatchEvent(new StorageEvent("storage", { key: "cc-theme" }));
     expect(mode()).toBe("light");
+  });
+
+  it("takes the window's title bar along", async () => {
+    const setTheme = vi.fn(() => Promise.resolve());
+    vi.mocked(getCurrentWindow).mockReturnValue({
+      label: "settings",
+      setTheme,
+    } as never);
+    initTheme();
+    expect(setTheme).toHaveBeenLastCalledWith("dark");
+
+    render(<ThemeSwitch />);
+    await userEvent.click(
+      screen.getByRole("switch", { name: "Dunkler Modus" }),
+    );
+    expect(setTheme).toHaveBeenLastCalledWith("light");
+  });
+
+  it("leaves the recording bar alone: it has no title bar", () => {
+    const setTheme = vi.fn(() => Promise.resolve());
+    vi.mocked(getCurrentWindow).mockReturnValue({
+      label: "bar",
+      setTheme,
+    } as never);
+    initTheme();
+    expect(setTheme).not.toHaveBeenCalled();
   });
 });
