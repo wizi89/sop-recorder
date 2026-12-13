@@ -21,8 +21,8 @@ The service that turns a recording into a guide. The recorder knows it only thro
 contract.
 
 **Recording**:
-One run from Start to Stop: the narration and the steps captured in it, kept together as one folder
-on the user's machine.
+One run from Start to Stop: the narration and the steps captured in it, kept together as one file in
+the data folder, out of the user's sight. Only its guide is written where the user looks.
 _Avoid_: recording session, capture (for the whole run)
 
 **Narration**:
@@ -53,7 +53,8 @@ unchanged.
 The small always-on-top window shown while recording. It is not part of any screenshot.
 
 **Unfinished recording**:
-A stopped recording that has not produced a guide yet. The recorder offers to pick it up again.
+A recording the server has not finished a guide for yet. The start screen offers to pick it up
+again. It is deleted 30 days after Stop, or after its last step if the app closed before Stop.
 
 ### Capture
 
@@ -115,8 +116,8 @@ marked steps of a recording.
 _Avoid_: flag (for the mark)
 
 **Redaction**:
-A box the user draws on a step on the review screen. It is blacked out in what is sent; the
-screenshot on the user's disk stays the original.
+A box the user draws on a step on the review screen. It is blacked out in what is sent and in the
+guide folder's images; the screenshot in the recording stays the original.
 _Avoid_: blur, mask (for a user's box)
 
 **Step deletion**:
@@ -137,12 +138,34 @@ _Avoid_: crash report
 The screen between Stop and Generate where the user looks over, redacts and deletes steps.
 
 **Generate**:
-Sending a recording to the server and receiving its guide back. It can be repeated for any earlier
-recording ("Aus Ordner generieren").
+Sending a recording to the server and receiving its guide back. It can be repeated from the
+recordings screen while the recording exists.
 
 **Guide**:
-The step-by-step instructions the server makes from one recording, saved next to it.
+The step-by-step instructions the server makes from one recording, saved in its own folder in the
+output folder, with its images. Generating again overwrites that folder.
 _Avoid_: SOP (for the file)
+
+**Data folder**:
+The recorder's own folder on the user's machine, where recordings are kept. The user does not
+choose or open it.
+
+**Output folder**:
+The one place the user chooses ("Ausgabeordner"). Only guides are written there, never a recording.
+_Avoid_: export folder
+
+**Guide folder**:
+The folder one guide gets in the output folder, named from the recording's date, time and title. It
+holds the guide as Markdown and PDF and its images in `bilder/`.
+
+**Recordings screen**:
+The screen that lists every recording still on the machine, with its size and state, and lets the
+user generate it again or delete it.
+_Avoid_: recordings list
+
+**Recording deletion**:
+Removing a recording's data from the machine for good ("Löschen", and "Verwerfen" for an unfinished
+recording). Its guide in the output folder and on the server stays.
 
 **Generation job**:
 The server's run that turns one recording into a guide. The recorder can follow it again after its
