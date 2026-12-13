@@ -310,10 +310,13 @@ export async function restartApp(): Promise<void> {
  *  app follows it in the background and is ready for the next recording. */
 export type GenerationOutcome = "done" | "handed_off";
 
+/** Generate from the recording folder `outputDir`, or from the recording
+ *  file `recordingId` when it is set. */
 export async function runGeneration(
-  outputDir: string,
+  outputDir: string | null,
+  recordingId: string | null = null,
 ): Promise<GenerationOutcome> {
-  return invoke("run_generation", { outputDir });
+  return invoke("run_generation", { outputDir, recordingId });
 }
 
 export interface OrgFeatures {

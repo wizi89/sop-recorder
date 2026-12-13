@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex};
 mod sink;
 pub use sink::{AudioSink, Chunker};
 
-const TARGET_SAMPLE_RATE: u32 = 16_000;
+pub(crate) const TARGET_SAMPLE_RATE: u32 = 16_000;
 
 /// A Send-safe handle to stop audio recording.
 ///
@@ -364,7 +364,7 @@ impl ResampleState {
 }
 
 /// 16 kHz mono 16-bit: what Azure Speech expects.
-fn wav_spec() -> WavSpec {
+pub(crate) fn wav_spec() -> WavSpec {
     WavSpec {
         channels: 1,
         sample_rate: TARGET_SAMPLE_RATE,

@@ -59,7 +59,46 @@ pub(super) fn build_upload_screenshots(
             };
             Ok(upload::UploadScreenshot {
                 order: *order,
-                path: path.clone(),
+                path: Some(path.clone()),
+                bytes,
+            })
+        })
+        .collect()
+}
+
+/// The screenshots of a recording file's `steps` as they will be uploaded,
+/// boxes burned in as for a folder. Refuses, naming the step, when its boxes
+/// cannot be read (ADR-0003) or its screenshot with boxes cannot be decoded.
+pub(super) fn build_file_screenshots(
+    conn: &rusqlite::Connection,
+    steps: &[crate::output::step_meta::StepMeta],
+) -> Result<Vec<upload::UploadScreenshot>, String> {
+    use crate::store::read;
+    steps
+        .iter()
+        .map(|step| {
+            let order = step.order;
+            let boxes = read::boxes(conn, order).map_err(|e| {
+                refuse(format!(
+                    "Die Schwärzungen von Schritt {order} sind nicht lesbar, es wurde nichts \
+                     hochgeladen. ({e})"
+                ))
+            })?;
+            let bytes = read::screenshot(conn, order)
+                .map_err(|e| e.to_string())?
+                .ok_or_else(|| format!("Failed to read screenshot {order}"))?;
+            let bytes = match boxes.is_empty() {
+                true => bytes,
+                false => burn(&bytes, &boxes).map_err(|e| {
+                    refuse(format!(
+                        "Schritt {order} konnte nicht geschwärzt werden, es wurde nichts \
+                         hochgeladen. ({e})"
+                    ))
+                })?,
+            };
+            Ok(upload::UploadScreenshot {
+                order,
+                path: None,
                 bytes,
             })
         })

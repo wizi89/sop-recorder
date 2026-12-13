@@ -39,6 +39,10 @@ pub enum Error {
     /// A change to the recording's row before `Msg::Start` wrote it.
     #[error("Die Aufnahme wurde nicht gestartet.")]
     NotStarted,
+    /// A job's end for a job that is no longer the recording's: it was
+    /// handed off again since.
+    #[error("Die Aufnahme wurde inzwischen erneut gesendet.")]
+    Superseded,
     /// The writer thread is gone, so the message was never written.
     #[error("Die Aufnahme kann nicht mehr gespeichert werden.")]
     WriterStopped,

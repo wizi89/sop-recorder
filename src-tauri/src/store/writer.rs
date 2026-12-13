@@ -37,6 +37,16 @@ pub enum Msg {
     DeleteStep(u32),
     /// The handed-off job, replacing the one before.
     Job(Job),
+    /// How the job `job_id` ended, if it is still the recording's job; a
+    /// newer hand-off is left alone and the message fails with
+    /// `Error::Superseded`. `generated`: the server finished it, whether or
+    /// not the guide was saved (ADR-0007 point 3).
+    JobEnded {
+        job_id: String,
+        state: JobState,
+        server_text: Option<String>,
+        generated: bool,
+    },
     GuideFolder(String),
 }
 
@@ -207,6 +217,23 @@ fn apply(conn: &mut Connection, msg: Msg) -> Result<(), Error> {
                 ],
             )?;
             if job.state == JobState::Completed {
+                update_recording(&tx, "UPDATE recording SET generated = 1", [])?;
+            }
+        }
+        Msg::JobEnded {
+            job_id,
+            state,
+            server_text,
+            generated,
+        } => {
+            let changed = tx.execute(
+                "UPDATE job SET state = ?1, server_text = ?2 WHERE job_id = ?3",
+                params![to_text(&state), server_text, job_id],
+            )?;
+            if changed == 0 {
+                return Err(Error::Superseded);
+            }
+            if generated {
                 update_recording(&tx, "UPDATE recording SET generated = 1", [])?;
             }
         }

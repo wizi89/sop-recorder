@@ -1,8 +1,80 @@
-//! What a recording folder sends: its screenshots and their step records.
+//! What a recording sends: the narration as a WAV file, its screenshots and
+//! their step records, and the guide's title.
 
 use std::path::{Path, PathBuf};
 
-use crate::output::step_meta;
+use crate::network::upload::UploadScreenshot;
+use crate::output::{pending, step_meta};
+
+/// What an upload sends, built once for every attempt.
+pub(super) struct Inputs {
+    pub title: String,
+    /// The WAV file's bytes.
+    pub audio: Vec<u8>,
+    pub screenshots: Vec<UploadScreenshot>,
+    /// The per-step metadata, `None` when it does not pair with the screenshots.
+    pub steps: Option<Vec<step_meta::StepMeta>>,
+}
+
+/// What the recording folder `output_path` sends.
+pub(super) fn from_folder(output_path: &Path) -> Result<Inputs, String> {
+    let audio_path = output_path.join("recording.wav");
+    if !audio_path.exists() {
+        return Err("Audio file not found".into());
+    }
+
+    let screenshots_dir = output_path.join("screenshots");
+    let screenshot_paths = collect_step_screenshots(&screenshots_dir)?;
+
+    log::info!(
+        "generate: {} screenshot(s) from {} (steps {:?}..{:?})",
+        screenshot_paths.len(),
+        screenshots_dir.display(),
+        screenshot_paths.first().map(|(n, _)| *n),
+        screenshot_paths.last().map(|(n, _)| *n),
+    );
+
+    if screenshot_paths.is_empty() {
+        return Err("No screenshots found".into());
+    }
+
+    // Get guide title from pending.json or dirname
+    let title = pending::read_pending(output_path)
+        .and_then(|meta| {
+            meta.get("guide_title")
+                .and_then(|v| v.as_str())
+                .map(String::from)
+        })
+        .unwrap_or_else(|| {
+            output_path
+                .file_name()
+                .map(|n| n.to_string_lossy().to_string())
+                .unwrap_or_else(|| "SOP".to_string())
+        });
+
+    // Read per-step sidecar JSONs alongside the PNGs. The server pairs these to
+    // the screenshots positionally and only when the two lengths agree, so a
+    // divergence (a PNG deleted by hand, a sidecar that failed to write) has to
+    // drop the array rather than ship a misaligned one: every step after the
+    // divergence would otherwise be described against the wrong image.
+    //
+    // Both sides survive gaps now, so the ordinary failed-capture case keeps
+    // its alignment instead of losing the recording's narration.
+    let step_metas = step_meta::read_all(&screenshots_dir);
+    let steps = steps_for_upload(&step_metas, screenshot_paths.len()).map(<[_]>::to_vec);
+
+    // The bytes to upload, boxes burned in, built once for every attempt.
+    let screenshots = super::redact::build_upload_screenshots(&screenshots_dir, &screenshot_paths)?;
+
+    let audio =
+        std::fs::read(&audio_path).map_err(|e| format!("Failed to read audio file: {}", e))?;
+    Ok(Inputs {
+        title,
+        audio,
+        screenshots,
+        steps,
+    })
+}
 
 /// Every screenshot in a recording folder, in ascending step order.
 ///

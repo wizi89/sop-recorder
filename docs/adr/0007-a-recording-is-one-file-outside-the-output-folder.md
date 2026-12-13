@@ -117,8 +117,9 @@ what Generate makes. The recordings screen replaces "Aus Ordner generieren".
 - Guide folder names are cleaned for Windows: characters not allowed in names, a trailing dot or
   space, reserved names, and a length that keeps `bilder/step_NN.png` under 260 characters.
 - Generating again overwrites edits the user made in `guide.md`.
-- A recording without a microphone stores no narration chunks. The upload sends silence of the
-  recording's length, as `write_silent_wav` does today.
+- A recording without a microphone stores no narration chunks. The upload sends one second of
+  silence, as `write_silent_wav` does today: nothing more leaves the machine than for a folder
+  recording without a microphone.
 - Assembling the WAV from chunks is one more full copy in memory at upload, on top of the in-memory
   request that is already a known gap. Streaming the upload stays a separate change.
 - ADR 0003 is partly superseded. The stored screenshots stay the originals, and boxes are still

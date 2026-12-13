@@ -1,5 +1,8 @@
+use super::inputs::{collect_step_screenshots, steps_for_upload};
+use super::redact::build_upload_screenshots;
 use super::*;
-use std::path::Path;
+use crate::output::step_meta;
+use std::path::{Path, PathBuf};
 use tempfile::tempdir;
 
 fn touch(dir: &Path, name: &str) {
