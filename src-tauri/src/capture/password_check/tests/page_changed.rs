@@ -158,11 +158,10 @@ fn a_never_checked_window_that_takes_focus_still_flags_the_step() {
 }
 
 /// Deep review 2026-12-13: a page change queued behind a running query is
-/// warmed up when that query ends. The old query's result has to be in the
-/// cache before the warm-up starts: `fields_at` takes the last completion as
-/// the latest, so a warm-up that finished first would be shadowed by the
-/// stale result, and a step that cannot query (the abandoned cap) would miss
-/// the field the page now shows.
+/// warmed up when that query ends. The old query's result must not end up as
+/// the latest: a warm-up that finished first would be shadowed by the stale
+/// result, and a step that cannot query (the abandoned cap) would miss the
+/// field the page now shows.
 #[test]
 fn a_queued_warm_up_starts_only_after_the_stale_result_is_recorded() {
     let calls = Arc::new(AtomicUsize::new(0));
@@ -220,4 +219,44 @@ fn a_queued_warm_up_starts_only_after_the_stale_result_is_recorded() {
         "the queued warm-up ran before the old result was recorded"
     );
     assert_eq!(fields, vec![NEW]);
+}
+
+/// Deep review of #188: a query that has returned is done, even while its
+/// thread waits for the cache. Counted as still running past its deadline,
+/// it would make the next step skip its fresh query as abandoned or hung.
+#[test]
+fn a_completed_query_waiting_for_the_cache_is_not_counted_as_running() {
+    let c = checker(|_| QueryResult::Fields(vec![FIELD]));
+    let cache = c.cache.lock().unwrap_or_else(|e| e.into_inner());
+    let running = c.clone();
+    let query = std::thread::spawn(move || running.run_query(W, Duration::from_millis(1)));
+    wait_until(|| !c.busy(W));
+    std::thread::sleep(Duration::from_millis(20));
+    let (abandoned, hung) = (c.abandoned(), c.hung(W));
+    drop(cache);
+    query.join().unwrap();
+    assert_eq!((abandoned, hung), (0, false));
+    assert_eq!(
+        c.cache.lock().unwrap_or_else(|e| e.into_inner())[&W].fields_at(Instant::now()),
+        vec![FIELD]
+    );
+}
+
+/// A result filed late (its thread waited for the cache) sorts by when its
+/// query completed, so a query that completed after it stays the latest.
+#[test]
+fn a_result_filed_late_sorts_before_a_later_completion() {
+    let now = Instant::now();
+    let (older, newer) = (
+        now - Duration::from_millis(50),
+        now - Duration::from_millis(10),
+    );
+    let mut entry = Entry::default();
+    entry.record(newer, vec![NEW], KEPT_COMPLETIONS);
+    entry.record(older, vec![FIELD], KEPT_COMPLETIONS);
+    assert_eq!(
+        entry.completions,
+        vec![(older, vec![FIELD]), (newer, vec![NEW])]
+    );
+    assert_eq!(entry.fields_at(now), vec![NEW]);
 }

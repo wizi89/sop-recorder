@@ -148,17 +148,11 @@ impl Checker {
             .unwrap_or_else(|e| e.into_inner())
             .push((id, hwnd, Instant::now() + allowed));
         let result = self.query.query(hwnd);
-        // Recorded before a queued warm-up starts: `Entry::fields_at` takes
-        // the last completion as the latest, so a warm-up that finished
-        // before this result was written would be shadowed by it.
-        if let QueryResult::Fields(fields) = &result {
-            let mut cache = self.cache.lock().unwrap_or_else(|e| e.into_inner());
-            let entry = cache.entry(hwnd).or_default();
-            entry.completions.push((Instant::now(), fields.clone()));
-            if entry.completions.len() > KEPT_COMPLETIONS {
-                entry.completions.remove(0);
-            }
-        }
+        // Stamped when the query returned, not when the cache was free: the
+        // result is filed in time order, so one written late (its thread
+        // waited for the cache) never shadows a query that completed after
+        // it, however the threads interleave.
+        let completed_at = Instant::now();
         // Under the `running` lock, so a change queued by `page_changed`
         // lands either before this check or while the window is still busy.
         let was_pending = {
@@ -173,6 +167,15 @@ impl Checker {
                 was_pending
             }
         };
+        // After leaving `running`: waiting for the cache is not the query, so
+        // it never makes a completed query count as hung or abandoned.
+        if let QueryResult::Fields(fields) = &result {
+            let mut cache = self.cache.lock().unwrap_or_else(|e| e.into_inner());
+            cache
+                .entry(hwnd)
+                .or_default()
+                .record(completed_at, fields.clone(), KEPT_COMPLETIONS);
+        }
         if was_pending {
             log::debug!("Password check: window {hwnd:#x} changed during a query, warming up");
             self.warm_up(hwnd);
