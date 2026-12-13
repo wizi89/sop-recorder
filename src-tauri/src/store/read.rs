@@ -127,8 +127,10 @@ pub fn narration(conn: &Connection) -> Result<Vec<NarrationChunk>, Error> {
                 sample_offset: u64::try_from(offset)
                     .map_err(|_| rusqlite::Error::IntegralValueOutOfRange(0, offset))?,
                 samples: bytes
-                    .chunks_exact(2)
-                    .map(|b| i16::from_le_bytes([b[0], b[1]]))
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
+                    .map(|pair| i16::from_le_bytes(*pair))
                     .collect(),
             })
         })?
