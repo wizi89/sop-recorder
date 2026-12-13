@@ -415,6 +415,21 @@ mod tests {
         }
     }
 
+    /// Which errors get another attempt: a 202 without a job id, 5xx and
+    /// network errors do; 401 and every other 4xx do not.
+    #[test]
+    fn only_transient_errors_and_a_202_without_a_job_id_are_retried() {
+        for (error, retried) in [
+            (format!("{NO_JOB_ID} {{}}"), true),
+            ("Server error (503 Service Unavailable): busy".into(), true),
+            ("Server not reachable. Check your connection.".into(), true),
+            ("(401 Unauthorized) Bitte anmelden".into(), false),
+            ("(400 Bad Request) Ungültige Aufnahme".into(), false),
+        ] {
+            assert_eq!(is_retryable(&error), retried, "{error}");
+        }
+    }
+
     /// The server queued a job without naming it. Sending again with the same
     /// upload key gets that job back instead of a second one.
     #[tokio::test]
