@@ -76,11 +76,13 @@ fn state_of(job: Option<JobState>, generated: bool) -> ListState {
     }
 }
 
-/// Start plus `seconds`, in Start's own offset; `None` if Start is not RFC 3339.
+/// Start plus `seconds`, in Start's own offset; `None` if Start is not RFC 3339
+/// or the sum is out of range (a damaged step time must not fail the list).
 fn plus_seconds(started_at: &str, seconds: f64) -> Option<String> {
     let start = chrono::DateTime::parse_from_rfc3339(started_at).ok()?;
-    let delta = chrono::Duration::milliseconds((seconds * 1000.0).round() as i64);
-    Some((start + delta).to_rfc3339_opts(chrono::SecondsFormat::AutoSi, false))
+    let delta = chrono::TimeDelta::try_milliseconds((seconds * 1000.0).round() as i64)?;
+    let end = start.checked_add_signed(delta)?;
+    Some(end.to_rfc3339_opts(chrono::SecondsFormat::AutoSi, false))
 }
 
 /// An entry with only the id and size, for a file whose rows are not read.

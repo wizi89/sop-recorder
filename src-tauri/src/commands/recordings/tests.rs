@@ -316,3 +316,16 @@ fn list_recordings_is_empty_without_a_recordings_folder() {
     assert_eq!((list.count, list.total_bytes), (0, 0));
     assert!(!data.path().join(store::DIR).exists());
 }
+
+#[test]
+fn list_recordings_shows_a_step_time_out_of_range_without_a_last_step_time() {
+    for seconds in [1e18, f64::NEG_INFINITY] {
+        let data = tempfile::tempdir().unwrap();
+        let writer = started(data.path(), OLD, "2026-12-13T10:00:00+01:00");
+        writer.write(step(1, seconds)).unwrap();
+        drop(writer);
+        let entry = only(data.path());
+        assert_eq!(entry.step_count, 1);
+        assert_eq!(entry.last_step_at, None);
+    }
+}
