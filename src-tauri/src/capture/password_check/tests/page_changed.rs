@@ -156,3 +156,68 @@ fn a_never_checked_window_that_takes_focus_still_flags_the_step() {
         vec!["window 0x20 had not been checked twice before the step".to_string()]
     );
 }
+
+/// Deep review 2026-12-13: a page change queued behind a running query is
+/// warmed up when that query ends. The old query's result has to be in the
+/// cache before the warm-up starts: `fields_at` takes the last completion as
+/// the latest, so a warm-up that finished first would be shadowed by the
+/// stale result, and a step that cannot query (the abandoned cap) would miss
+/// the field the page now shows.
+#[test]
+fn a_queued_warm_up_starts_only_after_the_stale_result_is_recorded() {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let old_done = Arc::new(AtomicBool::new(false));
+    let release_late = Arc::new(AtomicBool::new(false));
+    let (n, done, late) = (calls.clone(), old_done.clone(), release_late.clone());
+    let wait_for = |flag: &AtomicBool| {
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while !flag.load(Ordering::SeqCst) && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    };
+    let c = checker(move |_| match n.fetch_add(1, Ordering::SeqCst) {
+        // The query in flight when the page changes: it still sees the old page.
+        0 => {
+            wait_for(&done);
+            QueryResult::Fields(vec![FIELD])
+        }
+        // The queued warm-up's first query: the new page.
+        1 => QueryResult::Fields(vec![NEW]),
+        // Held, so the cache is looked at between the two warm-up queries.
+        _ => {
+            wait_for(&late);
+            QueryResult::Fields(vec![NEW])
+        }
+    });
+    let running = c.clone();
+    let old = std::thread::spawn(move || running.run_query(W, WARM_UP_DEADLINE));
+    wait_until(|| calls.load(Ordering::SeqCst) == 1);
+    c.page_changed(W);
+    wait_until(|| {
+        c.pending
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .contains(&W)
+    });
+
+    // While the old result cannot be written, the warm-up must not start.
+    let cache = c.cache.lock().unwrap_or_else(|e| e.into_inner());
+    old_done.store(true, Ordering::SeqCst);
+    std::thread::sleep(Duration::from_millis(300));
+    let started_early = calls.load(Ordering::SeqCst) > 1;
+    drop(cache);
+    old.join().unwrap();
+    wait_until(|| {
+        c.cache.lock().unwrap_or_else(|e| e.into_inner())[&W]
+            .completions
+            .len()
+            >= 2
+    });
+    let fields = c.cache.lock().unwrap_or_else(|e| e.into_inner())[&W].fields_at(Instant::now());
+    release_late.store(true, Ordering::SeqCst);
+    assert!(
+        !started_early,
+        "the queued warm-up ran before the old result was recorded"
+    );
+    assert_eq!(fields, vec![NEW]);
+}

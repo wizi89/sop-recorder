@@ -148,6 +148,17 @@ impl Checker {
             .unwrap_or_else(|e| e.into_inner())
             .push((id, hwnd, Instant::now() + allowed));
         let result = self.query.query(hwnd);
+        // Recorded before a queued warm-up starts: `Entry::fields_at` takes
+        // the last completion as the latest, so a warm-up that finished
+        // before this result was written would be shadowed by it.
+        if let QueryResult::Fields(fields) = &result {
+            let mut cache = self.cache.lock().unwrap_or_else(|e| e.into_inner());
+            let entry = cache.entry(hwnd).or_default();
+            entry.completions.push((Instant::now(), fields.clone()));
+            if entry.completions.len() > KEPT_COMPLETIONS {
+                entry.completions.remove(0);
+            }
+        }
         // Under the `running` lock, so a change queued by `page_changed`
         // lands either before this check or while the window is still busy.
         let was_pending = {
@@ -165,14 +176,6 @@ impl Checker {
         if was_pending {
             log::debug!("Password check: window {hwnd:#x} changed during a query, warming up");
             self.warm_up(hwnd);
-        }
-        if let QueryResult::Fields(fields) = &result {
-            let mut cache = self.cache.lock().unwrap_or_else(|e| e.into_inner());
-            let entry = cache.entry(hwnd).or_default();
-            entry.completions.push((Instant::now(), fields.clone()));
-            if entry.completions.len() > KEPT_COMPLETIONS {
-                entry.completions.remove(0);
-            }
         }
         result
     }
