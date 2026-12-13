@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { UnrecordedVisit } from "./limbos";
 import type {
+  JobEntry,
   LoadedRedactions,
   RedactionBox,
   StepCaptureRecord,
@@ -66,4 +67,45 @@ export async function deleteRecordingStep(
 /** "Verwerfen": the recording file is deleted for good. */
 export async function deleteRecording(id: string): Promise<void> {
   return invoke("delete_recording", { recordingId: id });
+}
+
+/** Where a recording stands on the recordings screen; shown through `t()`. */
+export type RecordingListState =
+  | "unfinished"
+  | "processing"
+  | "failed"
+  | "done";
+
+/** One recording file, as `list_recordings` returns it. A file from a newer
+ *  app (`too_new`) has only its id and size, and cannot be opened. */
+export interface RecordingEntry {
+  id: string;
+  title: string | null;
+  started_at: string | null;
+  stopped_at: string | null;
+  /** Start plus the last step's time; null without steps. */
+  last_step_at: string | null;
+  step_count: number;
+  /** The file plus a leftover journal. */
+  bytes: number;
+  state: RecordingListState;
+  job_state: JobEntry["state"] | null;
+  /** The latest job's server text (a failed job's error). */
+  server_text: string | null;
+  generated: boolean;
+  /** The guide folder, only while it still exists; for `revealItemInDir`. */
+  guide_folder: string | null;
+  too_new: boolean;
+}
+
+export interface RecordingList {
+  recordings: RecordingEntry[];
+  count: number;
+  total_bytes: number;
+}
+
+/** Every recording file, newest Start first. The page polls it, as the job
+ *  list polls `list_jobs`. */
+export async function listRecordings(): Promise<RecordingList> {
+  return invoke("list_recordings");
 }
