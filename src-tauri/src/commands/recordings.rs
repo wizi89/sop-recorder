@@ -1,5 +1,7 @@
 //! The recordings screen's list (ADR-0007 point 3): every recording file in the
-//! data folder, newest Start first, read without writing to any of them.
+//! data folder, newest Start first. Each file is opened through `store::open`,
+//! so a file of an older schema is migrated as on any open; a file from a newer
+//! app is left untouched.
 
 use std::path::{Path, PathBuf};
 
@@ -12,6 +14,8 @@ use crate::store::{self, read};
 #[serde(rename_all = "snake_case")]
 pub enum ListState {
     /// No job, or its last job neither runs nor failed and it was never generated.
+    /// Narrower than the glossary's unfinished recording, which also covers
+    /// `Processing` and a never-generated `Failed`; retention must not use it.
     Unfinished,
     /// Its latest job is queued or processing.
     Processing,
