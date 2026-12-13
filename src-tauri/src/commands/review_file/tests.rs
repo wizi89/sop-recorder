@@ -122,6 +122,20 @@ fn verwerfen_deletes_the_file_and_a_missing_one_is_never_recreated() {
 }
 
 #[test]
+fn verwerfen_deletes_a_broken_file_and_its_journal_without_opening_it() {
+    let data = tempfile::tempdir().unwrap();
+    let file = crate::store::path(data.path(), ID).unwrap();
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(&file, [7u8; 512]).unwrap();
+    let mut journal = file.clone().into_os_string();
+    journal.push("-journal");
+    std::fs::write(&journal, [0u8; 16]).unwrap();
+    delete_recording_in(data.path(), ID).unwrap();
+    assert!(!file.exists());
+    assert!(!std::path::Path::new(&journal).exists());
+}
+
+#[test]
 fn a_file_from_a_newer_app_is_refused_with_the_update_message() {
     let data = recording();
     let conn = crate::store::open(data.path(), ID).unwrap();
