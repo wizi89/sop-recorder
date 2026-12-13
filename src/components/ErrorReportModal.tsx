@@ -87,26 +87,26 @@ export function ErrorReportModal({
   if (sent) {
     return (
       <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-3">
-        <div className="bg-surface rounded-lg w-full max-w-xs p-4 flex flex-col gap-2.5">
-          <p className="text-on-surface text-sm font-semibold">
+        <div className="bg-inset rounded-lg w-full max-w-xs p-4 flex flex-col gap-2.5">
+          <p className="text-ink-secondary text-sm font-semibold">
             {t("report.sent_title")}
           </p>
           <div className="relative">
-            <div className="bg-surface-container rounded p-2">
-              <span className="text-on-surface text-xs font-medium">
+            <div className="bg-pane rounded p-2">
+              <span className="text-ink-secondary text-xs font-medium">
                 {t("report.sent_number", { number: sent.number })}
               </span>
             </div>
             <button
               onClick={handleCopy}
-              className="absolute top-1.5 right-1.5 bg-surface-bright hover:bg-surface-container-highest rounded px-2 py-0.5 border border-white/15 cursor-pointer text-xs"
+              className="absolute top-1.5 right-1.5 bg-hover hover:bg-ground rounded px-2 py-0.5 border border-ink/15 cursor-pointer text-xs"
             >
-              <span className="text-on-surface">
+              <span className="text-ink-secondary">
                 {copied ? t("report.copied") : t("report.copy")}
               </span>
             </button>
           </div>
-          <p className="text-on-surface-variant text-xs leading-snug">
+          <p className="text-ink-muted text-xs leading-snug">
             {t("report.sent_hint")}
           </p>
           <button
@@ -133,12 +133,12 @@ export function ErrorReportModal({
           app. Header and footer are pinned and only the middle scrolls, so the
           two consent buttons are on screen whatever the content does -- a
           dialog whose "Ablehnen" is below the fold is not a consent dialog. */}
-      <div className="bg-surface rounded-lg w-full max-w-sm max-h-full flex flex-col overflow-hidden">
+      <div className="bg-inset rounded-lg w-full max-w-sm max-h-full flex flex-col overflow-hidden">
         <div className="shrink-0 flex flex-col gap-1.5 p-4 pb-2.5">
-          <p className="text-on-surface text-sm font-semibold">
+          <p className="text-ink-secondary text-sm font-semibold">
             {isCrash ? t("report.title_crash") : t("report.title")}
           </p>
-          <p className="text-on-surface-variant text-xs leading-snug">
+          <p className="text-ink-muted text-xs leading-snug">
             {isCrash ? t("report.intro_crash") : t("report.intro")}{" "}
             {t("report.consent")}
           </p>
@@ -147,12 +147,12 @@ export function ErrorReportModal({
         {/* min-h-0 lets this shrink inside the flex column; without it the
             scroll never engages and the card grows past the window again. */}
         <div className="flex-1 min-h-0 overflow-y-auto px-4 pb-1 flex flex-col gap-2.5">
-          <div className="bg-surface-container rounded p-2 flex flex-col gap-2">
+          <div className="bg-pane rounded p-2 flex flex-col gap-2">
             <div>
-              <p className="text-on-surface text-xs font-medium">
+              <p className="text-ink-secondary text-xs font-medium">
                 {t("report.contains_title")}
               </p>
-              <ul className="flex flex-col gap-0.5 mt-1 text-xs text-on-surface-variant leading-snug">
+              <ul className="flex flex-col gap-0.5 mt-1 text-xs text-ink-muted leading-snug">
                 {[1, 2, 3, 4].map((n) => (
                   <li key={n} className="flex gap-2">
                     <span className="shrink-0">&#x2022;</span>
@@ -164,10 +164,10 @@ export function ErrorReportModal({
               </ul>
             </div>
             <div>
-              <p className="text-on-surface text-xs font-medium">
+              <p className="text-ink-secondary text-xs font-medium">
                 {t("report.excludes_title")}
               </p>
-              <ul className="flex flex-col gap-0.5 mt-1 text-xs text-on-surface-variant leading-snug">
+              <ul className="flex flex-col gap-0.5 mt-1 text-xs text-ink-muted leading-snug">
                 {[1, 2, 3, 4].map((n) => (
                   <li key={n} className="flex gap-2">
                     <span className="shrink-0">&#x2022;</span>
@@ -181,7 +181,7 @@ export function ErrorReportModal({
 
             <button
               onClick={() => setShowDetails((v) => !v)}
-              className="text-primary hover:underline bg-transparent border-none cursor-pointer p-0 text-left"
+              className="text-accent-ink hover:underline bg-transparent border-none cursor-pointer p-0 text-left"
               style={{ fontSize: "0.6875rem" }}
             >
               {showDetails
@@ -191,7 +191,7 @@ export function ErrorReportModal({
             {showDetails && (
               <pre
                 data-testid="error-report-details"
-                className="bg-surface-bright rounded p-2 overflow-auto max-h-40 text-on-surface-variant"
+                className="bg-pane rounded p-2 overflow-auto max-h-40 text-ink-muted"
                 style={{
                   fontSize: "0.5625rem",
                   whiteSpace: "pre-wrap",
@@ -220,22 +220,19 @@ export function ErrorReportModal({
               checked={alwaysSend}
               onChange={(e) => setAlwaysSend(e.target.checked)}
             />
-            <span
-              className="text-on-surface-variant"
-              style={{ fontSize: "0.6875rem" }}
-            >
+            <span className="text-ink-muted" style={{ fontSize: "0.6875rem" }}>
               {t("report.always_send")}
             </span>
           </label>
 
           {!loggedIn && (
             <div className="flex flex-col gap-1">
-              <p className="text-on-surface-variant text-xs leading-snug">
+              <p className="text-ink-muted text-xs leading-snug">
                 {t("report.signed_out_hint")}
               </p>
               <button
                 onClick={handleReveal}
-                className="text-primary hover:underline bg-transparent border-none cursor-pointer p-0 text-left"
+                className="text-accent-ink hover:underline bg-transparent border-none cursor-pointer p-0 text-left"
                 style={{ fontSize: "0.6875rem" }}
               >
                 {t("report.reveal_file")}
@@ -244,7 +241,7 @@ export function ErrorReportModal({
           )}
         </div>
 
-        <div className="shrink-0 flex gap-3 p-4 pt-3 border-t border-white/10">
+        <div className="shrink-0 flex gap-3 p-4 pt-3 border-t border-ink/10">
           <button
             onClick={onDecline}
             disabled={busy}

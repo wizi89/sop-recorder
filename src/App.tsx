@@ -371,10 +371,12 @@ function MainApp() {
           alignItems: "center",
           justifyContent: "center",
           height: "100vh",
-          background: "#14181C",
         }}
+        className="bg-inset"
       >
-        <p style={{ fontSize: 13, color: "#6B7780" }}>...</p>
+        <p className="text-ink-muted" style={{ fontSize: 13 }}>
+          ...
+        </p>
       </div>
     );
   }
@@ -487,8 +489,8 @@ function MainApp() {
           the tracker can be searched by (design D1). */}
       {errorReportNotice && (
         <div
-          className="px-4 pb-2 text-center"
-          style={{ fontSize: "0.625rem", color: "#6B7780" }}
+          className="px-4 pb-2 text-center text-ink-muted"
+          style={{ fontSize: "0.625rem" }}
         >
           {errorReportNotice}
         </div>

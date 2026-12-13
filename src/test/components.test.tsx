@@ -311,20 +311,20 @@ describe("StatusBar", () => {
     const { container } = render(
       <StatusBar message="Uploading..." busy={true} />,
     );
-    const progressBar = container.querySelector(".bg-primary");
+    const progressBar = container.querySelector(".bg-accent");
     expect(progressBar).toBeInTheDocument();
   });
 
   it("hides progress bar when not busy", () => {
     const { container } = render(<StatusBar message="Done" busy={false} />);
-    const progressBar = container.querySelector(".bg-primary");
+    const progressBar = container.querySelector(".bg-accent");
     expect(progressBar).not.toBeInTheDocument();
   });
 
   it("applies error styling", () => {
     render(<StatusBar message="Error occurred" busy={false} isError={true} />);
     const el = screen.getByText("Error occurred");
-    expect(el.className).toContain("text-error");
+    expect(el.className).toContain("text-danger");
   });
 });
 

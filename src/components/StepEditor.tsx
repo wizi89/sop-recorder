@@ -257,13 +257,13 @@ export function StepEditor({
       role="dialog"
       aria-modal="true"
       aria-label={t("review.step_label", { n: thumb.step })}
-      className="absolute inset-0 z-10 flex flex-col bg-surface"
+      className="absolute inset-0 z-10 flex flex-col bg-inset"
     >
       <div className="flex items-center gap-2 px-4 pt-3 pb-2">
-        <p className="text-on-surface text-sm font-semibold flex-1">
+        <p className="text-ink-secondary text-sm font-semibold flex-1">
           {t("review.step_label", { n: thumb.step })}
           {saving && (
-            <span className="text-on-surface-variant ml-2 font-normal text-xs">
+            <span className="text-ink-muted ml-2 font-normal text-xs">
               {t("review.redact_saving")}
             </span>
           )}
@@ -295,17 +295,13 @@ export function StepEditor({
       </div>
       {/* The alert list behind the dialog is covered, so the error is said here. */}
       {saveError !== undefined && (
-        <p
-          role="alert"
-          className="px-4 pb-2 text-xs"
-          style={{ color: "#F87171" }}
-        >
+        <p role="alert" className="px-4 pb-2 text-xs text-danger">
           {t("review.redact_save_failed", { n: thumb.step, error: saveError })}
         </p>
       )}
       {confirmDelete && (
         <div className="px-4 pb-2 flex flex-col gap-1.5 text-xs">
-          <p className="text-on-surface-variant leading-snug">
+          <p className="text-ink-muted leading-snug">
             {t("review.delete_confirm", { n: thumb.step })}
           </p>
           <div className="flex gap-2">
@@ -324,10 +320,7 @@ export function StepEditor({
           </div>
         </div>
       )}
-      <p
-        className="text-on-surface-variant px-4 pb-2"
-        style={{ fontSize: "0.6875rem" }}
-      >
+      <p className="text-ink-muted px-4 pb-2" style={{ fontSize: "0.6875rem" }}>
         {t("review.redact_hint")}
       </p>
       <div className="flex-1 min-h-0 px-4 pb-3">

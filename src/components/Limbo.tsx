@@ -24,13 +24,11 @@ export function LimboCard({ limbo }: { limbo: Limbo }) {
   return (
     <div
       data-strip-item={`limbo-${limbo.after ?? 0}`}
-      className="flex-shrink-0 rounded border px-1.5 py-1 leading-snug"
+      className="flex-shrink-0 rounded border px-1.5 py-1 leading-snug border-warning-ink/30 text-warning-ink/90"
       style={{
         width: 96,
         fontSize: "0.625rem",
         borderStyle: "dashed",
-        borderColor: "rgba(255, 180, 50, 0.3)",
-        color: "rgba(255, 190, 80, 0.9)",
       }}
     >
       {t("review.limbo", { apps: limboApps(t, limbo.windows) })}

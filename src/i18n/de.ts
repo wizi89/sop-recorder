@@ -160,6 +160,7 @@ const de = {
   "settings.hide_screenshots": "In Screenshots ausblenden",
   "settings.skip_pii_check": "PII-Prüfung überspringen",
   "settings.beta_updates": "Beta-Versionen erhalten",
+  "settings.dark_mode": "Dunkler Modus",
   "settings.beta_updates_leaving":
     "Sie bleiben auf {version}, bis {stable} erscheint – ein Update setzt immer eine höhere Version voraus.",
   "settings.capture_area": "Aufnahmebereich",

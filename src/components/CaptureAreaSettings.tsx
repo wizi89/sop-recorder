@@ -38,7 +38,7 @@ export function CaptureAreaSettings({
               capture_mode: e.target.value as AppSettings["capture_mode"],
             }))
           }
-          className="bg-surface-container-highest text-on-background rounded-lg px-3 py-2 text-sm outline-none"
+          className="bg-hover text-ink rounded-lg px-3 py-2 text-sm outline-none"
         >
           {!IS_MAC && (
             <option value="active_window">
@@ -49,7 +49,7 @@ export function CaptureAreaSettings({
         </select>
       </div>
       <p
-        className="text-on-surface-variant leading-snug"
+        className="text-ink-muted leading-snug"
         style={{ fontSize: "0.625rem", marginTop: "-0.75rem" }}
       >
         {IS_MAC
@@ -82,21 +82,21 @@ export function CaptureAreaSettings({
       )}
       {!IS_MAC && !settings.mask_passwords && (
         <p
-          className="text-on-surface-variant leading-snug"
+          className="text-ink-muted leading-snug"
           style={{ fontSize: "0.625rem", marginTop: "-0.75rem" }}
         >
           {t("settings.mask_passwords_off")}
         </p>
       )}
       <p
-        className="text-on-surface-variant leading-snug"
+        className="text-ink-muted leading-snug"
         style={{ fontSize: "0.625rem", marginTop: "-0.75rem" }}
       >
         {t("settings.privacy_summary")} {t("settings.privacy_retention")}{" "}
         <button
           type="button"
           onClick={() => void openUrl(PRIVACY_URL)}
-          className="text-primary hover:underline bg-transparent border-none cursor-pointer p-0"
+          className="text-accent-ink hover:underline bg-transparent border-none cursor-pointer p-0"
           style={{ fontSize: "inherit" }}
         >
           {t("settings.privacy_link")}

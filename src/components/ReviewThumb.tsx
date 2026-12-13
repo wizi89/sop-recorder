@@ -28,12 +28,8 @@ export function ReviewThumb({
       type="button"
       data-strip-item={`step-${thumb.step}`}
       onClick={onOpen}
-      className="flex-shrink-0 rounded border text-left"
-      style={{
-        width: 96,
-        borderColor: saveFailed ? "#F87171" : "rgba(255,255,255,0.12)",
-        background: "rgba(255,255,255,0.04)",
-      }}
+      className={`flex-shrink-0 rounded border text-left bg-pane ${saveFailed ? "border-danger" : "border-ink/12"}`}
+      style={{ width: 96 }}
     >
       <div style={{ position: "relative", width: 96, height: 54 }}>
         <img
@@ -58,14 +54,14 @@ export function ReviewThumb({
         />
       </div>
       <div
-        className="text-on-surface-variant text-center"
+        className="text-ink-muted text-center"
         style={{ fontSize: "0.625rem", padding: "2px 0" }}
       >
         {t("review.step_label", { n: thumb.step })}
       </div>
       {boxCount > 0 && (
         <div
-          className="text-on-surface-variant text-center"
+          className="text-ink-muted text-center"
           style={{ fontSize: "0.625rem" }}
         >
           {t("review.redact_boxes", { count: boxCount })}
@@ -73,11 +69,8 @@ export function ReviewThumb({
       )}
       {thumb.marked && (
         <div
-          className="text-center"
-          style={{
-            fontSize: "0.625rem",
-            color: "rgba(255, 190, 80, 0.9)",
-          }}
+          className="text-center text-warning-ink/90"
+          style={{ fontSize: "0.625rem" }}
         >
           {t("review.marked_badge")}
         </div>

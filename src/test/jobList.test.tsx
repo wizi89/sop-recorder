@@ -50,7 +50,7 @@ describe("JobList", () => {
     expect(screen.getByText("In Bearbeitung")).toBeInTheDocument();
     expect(screen.getByText("Erste")).toBeInTheDocument();
     expect(screen.getAllByText("wird verarbeitet")).toHaveLength(2);
-    expect(screen.getByText("fertig")).not.toHaveClass("text-error");
+    expect(screen.getByText("fertig")).not.toHaveClass("text-danger");
     expect(screen.queryByText("erneut senden")).not.toBeInTheDocument();
   });
 
@@ -60,7 +60,7 @@ describe("JobList", () => {
     ]);
     render(<JobList onResend={vi.fn()} />);
     await flush();
-    expect(screen.getByText("fehlgeschlagen")).toHaveClass("text-error");
+    expect(screen.getByText("fehlgeschlagen")).toHaveClass("text-danger");
     expect(screen.getByText("PII gefunden: E-Mail {x}")).toBeInTheDocument();
   });
 

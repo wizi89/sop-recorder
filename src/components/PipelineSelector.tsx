@@ -26,7 +26,7 @@ export function PipelineSelector() {
         id="pipeline-select"
         value={selectedId}
         onChange={(e) => select(e.target.value)}
-        className="bg-surface-container-highest text-on-background mt-2 w-full rounded-lg px-3 py-2 text-sm outline-none"
+        className="bg-hover text-ink mt-2 w-full rounded-lg px-3 py-2 text-sm outline-none"
       >
         <option value="">{t("review.pipeline_default")}</option>
         {pipelines.map((p) => (
@@ -38,10 +38,7 @@ export function PipelineSelector() {
       {/* The default entry gets a description too. It is the one option
           that is not a pipeline, so without one it reads as a mystery
           setting sitting among named ones. */}
-      <p
-        className="text-on-surface-variant mt-2"
-        style={{ fontSize: "0.6875rem" }}
-      >
+      <p className="text-ink-muted mt-2" style={{ fontSize: "0.6875rem" }}>
         {selectedPipeline
           ? selectedPipeline.description
           : t("review.pipeline_default_description")}

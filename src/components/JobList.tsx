@@ -41,9 +41,7 @@ export function JobList({ onResend }: { onResend: (dir: string) => void }) {
 
   return (
     <div className="w-56 text-left" style={{ fontSize: "0.75rem" }}>
-      <div className="mb-1" style={{ color: "#6B7780" }}>
-        {t("jobs.title")}
-      </div>
+      <div className="mb-1 text-ink-muted">{t("jobs.title")}</div>
       <ul className="flex flex-col gap-1.5">
         {jobs.map((job) => (
           <li key={`${job.output_dir}/${job.job_id}`}>
@@ -52,19 +50,14 @@ export function JobList({ onResend }: { onResend: (dir: string) => void }) {
                 {job.guide_title}
               </span>
               <span
-                className={`shrink-0 ${job.state === "failed" ? "text-error" : ""}`}
-                style={
-                  job.state === "failed" ? undefined : { color: "#6B7780" }
-                }
+                className={`shrink-0 ${job.state === "failed" ? "text-danger" : "text-ink-muted"}`}
               >
                 {t(STATE_KEY[job.state])}
               </span>
             </div>
             {job.state === "failed" && (
               <>
-                {job.error && (
-                  <div style={{ color: "#6B7780" }}>{job.error}</div>
-                )}
+                {job.error && <div className="text-ink-muted">{job.error}</div>}
                 <button
                   onClick={() => onResend(job.output_dir)}
                   className="btn-secondary mt-1 px-2 py-1 text-xs"

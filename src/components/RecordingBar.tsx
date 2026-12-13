@@ -49,7 +49,7 @@ export function RecordingBar() {
   // VU meter: fill width is the peak level clamped to [0..1].
   // Green below ~0.8, amber toward clipping.
   const vuFillPct = Math.round(Math.min(1, Math.max(0, audioLevel)) * 100);
-  const vuColor = audioLevel > 0.8 ? "#FBBF24" : "#34D399";
+  const vuColor = audioLevel > 0.8 ? "var(--color-warning-ink)" : "#34D399";
   const undoDisabled = captureCount === 0;
 
   // The bar is deliberately NOT a drag region. It anchors itself to the corner
@@ -57,16 +57,14 @@ export function RecordingBar() {
   // user to move it mid-recording, and the press that started the drag was
   // captured as the recording's first step.
   return (
-    <div className="flex items-center h-full bg-surface overflow-hidden select-none">
+    <div className="flex items-center h-full bg-inset overflow-hidden select-none">
       <button
         onClick={handleCancel}
         disabled={!recording}
-        className="h-full border-none font-semibold"
+        className="h-full border-none font-semibold bg-danger text-on-accent"
         style={{
           fontSize: "0.6rem",
           width: "32%",
-          backgroundColor: "var(--color-error)",
-          color: "#fff",
           cursor: recording ? "pointer" : "not-allowed",
           opacity: recording ? 1 : 0.5,
         }}
@@ -78,11 +76,9 @@ export function RecordingBar() {
         disabled={undoDisabled}
         title={t("status.undo_last")}
         aria-label={t("status.undo_last")}
-        className="h-full border-none font-semibold"
+        className="h-full border-none font-semibold bg-hover text-ink"
         style={{
           width: "13%",
-          backgroundColor: "var(--color-surface-container-highest)",
-          color: "#fff",
           cursor: undoDisabled ? "not-allowed" : "pointer",
           opacity: undoDisabled ? 0.35 : 1,
           display: "flex",
@@ -106,8 +102,8 @@ export function RecordingBar() {
         </svg>
       </button>
       <div
-        className="h-full flex flex-col items-center justify-center pointer-events-none"
-        style={{ width: "22%", color: "#fff" }}
+        className="h-full flex flex-col items-center justify-center pointer-events-none text-ink"
+        style={{ width: "22%" }}
         title={audioSilent ? t("status.no_audio_hint") : undefined}
       >
         <span style={{ fontSize: "0.55rem", fontWeight: 600, lineHeight: 1.1 }}>
@@ -121,24 +117,24 @@ export function RecordingBar() {
           <span
             title={t("status.unrecorded_window_hint")}
             aria-label={t("status.unrecorded_window_hint")}
+            className="text-warning-ink"
             style={{
               fontSize: "0.5rem",
               fontWeight: 600,
               lineHeight: 1.1,
               marginTop: "1px",
-              color: "#FBBF24",
             }}
           >
             {t("status.unrecorded_window")}
           </span>
         ) : audioSilent ? (
           <span
+            className="text-danger"
             style={{
               fontSize: "0.5rem",
               fontWeight: 600,
               lineHeight: 1.1,
               marginTop: "1px",
-              color: "var(--color-error)",
             }}
           >
             {t("status.no_audio")}
@@ -146,12 +142,12 @@ export function RecordingBar() {
         ) : (
           <div
             aria-label="audio level"
+            className="bg-ink/12"
             style={{
               width: "80%",
               height: "3px",
               marginTop: "3px",
               borderRadius: "2px",
-              background: "rgba(255,255,255,0.12)",
               overflow: "hidden",
             }}
           >
@@ -172,12 +168,10 @@ export function RecordingBar() {
       <button
         onClick={() => void emit("bar:stop")}
         disabled={!recording}
-        className="h-full border-none font-semibold"
+        className="h-full border-none font-semibold bg-accent-ink text-on-accent"
         style={{
           fontSize: "0.6rem",
           width: "33%",
-          backgroundColor: "var(--color-primary)",
-          color: "#fff",
           cursor: recording ? "pointer" : "wait",
         }}
       >
