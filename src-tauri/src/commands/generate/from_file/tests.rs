@@ -199,3 +199,17 @@ fn without_chunks_the_narration_is_one_second_of_silence() {
     let (_, samples) = samples(&wav(&[]).unwrap());
     assert_eq!(samples, vec![0; 16_000]);
 }
+
+#[test]
+fn a_chunk_past_what_a_wav_file_holds_is_refused() {
+    let chunk = NarrationChunk {
+        sample_offset: u64::MAX - 1,
+        samples: vec![1, 2],
+    };
+    assert!(wav(&[chunk]).is_err());
+    let chunk = NarrationChunk {
+        sample_offset: 1 << 40,
+        samples: vec![1],
+    };
+    assert!(wav(&[chunk]).is_err());
+}

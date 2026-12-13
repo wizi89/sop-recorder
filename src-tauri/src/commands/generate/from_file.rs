@@ -32,7 +32,8 @@ pub(super) fn inputs(data_dir: &Path, id: &str) -> Result<Inputs, String> {
 
 /// The narration as a WAV file in the recording format, each chunk at its
 /// sample offset and any gap silent; one second of silence without chunks,
-/// as a folder recording without a microphone has.
+/// as a folder recording without a microphone has. A chunk ending past what a
+/// WAV file can hold is refused, so a damaged offset cannot exhaust memory.
 pub(super) fn wav(chunks: &[NarrationChunk]) -> Result<Vec<u8>, String> {
     let mut samples = match chunks {
         [] => vec![0; audio::TARGET_SAMPLE_RATE as usize],
@@ -40,7 +41,10 @@ pub(super) fn wav(chunks: &[NarrationChunk]) -> Result<Vec<u8>, String> {
     };
     for chunk in chunks {
         let start = usize::try_from(chunk.sample_offset).map_err(|e| e.to_string())?;
-        let end = start + chunk.samples.len();
+        let end = start
+            .checked_add(chunk.samples.len())
+            .filter(|&end| end <= MAX_SAMPLES)
+            .ok_or("The narration is longer than a WAV file can hold")?;
         if samples.len() < end {
             samples.resize(end, 0);
         }
@@ -55,6 +59,10 @@ pub(super) fn wav(chunks: &[NarrationChunk]) -> Result<Vec<u8>, String> {
     writer.finalize().map_err(|e| e.to_string())?;
     Ok(out.into_inner())
 }
+
+/// The most 16-bit samples a WAV file holds: its data size is a `u32`, less
+/// the header.
+const MAX_SAMPLES: usize = (u32::MAX as usize - 44) / 2;
 
 #[cfg(test)]
 mod tests;
