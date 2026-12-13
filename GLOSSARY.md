@@ -171,6 +171,12 @@ recording). Its guide in the output folder and on the server stays.
 The server's run that turns one recording into a guide. The recorder can follow it again after its
 connection drops.
 
+**Upload key**:
+The random id of one send of a recording, kept in the recording file from before the first
+request until the send's generation job completes or fails, and sent with every attempt and re-send
+as the `Idempotency-Key` header. The server answers a repeat with the generation job it already
+queued, so a recording it accepted is never sent twice.
+
 **Pipeline**:
 A named way of generating a guide that the server offers and the user can pick.
 

@@ -38,6 +38,7 @@ pub(super) fn start_file(
             state: crate::store::RecordingState::Recording,
             generated: false,
             guide_folder: None,
+            upload_key: None,
         }))
         .map_err(|e| format!("Recording file not started: {e}"))?;
     Ok((id, Arc::new(writer)))

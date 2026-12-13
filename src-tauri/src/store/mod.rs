@@ -69,6 +69,10 @@ pub struct Recording {
     pub generated: bool,
     /// The guide folder Generate made for it, once there is one.
     pub guide_folder: Option<String>,
+    /// The upload key of the send whose job has not ended yet: written before
+    /// the first request, sent on every attempt and re-send, and cleared when
+    /// that send's job completes or fails, so the next send gets a new one.
+    pub upload_key: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

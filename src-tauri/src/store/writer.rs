@@ -48,6 +48,8 @@ pub enum Msg {
         generated: bool,
     },
     GuideFolder(String),
+    /// The upload key of a new send, written before its first request.
+    UploadKey(String),
 }
 
 type Reply = mpsc::Sender<Result<(), Error>>;
@@ -110,8 +112,8 @@ fn apply(conn: &mut Connection, msg: Msg) -> Result<(), Error> {
         Msg::Start(r) => {
             tx.execute(
                 "INSERT INTO recording (one, id, title, started_at, stopped_at, capture_settings,
-                                        state, generated, guide_folder)
-                 VALUES (1, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                                        state, generated, guide_folder, upload_key)
+                 VALUES (1, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
                 params![
                     r.id,
                     r.title,
@@ -120,7 +122,8 @@ fn apply(conn: &mut Connection, msg: Msg) -> Result<(), Error> {
                     r.capture_settings,
                     to_text(&r.state),
                     r.generated,
-                    r.guide_folder
+                    r.guide_folder,
+                    r.upload_key
                 ],
             )?;
         }
@@ -236,12 +239,19 @@ fn apply(conn: &mut Connection, msg: Msg) -> Result<(), Error> {
             if generated {
                 update_recording(&tx, "UPDATE recording SET generated = 1", [])?;
             }
+            // The send's job ended: a send after this one is a new one.
+            if state != JobState::Processing {
+                update_recording(&tx, "UPDATE recording SET upload_key = NULL", [])?;
+            }
         }
         Msg::GuideFolder(folder) => update_recording(
             &tx,
             "UPDATE recording SET guide_folder = ?1",
             params![folder],
         )?,
+        Msg::UploadKey(key) => {
+            update_recording(&tx, "UPDATE recording SET upload_key = ?1", params![key])?
+        }
     }
     tx.commit()?;
     Ok(())

@@ -60,7 +60,7 @@ Source: `src-tauri/src/network/auth.rs:408` (`refresh_session`). Auth: none.
 
 ### `POST /generate`
 
-Source: `src-tauri/src/network/upload.rs:42` (`upload_multipart`). Auth: bearer.
+Source: `src-tauri/src/network/upload.rs:56` (`upload_multipart`). Auth: bearer.
 `multipart/form-data`, 300 s timeout.
 
 Parts:
@@ -93,6 +93,14 @@ Parts:
 Headers (optional): `Prefer: respond-async` (RFC 7240) asks for asynchronous generation. The
 recorder always sends it and handles both answers below.
 
+`Idempotency-Key: <upload key>` (a UUID v4) names one send of a recording. The recorder sends the
+same key on every attempt of a send, on the re-send after a 401, and on a later re-send of a
+recording whose send got no `job_id`; a new send after the send's job completed or failed gets a new
+key. The server keeps a key, scoped to the user, for at least 24 h. A request with a key it already
+holds for that user queues nothing new and answers `202` with the original `job_id` (and
+`"status": "processing"`). A key it no longer holds is a new request, never a 4xx. A server
+without this ignores the header.
+
 Response:
 
 - Without `Prefer: respond-async`: on 2xx the body is the SSE stream below.
@@ -103,7 +111,8 @@ Response:
   stream as above, so the client tells the two modes apart by the status code `202`.
 
 Status codes: 401 refreshes the token and retries once, then signs the user out. Other 4xx except
-429 are not retried. 429, 5xx and network errors are retried with backoff (1, 2, 4 s).
+429 are not retried. 429, 5xx, network errors and a `202` without a readable `job_id` are retried
+with backoff (1, 2, 4 s), with the same `Idempotency-Key`.
 
 ### SSE events of `POST /generate`
 
