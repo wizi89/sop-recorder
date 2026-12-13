@@ -12,8 +12,8 @@ on:
   # A PR into any base, integration branches too: CI is the only hard gate.
   pull_request:
 
-permissions:
-  contents: read
+# Each job asks for what it needs.
+permissions: {}
 
 jobs:
   # Markdown and docs/ feed no test or build step, so a change that touches
@@ -22,12 +22,14 @@ jobs:
   # as code: the cost of a wrong guess is a skipped test on real code.
   changes:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     outputs:
       code: ${{ steps.diff.outputs.code }}
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0
@@ -74,15 +76,17 @@ jobs:
         os: [windows-latest, macos-latest, ubuntu-latest]
 
     runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Setup Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
           cache: npm
@@ -178,6 +182,8 @@ jobs:
     needs: changes
     if: github.event_name == 'pull_request' && needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     timeout-minutes: 60
     concurrency:
       group: mutation-${{ github.event.pull_request.number }}
@@ -185,13 +191,13 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0
 
       - name: Setup Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
           cache: npm
@@ -228,7 +234,7 @@ jobs:
 
       - name: Upload the report
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: mutation-report
           path: ${{ runner.temp }}/mutation-report.md
@@ -249,12 +255,12 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Setup Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
           cache: npm
@@ -292,7 +298,7 @@ jobs:
       - name: Upload the screens
         id: screens
         if: always() && steps.e2e.outcome != 'skipped'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: e2e-screens
           path: e2e-screens/
@@ -323,7 +329,7 @@ jobs:
       # window's accessibility snapshot next to each failure.
       - name: Upload the failure snapshots
         if: failure()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: e2e-results
           path: test-results/
@@ -336,13 +342,19 @@ jobs:
   # Installers are built when the result is actually wanted: on main, on a
   # manual run, or on any commit whose message says so with [build]. Release
   # tags go through release.yml, which is untouched by this.
+  #
+  # Off main the installers are unsigned: branch code never runs next to a
+  # signing key (no updater key, no Developer ID). macOS falls back to the
+  # ad-hoc identity in tauri.conf.json and the updater artifacts are skipped.
+  # Signed builds come from `build-signed` below, on main only.
   build:
     needs: [changes, test]
     if: >-
-      needs.changes.outputs.code == 'true' && (
-      github.ref == 'refs/heads/main' ||
+      needs.changes.outputs.code == 'true' && github.ref != 'refs/heads/main' && (
       (github.event_name == 'workflow_dispatch' && inputs.build_installers) ||
       contains(github.event.head_commit.message, '[build]'))
+    permissions:
+      contents: read
     strategy:
       fail-fast: false
       matrix:
@@ -350,23 +362,23 @@ jobs:
           - os: windows-latest
             artifact-name: windows-installer
             artifact-path: src-tauri/target/release/bundle/nsis/*.exe
-            build-command: npx tauri build --bundles nsis
+            build-args: --bundles nsis
           - os: macos-latest
             artifact-name: macos-installer
             artifact-path: |
               src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
               src-tauri/target/universal-apple-darwin/release/bundle/macos/*.app
-            build-command: npx tauri build --bundles app,dmg --target universal-apple-darwin
+            build-args: --bundles app,dmg --target universal-apple-darwin
     runs-on: ${{ matrix.os }}
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Setup Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
           cache: npm
@@ -386,16 +398,85 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci
 
+      - name: Build Tauri app (unsigned)
+        shell: bash
+        env:
+          BUILD_ARGS: ${{ matrix.build-args }}
+        # BUILD_ARGS is unquoted on purpose: it holds several arguments.
+        run: |
+          # shellcheck disable=SC2086
+          npx tauri build $BUILD_ARGS --config '{"bundle":{"createUpdaterArtifacts":false}}'
+
+      - name: Upload installer artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.artifact-name }}
+          path: ${{ matrix.artifact-path }}
+          retention-days: 7
+
+  # The signed installers, from main only, in the `release` environment that
+  # holds the signing secrets and admits only main and v* tags. No caches:
+  # what gets signed is built from this commit alone.
+  build-signed:
+    needs: [changes, test]
+    if: >-
+      needs.changes.outputs.code == 'true' && github.ref == 'refs/heads/main' && (
+      github.event_name == 'push' ||
+      (github.event_name == 'workflow_dispatch' && inputs.build_installers))
+    environment: release
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            artifact-name: windows-installer
+            artifact-path: src-tauri/target/release/bundle/nsis/*.exe
+            build-args: --bundles nsis
+          - os: macos-latest
+            artifact-name: macos-installer
+            artifact-path: |
+              src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
+              src-tauri/target/universal-apple-darwin/release/bundle/macos/*.app
+            build-args: --bundles app,dmg --target universal-apple-darwin
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+
+      - name: Install macOS Rust targets
+        if: runner.os == 'macOS'
+        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+
+      - name: Install frontend dependencies
+        run: npm ci
+
       - name: Import the macOS signing certificate
         if: runner.os == 'macOS'
-        uses: ./.github/actions/import-macos-signing-cert
+        # `./`, not zizmor's `$/`: the pinned actionlint (1.7.12) is not known to
+        # accept `$/`, and `./` reads the action from this job's own checkout.
+        uses: ./.github/actions/import-macos-signing-cert # zizmor: ignore[self-repository]
         with:
           certificate: ${{ secrets.APPLE_CERTIFICATE }}
           password: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
 
       - name: Build Tauri app
-        run: ${{ matrix.build-command }}
+        shell: bash
         env:
+          BUILD_ARGS: ${{ matrix.build-args }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           # Signs macOS builds with the Developer ID instead of ad-hoc.
@@ -408,9 +489,13 @@ jobs:
           # Absent secrets leave this empty and the binary stays linker-signed
           # ad-hoc, so forks still build.
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+        # BUILD_ARGS is unquoted on purpose: it holds several arguments.
+        run: |
+          # shellcheck disable=SC2086
+          npx tauri build $BUILD_ARGS
 
       - name: Upload installer artifact
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ matrix.artifact-name }}
           path: ${{ matrix.artifact-path }}
@@ -419,9 +504,11 @@ jobs:
   # Runs on every change, docs included: an avoided term in a doc counts too.
   glossary:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
@@ -437,9 +524,11 @@ jobs:
   # good fixture goes red, or when src/ has a finding or no scanned file.
   semgrep:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
@@ -457,9 +546,11 @@ jobs:
   # is a real scope actionlint does not know yet (FINDINGS 2026-11-19).
   actionlint:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
@@ -473,15 +564,84 @@ jobs:
       - name: Lint the workflows
         run: ~/go/bin/actionlint -ignore 'unknown permission scope "vulnerability-alerts"'
 
+  # zizmor on the workflows, actions and dependabot.yml: template injection,
+  # unpinned actions, secrets within reach of PR or branch code, dangerous
+  # triggers, cache poisoning. Settings and every suppression, each with its
+  # reason: .github/zizmor.yml. Installed from PyPI by hash
+  # (.github/zizmor-requirements.txt); raise the pin by hand. Online audits
+  # (impostor commits, known-vulnerable actions) use the job token.
+  zizmor:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install zizmor (pinned by hash)
+        run: |
+          python3 -m venv "$RUNNER_TEMP/zizmor"
+          "$RUNNER_TEMP/zizmor/bin/pip" install --quiet --no-deps --require-hashes -r .github/zizmor-requirements.txt
+          echo "$RUNNER_TEMP/zizmor/bin" >> "$GITHUB_PATH"
+
+      - name: Workflow security, proven on its bad fixture
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/check_zizmor.sh
+
+  # Dependency gates. cargo-deny on src-tauri/ (src-tauri/deny.toml): a
+  # vulnerability or unsound advisory, a yanked crate, a licence outside the
+  # permissive list, or a source other than crates.io fails. npm audit on the
+  # production dependencies fails at high or critical. Each gate first proves
+  # it goes red on a vulnerable fixture built in a temp dir, so no vulnerable
+  # lockfile is ever committed.
+  deps:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install cargo-deny
+        uses: taiki-e/install-action@6b1983e84476c97f6b18dcdbcd440e2c7b9cb579 # v2.91.0
+        with:
+          tool: cargo-deny@0.22.3
+
+      - name: Dependency gates, proven on their bad fixtures
+        run: bash scripts/check_dep_gates.sh
+
+  # The blocked-term check's own tests, without the secret. term-check.yml
+  # runs the check itself from main's copy of the script, so code from a PR
+  # never runs next to BLOCKED_TERMS.
+  term-check-fixtures:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: The term check still goes red on its fixtures
+        run: python3 -m unittest discover -s scripts -p "test_check_blocked_terms.py"
+
   # CI is the only hard gate, so every PR job has to block the merge when it
   # fails (FL-03e). The script reads the required checks from branch
   # protection and says what counts as covered; it runs on every change,
   # docs included, because a workflow change is what it guards.
   required-checks:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
@@ -501,7 +661,7 @@ jobs:
   # would leave a docs-only PR pending forever; this gate passes when every
   # job succeeded or was skipped, and fails on any failure or cancellation.
   ci:
-    needs: [changes, glossary, semgrep, actionlint, required-checks, test, e2e, build]
+    needs: [changes, glossary, semgrep, actionlint, zizmor, deps, term-check-fixtures, required-checks, test, e2e, build, build-signed]
     if: always()
     runs-on: ubuntu-latest
 

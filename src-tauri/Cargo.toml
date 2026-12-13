@@ -4,6 +4,8 @@ version = "0.21.0"
 description = "CogniClone Recorder"
 authors = ["CogniClone"]
 license = "BSL-1.1"
+# Not a crates.io package; lets cargo-deny skip its own (non-SPDX) licence string.
+publish = false
 edition = "2021"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html

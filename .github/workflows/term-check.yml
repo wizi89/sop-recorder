@@ -11,8 +11,7 @@ on:
   push:
     branches: [main]
 
-permissions:
-  contents: read
+permissions: {}
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
@@ -22,19 +21,28 @@ jobs:
   term-check:
     name: term-check
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0
 
-      - name: The check still goes red on its fixtures
-        run: python3 -m unittest discover -s scripts -p "test_check_blocked_terms.py"
+      # The script that sees BLOCKED_TERMS is main's copy, never the PR's:
+      # the PR checkout is only data for it (git diff and log), and nothing
+      # from it runs in this job. A PR that changes the script is checked by
+      # main's version; its own version runs from the next push to main. The
+      # script's tests run without the secret in ci.yml (term-check-fixtures).
+      - name: Take the check script from main
+        run: git show origin/main:scripts/check_blocked_terms.py > "$RUNNER_TEMP/check_blocked_terms.py"
 
       - name: No blocked term in the title, body, commits or added lines
+        # A term list, not a credential, and only main's script sees it, so it
+        # needs no environment (zizmor secrets-outside-env silenced below).
         env:
-          BLOCKED_TERMS: ${{ secrets.BLOCKED_TERMS }}
+          BLOCKED_TERMS: ${{ secrets.BLOCKED_TERMS }} # zizmor: ignore[secrets-outside-env]
           PR_TITLE: ${{ github.event.pull_request.title }}
           PR_BODY: ${{ github.event.pull_request.body }}
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
@@ -45,4 +53,4 @@ jobs:
             BASE_SHA=$(git rev-parse "$HEAD_SHA~1")
           fi
           export BASE_SHA
-          python3 scripts/check_blocked_terms.py
+          python3 -I "$RUNNER_TEMP/check_blocked_terms.py"

@@ -1,0 +1,81 @@
+# cargo-deny, run by the CI job `deps` (`cargo deny check` in src-tauri/).
+# Schema: cargo-deny 0.22 (no `version` key, unmaintained/unsound are scopes).
+# A new advisory fails CI. Silence one only with an `ignore` entry whose
+# reason says why it cannot be fixed by `cargo update` and why it is not
+# reachable or not a risk here; the One-way Door Guardrail box covers this file.
+
+[graph]
+# Every target, so a Windows-only or macOS-only crate is checked on the Linux
+# runner too.
+targets = []
+all-features = false
+
+[advisories]
+# Vulnerability advisories always fail; these widen what else fails.
+unsound = "all"
+# Unmaintained crates we depend on directly; transitive ones (tauri, image,
+# xcap) are not ours to replace.
+unmaintained = "workspace"
+yanked = "deny"
+unused-ignored-advisory = "deny"
+ignore = [
+  # quick-xml 0.30 is a build-dependency of xcb (X11 protocol bindings, via
+  # xcap) on Linux only. It parses the XCB protocol XML shipped inside the
+  # xcb crate at build time; no input the app sees reaches it, and Linux is
+  # not shipped. xcb 1.7.0 pins ^0.30; leaves with an xcap bump, which needs
+  # the owner's capture check.
+  { id = "RUSTSEC-2026-0194", reason = "Linux-only build-dependency of xcb; parses the crate's own protocol XML at build time, no runtime input" },
+  { id = "RUSTSEC-2026-0195", reason = "Linux-only build-dependency of xcb; parses the crate's own protocol XML at build time, no runtime input" },
+  # glib 0.18 comes with gtk 0.18 through tauri/muda/wry on Linux only (the
+  # GTK backend). The unsound iterator (VariantStrIter) is not called by our
+  # code, and Linux is not shipped. Leaves with the tauri bump that drops gtk3.
+  { id = "RUSTSEC-2024-0429", reason = "Linux-only via tauri's GTK backend; VariantStrIter is not used by this app; Linux is not shipped" },
+  # chrono is a direct dependency (timestamps on recordings, jobs and error reports).
+  # The advisory is unmaintained status, no vulnerability; there is no
+  # drop-in successor yet, and replacing it is its own change.
+  { id = "RUSTSEC-2026-0543", reason = "unmaintained notice only, no known vulnerability; replacing chrono is a separate change" },
+  # core2 0.4.0 is yanked (all versions) and comes through image -> ravif ->
+  # rav1e -> bitstream-io (AVIF encoding inside the image crate). No newer
+  # image release drops it yet.
+  { crate = "core2@0.4.0", reason = "yanked, transitive via image/rav1e (AVIF encoder); no image release without it yet" },
+]
+
+[licenses]
+# Permissive licences only. Anything else needs an exception with a reason.
+allow = [
+  "MIT",
+  "Apache-2.0",
+  "Apache-2.0 WITH LLVM-exception",
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  "ISC",
+  "Zlib",
+  "Unicode-3.0",
+  "NCSA",
+  "CDLA-Permissive-2.0",
+]
+confidence-threshold = 0.9
+# This crate itself (publish = false) carries the source-available licence in LICENSE.
+private = { ignore = true }
+exceptions = [
+  # MPL-2.0 is file-level copyleft: using the crates unmodified, as here,
+  # puts no duty on our own code. All come through tauri (HTML/CSS parsing
+  # for the isolation pattern) or dirs (option-ext).
+  { allow = ["MPL-2.0"], crate = "cssparser" },
+  { allow = ["MPL-2.0"], crate = "cssparser-macros" },
+  { allow = ["MPL-2.0"], crate = "dtoa-short" },
+  { allow = ["MPL-2.0"], crate = "selectors" },
+  { allow = ["MPL-2.0"], crate = "option-ext" },
+]
+
+[bans]
+multiple-versions = "allow"
+wildcards = "deny"
+allow-wildcard-paths = true
+
+[sources]
+# crates.io only: no git dependency and no other registry.
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []
