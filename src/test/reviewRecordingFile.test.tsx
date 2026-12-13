@@ -99,14 +99,14 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-async function renderReview() {
+async function renderReview(onCancel = () => {}) {
   render(
     <ReviewScreen
       recording={{ kind: "file", id: ID }}
       captureCount={3}
       elapsedSec={10}
       onConfirm={() => {}}
-      onCancel={() => {}}
+      onCancel={onCancel}
     />,
   );
   await waitFor(() =>
@@ -223,5 +223,22 @@ describe("review screen on a recording file", () => {
     steps = [2];
     await renderReview();
     expect(screen.getByRole("button", { name: "Generieren" })).toBeDisabled();
+  });
+
+  it("Verwerfen deletes the file only after a confirmation", async () => {
+    const onCancel = vi.fn();
+    await renderReview(onCancel);
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole("button", { name: "Verwerfen" }));
+    expect(onCancel).not.toHaveBeenCalled();
+    expect(screen.getByText(/Aufnahme endgültig löschen\?/)).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Abbrechen" }));
+    expect(screen.queryByText(/Aufnahme endgültig löschen\?/)).toBeNull();
+    expect(onCancel).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Verwerfen" }));
+    await user.click(screen.getByRole("button", { name: "Löschen" }));
+    expect(onCancel).toHaveBeenCalledTimes(1);
   });
 });

@@ -108,6 +108,8 @@ const de = {
   "review.unreadable":
     "Die gespeicherten Schwärzungen dieser Aufnahme sind nicht lesbar. Schwärzen und Generieren sind erst nach dem Zurücksetzen möglich. ({error})",
   "review.reset": "Schwärzungen zurücksetzen",
+  "review.discard_confirm":
+    "Aufnahme endgültig löschen? Die Anleitung im Ausgabeordner und auf dem Server bleibt, kann aber aus den Originaldaten nicht mehr neu erstellt werden.",
   "review.reset_confirm":
     "Alle Schwärzungen dieser Aufnahme werden gelöscht. Fortfahren?",
   "review.reset_failed":

@@ -83,6 +83,8 @@ export function ReviewScreen({
   const [openStep, setOpenStep] = useState<number | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
+  // "Verwerfen" on a recording file deletes it for good (ADR-0007).
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [natural, setNatural] = useState<
     Record<number, { w: number; h: number }>
   >({});
@@ -416,10 +418,34 @@ export function ReviewScreen({
           </p>
         </div>
 
+        {confirmDiscard && (
+          <div role="alert" className="flex flex-col gap-1.5 px-4 pt-2 text-xs">
+            <p>{t("review.discard_confirm")}</p>
+            <div className="flex gap-2">
+              <button
+                className="btn-secondary px-2 py-1 text-xs"
+                onClick={onCancel}
+              >
+                {t("review.delete_confirm_yes")}
+              </button>
+              <button
+                className="btn-secondary px-2 py-1 text-xs"
+                onClick={() => setConfirmDiscard(false)}
+              >
+                {t("review.delete_confirm_no")}
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Action buttons */}
         <div className="flex gap-2 px-4 pb-3 pt-2">
           <button
-            onClick={onCancel}
+            onClick={
+              recording.kind === "file"
+                ? () => setConfirmDiscard(true)
+                : onCancel
+            }
             className="btn-secondary flex-1 py-2 text-xs"
           >
             {t("review.cancel")}
