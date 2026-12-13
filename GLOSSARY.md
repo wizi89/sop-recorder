@@ -173,9 +173,9 @@ connection drops.
 
 **Upload key**:
 The random id of one send of a recording, kept in the recording file from before the first
-request until the send's generation job completes or fails, and sent with every attempt and re-send
-as the `Idempotency-Key` header. The server answers a repeat with the generation job it already
-queued, so a recording it accepted is never sent twice.
+request until the send's generation job completes or fails or what is sent changes (a redaction, a
+deleted step), and sent with every attempt and re-send as the `Idempotency-Key` header. A server
+that dedupes answers a repeat with the generation job it already queued instead of queuing a second.
 
 **Pipeline**:
 A named way of generating a guide that the server offers and the user can pick.

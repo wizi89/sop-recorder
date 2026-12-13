@@ -95,8 +95,8 @@ recorder always sends it and handles both answers below.
 
 `Idempotency-Key: <upload key>` (a UUID v4) names one send of a recording. The recorder sends the
 same key on every attempt of a send, on the re-send after a 401, and on a later re-send of a
-recording whose send got no `job_id`; a new send after the send's job completed or failed gets a new
-key. The server keeps a key, scoped to the user, for at least 24 h. A request with a key it already
+recording whose send got no `job_id`; a new send after the send's job completed or failed, or after
+a redaction or step deletion changed what is sent, gets a new key. The server keeps a key, scoped to the user, for at least 24 h. A request with a key it already
 holds for that user queues nothing new and answers `202` with the original `job_id` (and
 `"status": "processing"`). A key it no longer holds is a new request, never a 4xx. A server
 without this ignores the header.

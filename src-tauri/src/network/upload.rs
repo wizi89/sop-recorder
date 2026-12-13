@@ -292,7 +292,7 @@ mod tests {
         (format!("http://{addr}"), rx)
     }
 
-    const SHOTS: &[UploadScreenshot] = &[];
+    const NO_SHOTS: &[UploadScreenshot] = &[];
 
     fn shots() -> Vec<UploadScreenshot> {
         vec![
@@ -312,7 +312,7 @@ mod tests {
     fn request(upload_key: &str) -> Upload<'_> {
         Upload {
             audio: b"RIFF",
-            screenshots: SHOTS,
+            screenshots: NO_SHOTS,
             guide_title: "Rechnung buchen",
             skip_pii_check: false,
             pipeline_version: 1,
