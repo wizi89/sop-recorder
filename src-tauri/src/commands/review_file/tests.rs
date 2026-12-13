@@ -143,3 +143,44 @@ fn an_id_that_is_not_a_uuid_is_refused() {
     assert!(steps_in(data.path(), "../x").is_err());
     assert!(delete_recording_in(data.path(), "../x").is_err());
 }
+
+fn session(id: &str, status: RecordingStatus) -> AppState {
+    let state = AppState::default();
+    *state
+        .recording_status
+        .lock()
+        .unwrap_or_else(|e| e.into_inner()) = status;
+    *state
+        .current_session
+        .lock()
+        .unwrap_or_else(|e| e.into_inner()) = Some(crate::state::ActiveRecording {
+        output_dir: PathBuf::new(),
+        steps: None,
+        recording_id: Some(id.to_string()),
+        guide_title: String::new(),
+        audio_handle: None,
+        input_hook: None,
+        stop_flag: None,
+        in_flight: None,
+        step_counter: None,
+        failed_captures: None,
+        password_watch: None,
+        unrecorded_watch: None,
+    });
+    state
+}
+
+#[test]
+fn verwerfen_is_refused_while_recording_or_stopping_and_allowed_once_stopped() {
+    let recording = session(ID, RecordingStatus::Recording);
+    assert!(refuse_while_recording(&recording, ID).is_err());
+    // The same id written another way names the same file.
+    assert!(refuse_while_recording(&recording, &ID.to_uppercase()).is_err());
+
+    // A Stop in progress still names the recording; a finished one does not,
+    // although the status stays Processing until a guide is generated.
+    let stopping = session(ID, RecordingStatus::Processing);
+    assert!(refuse_while_recording(&stopping, ID).is_err());
+    crate::commands::recording::stopped(&stopping.current_session);
+    assert!(refuse_while_recording(&stopping, ID).is_ok());
+}

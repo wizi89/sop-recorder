@@ -208,19 +208,18 @@ pub async fn delete_recording_step(
     delete_step_in(&data_dir(&app)?, &recording_id, step)
 }
 
-/// Refused while that recording is still being recorded or stopped.
-#[tauri::command]
-pub async fn delete_recording(
-    app: tauri::AppHandle,
-    state: State<'_, AppState>,
-    recording_id: String,
-) -> Result<(), String> {
+/// Refused while that recording is still being recorded or stopped: the
+/// session names it until its Stop has finished (`stop.rs` clears it). The
+/// ids are compared as UUIDs, the way `store::path` names the file.
+fn refuse_while_recording(state: &AppState, recording_id: &str) -> Result<(), String> {
+    let wanted = uuid::Uuid::parse_str(recording_id).ok();
     let active = state
         .current_session
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .as_ref()
-        .is_some_and(|s| s.recording_id.as_deref() == Some(recording_id.as_str()));
+        .and_then(|s| s.recording_id.as_deref())
+        .is_some_and(|id| wanted.is_some() && uuid::Uuid::parse_str(id).ok() == wanted);
     let busy = matches!(
         *state
             .recording_status
@@ -231,6 +230,16 @@ pub async fn delete_recording(
     if active && busy {
         return Err("Die Aufnahme läuft noch.".into());
     }
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn delete_recording(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    recording_id: String,
+) -> Result<(), String> {
+    refuse_while_recording(&state, &recording_id)?;
     delete_recording_in(&data_dir(&app)?, &recording_id)
 }
 

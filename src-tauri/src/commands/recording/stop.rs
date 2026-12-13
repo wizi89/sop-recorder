@@ -152,6 +152,7 @@ pub(super) async fn stop_recording_inner(
         .as_ref()
         .map(|c| c.load(Ordering::SeqCst))
         .unwrap_or(0);
+    stopped(&state.current_session);
     let _ = app.emit("recording:stopped", ());
     if failed_captures > 0 {
         log::warn!(
@@ -168,4 +169,12 @@ pub(super) async fn stop_recording_inner(
         failed_captures,
         recording_id,
     })
+}
+
+/// The Stop has finished: the session no longer names its recording file, so
+/// "Verwerfen" on the review screen may delete it (`delete_recording`).
+pub(crate) fn stopped(session: &std::sync::Mutex<Option<ActiveRecording>>) {
+    if let Some(s) = session.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+        s.recording_id = None;
+    }
 }

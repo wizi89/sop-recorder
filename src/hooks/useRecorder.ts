@@ -288,7 +288,13 @@ export function useRecorder() {
    */
   const cancelFromReview = useCallback(() => {
     if (recordingIdRef.current)
-      void deleteRecording(recordingIdRef.current).catch(() => {});
+      // A refused or failed deletion keeps the file: say so rather than let
+      // the user believe it is gone.
+      void deleteRecording(recordingIdRef.current).catch((e) =>
+        setState((s) =>
+          s.status === "idle" ? { ...s, status: "error", error: String(e) } : s,
+        ),
+      );
     else if (outputDirRef.current)
       void discardRecording(outputDirRef.current).catch(() => {});
     setState({
