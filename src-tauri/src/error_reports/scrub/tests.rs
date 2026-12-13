@@ -53,6 +53,16 @@ fn a_windows_guide_folder_in_quotes_loses_its_whole_title() {
 }
 
 #[test]
+fn a_guide_title_with_an_apostrophe_loses_its_whole_title() {
+    let line = "Markdown saved: /Users/anna/Documents/cogniclone Workflows/\
+2026-12-13 14-05 Don't panic/guide.md";
+    assert_eq!(
+        scrubber().scrub(line),
+        "Markdown saved: <Anleitungsverzeichnis>/<Aufnahme>/guide.md"
+    );
+}
+
+#[test]
 fn a_recording_file_path_loses_the_data_folder_and_the_id() {
     let line = format!("generate: cannot open {DATA_DIR}/recordings/{ID}.sqlite: locked");
     let out = scrubber().scrub(&line);

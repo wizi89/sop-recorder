@@ -72,8 +72,8 @@ impl Scrubber {
     /// `<output dir>/<recording>/...` becomes
     /// `<Anleitungsverzeichnis>/<Aufnahme>/...`. The path component after the
     /// output directory is the recording folder or guide folder, and its name
-    /// holds the guide title the user typed, spaces included: it ends at the
-    /// next separator, quote or the end of the line.
+    /// holds the guide title the user typed, spaces and apostrophes included:
+    /// it ends at the next separator, double quote or the end of the line.
     fn scrub_output_dir(&self, line: &str) -> String {
         let Some(dir) = &self.output_dir else {
             return line.to_string();
@@ -91,7 +91,7 @@ impl Scrubber {
                 Some((_, sep)) if sep == '/' || sep == '\\' => {
                     out.push(sep);
                     let tail = &after[sep.len_utf8()..];
-                    let end = tail.find(['/', '\\', '"', '\'']).unwrap_or(tail.len());
+                    let end = tail.find(['/', '\\', '"']).unwrap_or(tail.len());
                     if end > 0 {
                         out.push_str("<Aufnahme>");
                     }
