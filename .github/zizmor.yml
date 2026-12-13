@@ -3,9 +3,11 @@
 # Suppressions are not kept here: each one is an inline
 # `# zizmor: ignore[<audit>] -- <reason>` comment on the line it silences, so
 # the reason sits next to the code it excuses and moves with it. Adding one
-# is a Guardrail change (One-way Door box). Today there are four:
+# is a Guardrail change (One-way Door box). Today there are five:
 #   - dependabot-red.yml `on:`          dangerous-triggers (workflow_run)
 #   - ci.yml build-signed, release.yml  self-repository (local composite action)
+#   - term-check.yml `on:`              dangerous-triggers (pull_request_target,
+#                                      the PR is checked out as data only)
 #   - term-check.yml BLOCKED_TERMS      secrets-outside-env (a term list)
 # scripts/check_zizmor.sh also runs the auditor-persona audit
 # secrets-outside-env on its own: a secret outside an environment fails.
