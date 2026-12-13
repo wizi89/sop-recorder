@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -15,7 +15,8 @@ let glossary: () => Promise<unknown>;
 beforeEach(() => {
   glossary = async () => ({ terms: TERMS, can_edit: false });
   vi.mocked(invoke).mockImplementation(async (cmd: string) => {
-    if (cmd === "get_settings") return { output_dir: "", logs_dir: "" };
+    if (cmd === "get_settings")
+      return { output_dir: "", logs_dir: "", hide_from_screenshots: true };
     if (cmd === "get_quota")
       return { count: 0, limit: 10, remaining: 10, features: {} };
     if (cmd === "are_error_reports_forced_off") return false;
@@ -134,5 +135,39 @@ describe("the sidebar with the Wörterbuch", () => {
     expect(
       await screen.findByRole("heading", { name: "Wörterbuch" }),
     ).toBeInTheDocument();
+  });
+
+  it("has no Speichern/Abbrechen on the Wörterbuch, and keeps changes made on a settings page", async () => {
+    render(<SettingsPage isDev={false} />);
+    const user = userEvent.setup();
+
+    const hide = await screen.findByRole("switch", {
+      name: "In Screenshots ausblenden",
+    });
+    await waitFor(() => expect(hide).toBeEnabled());
+    await user.click(hide);
+    await user.click(screen.getByRole("tab", { name: "Wörterbuch" }));
+    await screen.findByRole("list", { name: "Begriffe" });
+    expect(
+      screen.queryByRole("button", { name: "Speichern" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Abbrechen" }),
+    ).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("tab", { name: "Aufnahme" }));
+    expect(
+      screen.getByRole("switch", { name: "In Screenshots ausblenden" }),
+    ).toHaveAttribute("aria-checked", "false");
+    await user.click(screen.getByRole("button", { name: "Speichern" }));
+
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith(
+        "save_settings",
+        expect.objectContaining({
+          settings: expect.objectContaining({ hide_from_screenshots: false }),
+        }),
+      ),
+    );
   });
 });

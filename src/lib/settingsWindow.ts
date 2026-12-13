@@ -16,7 +16,8 @@ export const SETTINGS_SECTIONS = [
 ] as const;
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
 
-/** The pages above the divider: they show something and save nothing. */
+/** The pages above the divider: they show something and save nothing, so
+ *  they have no "Speichern"/"Abbrechen" footer. */
 export const VIEW_SECTIONS: readonly SettingsSection[] = ["glossary"];
 
 /** The page the window opens on when none is asked for: the first settings page. */
