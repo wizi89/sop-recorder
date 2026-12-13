@@ -8,6 +8,7 @@ use crate::network::{auth as net_auth, export, jobs, sse, upload};
 use crate::output::pending;
 use crate::state::{AppState, RecordingStatus};
 
+mod bilder;
 pub mod catch_up;
 mod file_job;
 mod from_file;

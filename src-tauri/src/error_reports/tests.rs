@@ -535,3 +535,26 @@ fn a_created_report_carries_the_scrubbed_ring_and_the_job_id() {
     assert!(report.log_tail[0].contains("<Anleitungsverzeichnis>/<Aufnahme>"));
     assert_eq!(queue(&dir).list().len(), 1);
 }
+
+#[test]
+fn a_report_loses_the_data_folder_and_the_recording_id() {
+    let _guard = global_state_guard();
+    let dir = tempdir().unwrap();
+    set_active_reports_dir(dir.path().to_path_buf());
+    set_mode(ReportMode::Ask);
+    set_data_dir(std::path::PathBuf::from(
+        "/Users/anna/Library/com.cogniclone.app",
+    ));
+    clear_ring();
+    push_ring_line(
+        "open /Users/anna/Library/com.cogniclone.app/recordings/\
+3f2b8c1e-9d4a-4e6b-8c2f-1a5e7d9b0c34.sqlite failed",
+    );
+
+    let report = create(ReportKind::CommandError, Phase::Processing, "x", None).unwrap();
+
+    assert_eq!(
+        report.log_tail,
+        ["open <Datenordner>/recordings/<Aufnahme-ID>.sqlite failed"]
+    );
+}

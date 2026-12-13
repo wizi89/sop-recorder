@@ -99,6 +99,21 @@ pub fn context() -> Option<ReportContext> {
     SNAPSHOT.try_lock().ok().and_then(|slot| slot.clone())
 }
 
+/// The data folder, whose recording files' paths the log scrubber removes.
+/// Set once at startup; a lock of its own so a settings change cannot drop it.
+static DATA_DIR: Mutex<Option<String>> = Mutex::new(None);
+
+pub fn set_data_dir(dir: PathBuf) {
+    if let Ok(mut slot) = DATA_DIR.lock() {
+        *slot = Some(dir.to_string_lossy().into_owned());
+    }
+}
+
+/// `try_lock`, as `context`: the panic hook reads it.
+pub fn data_dir() -> Option<String> {
+    DATA_DIR.try_lock().ok().and_then(|slot| slot.clone())
+}
+
 /// Where reports are written. Set once at startup from `reports_dir()`; the
 /// tests point it at a temp directory.
 static ACTIVE_DIR: Mutex<Option<PathBuf>> = Mutex::new(None);
