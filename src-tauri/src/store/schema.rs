@@ -47,7 +47,8 @@ CREATE TABLE redaction (
     x INTEGER NOT NULL,
     y INTEGER NOT NULL,
     w INTEGER NOT NULL,
-    h INTEGER NOT NULL
+    h INTEGER NOT NULL,
+    CHECK (w > 0 AND h > 0)
 );
 CREATE INDEX redaction_step ON redaction (step);
 CREATE TABLE unrecorded_window (

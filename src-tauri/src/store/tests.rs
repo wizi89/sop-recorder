@@ -273,3 +273,149 @@ fn a_recording_written_through_the_writer_reads_back_unchanged() {
     assert_eq!(read::narration(&conn).unwrap(), [chunk(0), chunk(16_000)]);
     assert_eq!(read::job(&conn).unwrap(), Some(job));
 }
+
+fn file_bytes(data: &tempfile::TempDir) -> Vec<u8> {
+    std::fs::read(path(data.path(), ID).unwrap()).unwrap()
+}
+
+/// Whether any 64-byte piece of `shot`, one from each 64 KB page it spans,
+/// is still somewhere in `file`.
+fn holds_any_of(file: &[u8], shot: &[u8]) -> bool {
+    (0..shot.len() - 64)
+        .step_by(65536)
+        .any(|at| file.windows(64).any(|w| w == &shot[at..at + 64]))
+}
+
+fn integrity(conn: &Connection) -> String {
+    conn.query_row("PRAGMA integrity_check", [], |r| r.get(0))
+        .unwrap()
+}
+
+#[test]
+fn a_step_whose_transaction_aborts_leaves_no_trace() {
+    let data = tempfile::tempdir().unwrap();
+    let writer = writer(&data);
+    writer.write(Msg::Start(started())).unwrap();
+    let first = step(1, 150_000);
+    writer.write(Msg::Step(first.clone())).unwrap();
+
+    // Step number 1 again: the insert fails inside the step's transaction.
+    let mut again = step(9, 150_000);
+    again.meta.order = 1;
+    assert!(writer.write(Msg::Step(again.clone())).is_err());
+
+    let conn = open(data.path(), ID).unwrap();
+    assert_eq!(read::steps(&conn).unwrap(), [first.meta.clone()]);
+    assert_eq!(
+        read::screenshot(&conn, 1).unwrap().as_deref(),
+        Some(&first.screenshot[..])
+    );
+    assert_eq!(integrity(&conn), "ok");
+    drop(writer);
+    assert!(!holds_any_of(&file_bytes(&data), &again.screenshot));
+}
+
+#[test]
+fn a_box_change_that_fails_keeps_the_boxes_the_step_had() {
+    let data = tempfile::tempdir().unwrap();
+    let writer = writer(&data);
+    writer.write(Msg::Start(started())).unwrap();
+    writer.write(Msg::Step(step(1, 1000))).unwrap();
+    let boxes = vec![[1, 2, 3, 4]];
+    writer
+        .write(Msg::Boxes {
+            step: 1,
+            boxes: boxes.clone(),
+        })
+        .unwrap();
+
+    // The second box has no area, which a stored box never may (ADR 0003).
+    let refused = writer.write(Msg::Boxes {
+        step: 1,
+        boxes: vec![[5, 5, 10, 10], [7, 7, 0, 3]],
+    });
+
+    assert!(refused.is_err());
+    let conn = open(data.path(), ID).unwrap();
+    assert_eq!(read::boxes(&conn, 1).unwrap(), boxes);
+}
+
+#[test]
+fn a_deleted_or_undone_step_leaves_no_screenshot_bytes_in_the_file() {
+    let data = tempfile::tempdir().unwrap();
+    let writer = writer(&data);
+    writer.write(Msg::Start(started())).unwrap();
+    let steps = [step(1, 300_000), step(2, 300_000), step(3, 300_000)];
+    for s in &steps {
+        writer.write(Msg::Step(s.clone())).unwrap();
+    }
+    writer
+        .write(Msg::Boxes {
+            step: 2,
+            boxes: vec![[1, 2, 3, 4]],
+        })
+        .unwrap();
+
+    writer.write(Msg::DeleteStep(2)).unwrap();
+    writer.write(Msg::Undo).unwrap();
+
+    let conn = open(data.path(), ID).unwrap();
+    assert_eq!(read::steps(&conn).unwrap(), [steps[0].meta.clone()]);
+    assert_eq!(read::boxes(&conn, 2).unwrap(), Vec::<[i64; 4]>::new());
+    assert_eq!(integrity(&conn), "ok");
+    drop((conn, writer));
+    let file = file_bytes(&data);
+    assert!(
+        holds_any_of(&file, &steps[0].screenshot),
+        "the probe finds a kept step"
+    );
+    assert!(!holds_any_of(&file, &steps[1].screenshot), "deleted step 2");
+    assert!(!holds_any_of(&file, &steps[2].screenshot), "undone step 3");
+}
+
+#[test]
+fn undo_or_deletion_of_a_step_that_is_not_there_is_refused() {
+    let data = tempfile::tempdir().unwrap();
+    let writer = writer(&data);
+    writer.write(Msg::Start(started())).unwrap();
+
+    assert!(matches!(writer.write(Msg::Undo), Err(Error::NoStep)));
+    writer.write(Msg::Step(step(1, 1000))).unwrap();
+    assert!(matches!(
+        writer.write(Msg::DeleteStep(2)),
+        Err(Error::NoStep)
+    ));
+    writer.write(Msg::Undo).unwrap();
+    assert!(matches!(writer.write(Msg::Undo), Err(Error::NoStep)));
+}
+
+#[test]
+fn a_recording_stays_generated_once_a_job_completed() {
+    let data = tempfile::tempdir().unwrap();
+    let writer = writer(&data);
+    writer.write(Msg::Start(started())).unwrap();
+    let job = |id: &str, state| Job {
+        job_id: id.to_string(),
+        created_at: "2026-12-13T10:00:00+01:00".to_string(),
+        state,
+        server_text: None,
+    };
+    let generated = || {
+        let conn = open(data.path(), ID).unwrap();
+        read::recording(&conn).unwrap().unwrap().generated
+    };
+
+    writer
+        .write(Msg::Job(job("a", JobState::Processing)))
+        .unwrap();
+    assert!(!generated());
+    writer
+        .write(Msg::Job(job("a", JobState::Completed)))
+        .unwrap();
+    assert!(generated());
+    // Generating again, and that job fails: still generated (ADR-0007 point 3).
+    writer.write(Msg::Job(job("b", JobState::Failed))).unwrap();
+    assert!(generated());
+    let conn = open(data.path(), ID).unwrap();
+    assert_eq!(read::job(&conn).unwrap(), Some(job("b", JobState::Failed)));
+}
