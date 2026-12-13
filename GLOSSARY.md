@@ -163,6 +163,14 @@ The screen that lists every recording still on the machine, with its size and st
 user generate it again or delete it.
 _Avoid_: recordings list
 
+**List state**:
+Where a recording stands on the recordings screen, from its latest generation job. *Processing*:
+that job is queued or running. *Failed*: that job failed, even when an earlier one made a guide.
+*Done*: a guide was made and the latest job neither runs nor failed. *Not sent*: no job, and no
+guide yet. Two flags stand in for the rest: *too new* (a file from a newer recorder) and *broken*
+(a file that cannot be read); such an entry shows only its size, and can only be deleted. Not the
+same as an unfinished recording, which also covers processing and failed recordings without a guide.
+
 **Recording deletion**:
 Removing a recording's data from the machine for good ("Löschen", and "Verwerfen" for an unfinished
 recording). Its guide in the output folder and on the server stays.

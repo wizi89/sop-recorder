@@ -70,14 +70,11 @@ export async function deleteRecording(id: string): Promise<void> {
 }
 
 /** Where a recording stands on the recordings screen; shown through `t()`. */
-export type RecordingListState =
-  | "unfinished"
-  | "processing"
-  | "failed"
-  | "done";
+export type RecordingListState = "not_sent" | "processing" | "failed" | "done";
 
 /** One recording file, as `list_recordings` returns it. A file from a newer
- *  app (`too_new`) has only its id and size, and cannot be opened. */
+ *  app (`too_new`) or one that cannot be read (`broken`) has only its id and
+ *  size, and cannot be opened; it can be deleted. */
 export interface RecordingEntry {
   id: string;
   title: string | null;
@@ -96,6 +93,7 @@ export interface RecordingEntry {
   /** The guide folder, only while it still exists; for `revealItemInDir`. */
   guide_folder: string | null;
   too_new: boolean;
+  broken: boolean;
 }
 
 export interface RecordingList {

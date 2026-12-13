@@ -118,13 +118,13 @@ fn list_recordings_counts_a_leftover_journal_in_the_size() {
 }
 
 #[test]
-fn list_recordings_state_unfinished_without_a_job() {
+fn list_recordings_state_not_sent_without_a_job() {
     let data = tempfile::tempdir().unwrap();
     drop(started(data.path(), OLD, "2026-12-13T10:00:00+01:00"));
     let entry = only(data.path());
-    assert_eq!(entry.state, ListState::Unfinished);
+    assert_eq!(entry.state, ListState::NotSent);
     assert_eq!(entry.job_state, None);
-    assert!(!entry.generated && !entry.too_new);
+    assert!(!entry.generated && !entry.too_new && !entry.broken);
 }
 
 #[test]
@@ -225,6 +225,51 @@ fn list_recordings_flags_a_file_from_a_newer_app_and_leaves_it_untouched() {
     // Opening it stays refused.
     let err = crate::commands::review_file::open_existing(data.path(), OLD).unwrap_err();
     assert_eq!(err, store::Error::TooNew.to_string());
+}
+
+#[test]
+fn list_recordings_shows_a_broken_file_with_only_its_id_and_size() {
+    let data = tempfile::tempdir().unwrap();
+    drop(started(data.path(), OLD, "2026-12-13T10:00:00+01:00"));
+    let dir = data.path().join(store::DIR);
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = store::path(data.path(), NEW).unwrap();
+    std::fs::write(&file, vec![7u8; 4096]).unwrap();
+    let mut journal = file.clone().into_os_string();
+    journal.push("-journal");
+    std::fs::write(&journal, [0u8; 100]).unwrap();
+
+    let list = list_in(data.path()).unwrap();
+
+    let ids: Vec<_> = list.recordings.iter().map(|r| r.id.as_str()).collect();
+    assert_eq!(
+        ids,
+        [OLD, NEW],
+        "a broken file has no Start, so it sorts last"
+    );
+    assert_eq!(list.count, 2);
+    let broken = &list.recordings[1];
+    assert!(broken.broken && !broken.too_new);
+    assert_eq!(broken.bytes, 4096 + 100);
+    assert_eq!(broken.title, None);
+    assert_eq!(broken.started_at, None);
+    assert_eq!(broken.step_count, 0);
+    assert!(!list.recordings[0].broken);
+    assert_eq!(list.total_bytes, list.recordings[0].bytes + 4196);
+    assert_eq!(std::fs::read(&file).unwrap(), vec![7u8; 4096]);
+}
+
+#[test]
+fn list_recordings_shows_a_file_with_an_unknown_schema_version_as_broken() {
+    let data = tempfile::tempdir().unwrap();
+    drop(started(data.path(), OLD, "2026-12-13T10:00:00+01:00"));
+    let conn = store::open(data.path(), OLD).unwrap();
+    conn.pragma_update(None, "user_version", -1).unwrap();
+    drop(conn);
+    let entry = only(data.path());
+    assert!(entry.broken && !entry.too_new);
+    assert_eq!(entry.id, OLD);
+    assert_eq!(entry.title, None);
 }
 
 #[test]

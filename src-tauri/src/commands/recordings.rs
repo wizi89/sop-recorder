@@ -1,7 +1,7 @@
 //! The recordings screen's list (ADR-0007 point 3): every recording file in the
 //! data folder, newest Start first. Each file is opened through `store::open`,
 //! so a file of an older schema is migrated as on any open; a file from a newer
-//! app is left untouched.
+//! app is left untouched, and one that cannot be read is listed as broken.
 
 use std::path::{Path, PathBuf};
 
@@ -14,9 +14,9 @@ use crate::store::{self, read};
 #[serde(rename_all = "snake_case")]
 pub enum ListState {
     /// No job, or its last job neither runs nor failed and it was never generated.
-    /// Narrower than the glossary's unfinished recording, which also covers
-    /// `Processing` and a never-generated `Failed`; retention must not use it.
-    Unfinished,
+    /// Not the glossary's unfinished recording, which also covers `Processing`
+    /// and a never-generated `Failed`.
+    NotSent,
     /// Its latest job is queued or processing.
     Processing,
     /// Its latest job failed, even when an earlier one generated it.
@@ -25,8 +25,8 @@ pub enum ListState {
     Done,
 }
 
-/// One recording file. A file from a newer app (`too_new`) has only its id
-/// and size.
+/// One recording file. A file from a newer app (`too_new`) or one that cannot
+/// be read (`broken`) has only its id and size.
 #[derive(serde::Serialize, Debug)]
 pub struct RecordingEntry {
     pub id: String,
@@ -46,6 +46,7 @@ pub struct RecordingEntry {
     /// The guide folder, only while it is still a folder.
     pub guide_folder: Option<PathBuf>,
     pub too_new: bool,
+    pub broken: bool,
 }
 
 #[derive(serde::Serialize, Debug)]
@@ -71,7 +72,7 @@ fn state_of(job: Option<JobState>, generated: bool) -> ListState {
         Some(JobState::Queued | JobState::Processing) => ListState::Processing,
         Some(JobState::Failed) => ListState::Failed,
         _ if generated => ListState::Done,
-        _ => ListState::Unfinished,
+        _ => ListState::NotSent,
     }
 }
 
@@ -82,28 +83,32 @@ fn plus_seconds(started_at: &str, seconds: f64) -> Option<String> {
     Some((start + delta).to_rfc3339_opts(chrono::SecondsFormat::AutoSi, false))
 }
 
+/// An entry with only the id and size, for a file whose rows are not read.
+fn bare(id: String, bytes: u64, too_new: bool, broken: bool) -> RecordingEntry {
+    RecordingEntry {
+        id,
+        title: None,
+        started_at: None,
+        stopped_at: None,
+        last_step_at: None,
+        step_count: 0,
+        bytes,
+        state: ListState::NotSent,
+        job_state: None,
+        server_text: None,
+        generated: false,
+        guide_folder: None,
+        too_new,
+        broken,
+    }
+}
+
 /// The entry for recording `id` at `file`; `None` when Start never wrote its
 /// row. The file exists, so `store::open` creates nothing.
 fn entry(data_dir: &Path, id: String, file: &Path) -> Result<Option<RecordingEntry>, String> {
     let bytes = size_on_disk(file);
     let conn = match store::open(data_dir, &id) {
-        Err(store::Error::TooNew) => {
-            return Ok(Some(RecordingEntry {
-                id,
-                title: None,
-                started_at: None,
-                stopped_at: None,
-                last_step_at: None,
-                step_count: 0,
-                bytes,
-                state: ListState::Unfinished,
-                job_state: None,
-                server_text: None,
-                generated: false,
-                guide_folder: None,
-                too_new: true,
-            }))
-        }
+        Err(store::Error::TooNew) => return Ok(Some(bare(id, bytes, true, false))),
         other => other.map_err(|e| e.to_string())?,
     };
     let Some(recording) = read::recording(&conn).map_err(|e| e.to_string())? else {
@@ -128,14 +133,15 @@ fn entry(data_dir: &Path, id: String, file: &Path) -> Result<Option<RecordingEnt
             .map(PathBuf::from)
             .filter(|p| p.is_dir()),
         too_new: false,
+        broken: false,
         title: Some(recording.title),
         started_at: Some(recording.started_at),
         stopped_at: recording.stopped_at,
     }))
 }
 
-/// Sort key: Start as an instant; a file from a newer app, or a Start that
-/// does not parse, sorts last.
+/// Sort key: Start as an instant; a file from a newer app, a broken file, or
+/// a Start that does not parse, sorts last.
 fn started(entry: &RecordingEntry) -> Option<chrono::DateTime<chrono::FixedOffset>> {
     chrono::DateTime::parse_from_rfc3339(entry.started_at.as_deref()?).ok()
 }
@@ -171,10 +177,14 @@ pub(crate) fn list_in(data_dir: &Path) -> Result<RecordingList, String> {
         if id != stem || !path.is_file() {
             continue;
         }
-        match entry(data_dir, id, &path) {
+        match entry(data_dir, id.clone(), &path) {
             Ok(Some(entry)) => recordings.push(entry),
             Ok(None) => {}
-            Err(e) => log::warn!("recordings: {stem} not listed: {e}"),
+            // Still on disk with its screenshots, so the user can see and delete it.
+            Err(e) => {
+                log::warn!("recordings: {stem} cannot be read: {e}");
+                recordings.push(bare(id, size_on_disk(&path), false, true));
+            }
         }
     }
     recordings.sort_by_key(|e| std::cmp::Reverse(started(e)));
