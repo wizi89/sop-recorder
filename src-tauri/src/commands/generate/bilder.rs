@@ -58,7 +58,8 @@ pub(super) fn relink(markdown: &str) -> String {
 /// The step number in `step_NN.png`.
 fn step_order(name: &str) -> Option<u32> {
     let digits = name.strip_prefix("step_")?.strip_suffix(".png")?;
-    match !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()) {
+    // Digits only: `parse` alone would take `step_+1.png`; an empty number fails it.
+    match digits.bytes().all(|b| b.is_ascii_digit()) {
         true => digits.parse().ok(),
         false => None,
     }
@@ -78,7 +79,8 @@ mod tests {
 
     #[test]
     fn other_links_stay() {
-        let md = "[Hilfe](https://x.example/step_01.html) ![logo](logo.png) ![x](mystep_01.png)";
+        let md = "[Hilfe](https://x.example/step_01.html) ![logo](logo.png) ![x](mystep_01.png) \
+            ![y](step_+1.png) ![z](step_.png)";
         assert_eq!(relink(md), md);
     }
 }
