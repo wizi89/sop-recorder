@@ -1,10 +1,9 @@
-import { useState, useEffect } from "react";
+import { useEffect, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { getVersion } from "@tauri-apps/api/app";
-import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { revealItemInDir } from "@tauri-apps/plugin-opener";
+import { emit, listen } from "@tauri-apps/api/event";
 import { useTranslation } from "../hooks/useTranslation";
-import { emit } from "@tauri-apps/api/event";
+import type { TranslationKey } from "../i18n";
 import {
   getSettings,
   saveSettings,
@@ -13,34 +12,49 @@ import {
   areErrorReportsForcedOff,
   setErrorReportPhase,
   type AppSettings,
-  type ErrorReportMode,
   type GenerationSettings,
 } from "../lib/tauri";
-import { CaptureAreaSettings } from "./CaptureAreaSettings";
-import { DevFailureTriggers } from "./DevFailureTriggers";
+import { safeUnlisten } from "../lib/safeUnlisten";
+import {
+  SETTINGS_SECTIONS,
+  SHOW_SECTION_EVENT,
+  isSettingsSection,
+  type SettingsSection,
+} from "../lib/settingsWindow";
 import { PiiConfirmModal } from "./PiiConfirmModal";
-import { ThemeSwitch } from "./ThemeSwitch";
+import {
+  AdvancedPage,
+  FALLBACK_GENERATION_SETTINGS,
+} from "./settings/AdvancedPage";
+import { CapturePage } from "./settings/CapturePage";
+import { FOCUS } from "./settings/controls";
+import { GeneralPage } from "./settings/GeneralPage";
+import { PrivacyPage } from "./settings/PrivacyPage";
+import { SettingsNav, panelId, tabId } from "./settings/SettingsNav";
 
 interface SettingsPageProps {
   isDev: boolean;
+  /** The page the window opens on; the first settings page when absent. */
+  section?: SettingsSection;
 }
 
-const FALLBACK_GENERATION_SETTINGS: GenerationSettings = {
-  pipeline_versions: [1, 2],
-  models: ["azure/gpt-5.4"],
-  default_model: "azure/gpt-5.4",
+const TITLES: Record<SettingsSection, TranslationKey> = {
+  capture: "settings.page_capture",
+  privacy: "settings.page_privacy",
+  general: "settings.page_general",
+  advanced: "settings.page_advanced",
 };
 
-function modelLabel(model: string): string {
-  const name = model.split("/").pop() || model;
-  return name
-    .replace(/^gpt-/, "GPT-")
-    .replace(/^claude-/, "Claude ")
-    .replace(/-/g, " ");
-}
-
-export function SettingsPage({ isDev }: SettingsPageProps) {
+/**
+ * The settings window: a sidebar of pages over one form. Every page edits the
+ * same settings, and "Speichern" saves them all at once, so moving between
+ * pages loses nothing.
+ */
+export function SettingsPage({ isDev, section }: SettingsPageProps) {
   const { t } = useTranslation();
+  const [current, setCurrent] = useState<SettingsSection>(
+    section ?? SETTINGS_SECTIONS[0],
+  );
   const [settings, setSettings] = useState<AppSettings>({
     output_dir: "",
     logs_dir: "",
@@ -63,19 +77,9 @@ export function SettingsPage({ isDev }: SettingsPageProps) {
   const [loaded, setLoaded] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [showPiiConfirm, setShowPiiConfirm] = useState(false);
-  // An installation can switch error reports off for everyone (design D1).
-  // The control then shows the chosen mode but cannot be changed, and says
-  // who decided -- a disabled control with no explanation reads as a bug.
   const [errorReportsForcedOff, setErrorReportsForcedOff] = useState(false);
   const [advancedSettings, setAdvancedSettings] = useState(false);
-  // The running version, only so the beta note can name it. A prerelease
-  // carries a hyphen: 0.19.0-rc.1.
   const [version, setVersion] = useState<string | null>(null);
-  useEffect(() => {
-    getVersion()
-      .then(setVersion)
-      .catch(() => {});
-  }, []);
   const [generationSettings, setGenerationSettings] =
     useState<GenerationSettings>(FALLBACK_GENERATION_SETTINGS);
   // Track the upload_target loaded from disk so we can detect a backend
@@ -85,6 +89,15 @@ export function SettingsPage({ isDev }: SettingsPageProps) {
     null,
   );
 
+  // "Erweitert" is there where its settings are: dev builds (the failure
+  // triggers) and orgs flagged with `advanced_settings`.
+  const sections = SETTINGS_SECTIONS.filter(
+    (s) => s !== "advanced" || isDev || advancedSettings,
+  );
+  // A page asked for before the quota said it exists shows once it does; until
+  // then, and when it never does, the first page stands in.
+  const shown = sections.includes(current) ? current : sections[0];
+
   // This window is on top of whatever the main window shows, so while it is
   // open it is what the user is doing. The main window reclaims the phase when
   // it regains focus; nothing here has to undo it, which is just as well since
@@ -93,7 +106,27 @@ export function SettingsPage({ isDev }: SettingsPageProps) {
     void setErrorReportPhase("settings");
   }, []);
 
+  // An open window asked to show a page (the start-screen hint, #183).
   useEffect(() => {
+    let cancelled = false;
+    let unlisten: (() => void) | undefined;
+    void listen<string>(SHOW_SECTION_EVENT, (e) => {
+      if (isSettingsSection(e.payload)) setCurrent(e.payload);
+    }).then((fn) => {
+      if (cancelled) safeUnlisten(fn);
+      else unlisten = fn;
+    });
+    return () => {
+      cancelled = true;
+      if (unlisten) safeUnlisten(unlisten);
+      unlisten = undefined;
+    };
+  }, []);
+
+  useEffect(() => {
+    getVersion()
+      .then(setVersion)
+      .catch(() => {});
     getSettings()
       .then((s) => {
         setSettings(s);
@@ -145,29 +178,12 @@ export function SettingsPage({ isDev }: SettingsPageProps) {
         }
         await emit("auth:session_expired");
       }
-      const win = getCurrentWindow();
-      await win.close();
+      await getCurrentWindow().close();
     } catch (e) {
       // The window stays open. Closing it on a failed save is what made a lost
       // write indistinguishable from a successful one.
       console.error("Failed to save settings:", e);
       setSaveError(String(e));
-    }
-  };
-
-  const handleCancel = async () => {
-    const win = getCurrentWindow();
-    await win.close();
-  };
-
-  const handleBrowse = async (field: "output_dir") => {
-    const selected = await openDialog({
-      directory: true,
-      multiple: false,
-      title: t("settings.choose"),
-    });
-    if (selected) {
-      setSettings((s) => ({ ...s, [field]: selected }));
     }
   };
 
@@ -181,327 +197,86 @@ export function SettingsPage({ isDev }: SettingsPageProps) {
     }
   };
 
-  const confirmDisablePii = () => {
-    setSettings((s) => ({ ...s, skip_pii_check: true }));
-    setShowPiiConfirm(false);
-  };
+  const page = { settings, setSettings, loaded };
 
   return (
-    <div className="flex flex-col h-screen p-5 bg-inset">
-      <div className="flex-1 flex flex-col gap-6 overflow-y-auto">
-        {/* Hide from screenshots */}
-        <div className="flex items-center justify-between">
-          <label className="label-sm">{t("settings.hide_screenshots")}</label>
-          <button
-            className="switch-track"
-            data-checked={settings.hide_from_screenshots}
-            disabled={!loaded}
-            onClick={() =>
-              setSettings((s) => ({
-                ...s,
-                hide_from_screenshots: !s.hide_from_screenshots,
-              }))
-            }
-          >
-            <span
-              className="switch-thumb"
-              style={{ left: settings.hide_from_screenshots ? 21 : 3 }}
-            />
-          </button>
-        </div>
-
-        {/* Capture area and password masking (privacy-capture D8, D10). Apply
-            from the next recording: the running one keeps what it started with. */}
-        <CaptureAreaSettings
-          settings={settings}
-          setSettings={setSettings}
-          loaded={loaded}
+    <div className="flex h-screen bg-ground">
+      <div className="w-44 shrink-0 px-2 pt-3 pb-2">
+        <SettingsNav
+          sections={sections}
+          current={shown}
+          onSelect={setCurrent}
         />
-
-        {/* Skip PII check */}
-        <div className="flex items-center justify-between">
-          <label className="label-sm">{t("settings.skip_pii_check")}</label>
-          <button
-            className="switch-track"
-            data-checked={settings.skip_pii_check}
-            disabled={!loaded}
-            onClick={handlePiiToggle}
-          >
-            <span
-              className="switch-thumb"
-              style={{ left: settings.skip_pii_check ? 21 : 3 }}
-            />
-          </button>
-        </div>
-
-        {/* Beta channel */}
-        <div className="flex items-center justify-between">
-          <label className="label-sm">{t("settings.beta_updates")}</label>
-          <button
-            className="switch-track"
-            data-checked={settings.beta_updates}
-            disabled={!loaded}
-            onClick={() =>
-              setSettings((s) => ({ ...s, beta_updates: !s.beta_updates }))
-            }
-          >
-            <span
-              className="switch-thumb"
-              style={{ left: settings.beta_updates ? 21 : 3 }}
-            />
-          </button>
-        </div>
-
-        {/* Switching the channel off does not move the installation back down:
-            the updater only ever offers a higher version. Bounded, though --
-            an rc is a semver prerelease of the next stable, so 0.19.0 outranks
-            0.19.0-rc.1 and picks the user up. Said out loud because otherwise
-            the wait reads as a broken updater. */}
-        {!settings.beta_updates && version?.includes("-") && (
-          <p
-            className="text-ink-muted leading-snug"
-            style={{ fontSize: "0.625rem", marginTop: "-0.75rem" }}
-          >
-            {t("settings.beta_updates_leaving", {
-              version,
-              stable: version.split("-")[0],
-            })}
-          </p>
-        )}
-
-        <ThemeSwitch />
-
-        {/* Pipeline version (advanced orgs only) */}
-        {advancedSettings && (
-          <div className="flex items-center justify-between">
-            <label className="label-sm">{t("settings.pipeline_label")}</label>
-            <select
-              value={settings.pipeline_version}
-              disabled={!loaded}
-              onChange={(e) =>
-                setSettings((s) => ({
-                  ...s,
-                  pipeline_version: Number(e.target.value),
-                }))
-              }
-              className="bg-hover text-ink rounded-lg px-3 py-2 text-sm outline-none"
-            >
-              {(generationSettings.pipeline_versions.length
-                ? generationSettings.pipeline_versions
-                : FALLBACK_GENERATION_SETTINGS.pipeline_versions
-              ).map((version) => (
-                <option key={version} value={version}>
-                  V{version}
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
-
-        {/* Generation model (advanced orgs only) */}
-        {advancedSettings && (
-          <div className="flex items-center justify-between">
-            <label className="label-sm">{t("settings.model_label")}</label>
-            <select
-              value={settings.generation_model}
-              disabled={!loaded}
-              onChange={(e) =>
-                setSettings((s) => ({
-                  ...s,
-                  generation_model: e.target.value,
-                }))
-              }
-              className="bg-hover text-ink rounded-lg px-3 py-2 text-sm outline-none"
-            >
-              {(generationSettings.models.length
-                ? generationSettings.models
-                : FALLBACK_GENERATION_SETTINGS.models
-              ).map((model) => (
-                <option key={model} value={model}>
-                  {modelLabel(model)}
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
-
-        {/* Error reports (design D1). Three modes, and a note when the
-            installation has taken the choice away. */}
-        <div className="flex flex-col gap-2">
-          <div className="flex items-center justify-between">
-            <label className="label-sm" htmlFor="error-reports-mode">
-              {t("settings.error_reports")}
-            </label>
-            <select
-              id="error-reports-mode"
-              value={errorReportsForcedOff ? "never" : settings.error_reports}
-              disabled={errorReportsForcedOff || !loaded}
-              onChange={(e) =>
-                setSettings((s) => ({
-                  ...s,
-                  error_reports: e.target.value as ErrorReportMode,
-                }))
-              }
-              className="bg-hover text-ink rounded-lg px-3 py-2 text-sm outline-none"
-              style={{
-                opacity: errorReportsForcedOff ? 0.5 : 1,
-                cursor: errorReportsForcedOff ? "not-allowed" : "pointer",
-              }}
-            >
-              <option value="ask">{t("settings.error_reports_ask")}</option>
-              <option value="always">
-                {t("settings.error_reports_always")}
-              </option>
-              <option value="never">{t("settings.error_reports_never")}</option>
-            </select>
-          </div>
-          <p
-            className="text-ink-muted leading-snug"
-            style={{ fontSize: "0.625rem" }}
-          >
-            {errorReportsForcedOff
-              ? t("settings.error_reports_disabled_by_org")
-              : t("settings.error_reports_hint")}
-          </p>
-        </div>
-
-        {/* Dev-only failure triggers. `import.meta.env.DEV` keeps them out of
-            the production bundle, and the Rust side is behind
-            `debug_assertions` as well, so a release build has neither the
-            button nor the panic. There is no other way to reach a panic by
-            hand: `withGlobalTauri` is off, so the console cannot invoke. */}
-        {import.meta.env.DEV && (
-          <DevFailureTriggers
-            silent={settings.error_reports === "never" || errorReportsForcedOff}
-            forcedOff={errorReportsForcedOff}
-          />
-        )}
-
-        {/* Workflows directory */}
-        <div>
-          <label className="label-sm block mb-2">
-            {t("settings.workflows_dir")}
-          </label>
-          <div className="flex gap-2">
-            <input
-              type="text"
-              value={settings.output_dir}
-              disabled={!loaded}
-              onChange={(e) =>
-                setSettings((s) => ({ ...s, output_dir: e.target.value }))
-              }
-              className="input-field flex-1 rounded-lg px-3.5 py-2.5 text-sm"
-            />
-            <button
-              onClick={() => handleBrowse("output_dir")}
-              disabled={!loaded}
-              className="btn-primary px-4 py-2.5"
-              style={{ fontSize: "0.6875rem" }}
-            >
-              {t("settings.choose")}
-            </button>
-          </div>
-        </div>
-
-        {/* Logs directory. Shown, not chosen: the log plugin's target is fixed
-            before the app handle exists, so a path typed here would be a
-            setting that changes nothing -- which is what it was, and it named a
-            directory that did not exist on macOS besides. */}
-        <div>
-          <label className="label-sm block mb-2" htmlFor="logs-dir">
-            {t("settings.logs_dir")}
-          </label>
-          <div className="flex gap-2">
-            <input
-              id="logs-dir"
-              type="text"
-              value={settings.logs_dir}
-              readOnly
-              className="input-field flex-1 rounded-lg px-3.5 py-2.5 text-sm"
-              style={{ opacity: 0.7 }}
-            />
-            <button
-              onClick={() => revealItemInDir(settings.logs_dir)}
-              disabled={!loaded || !settings.logs_dir}
-              className="btn-primary px-4 py-2.5"
-              style={{ fontSize: "0.6875rem" }}
-            >
-              {t("settings.reveal")}
-            </button>
-          </div>
-        </div>
-
-        {/* Upload target (advanced orgs only). Server-driven via
-            features.advanced_settings so we don't ship Production/Staging
-            switching to end users -- only the cogniclone org sees this.
-            The Local option only renders in dev builds since it points
-            at localhost; advanced orgs running a release binary should
-            only ever see Production/Staging. */}
-        {advancedSettings && (
-          <div className="flex items-center justify-between">
-            <label className="label-sm">{t("settings.upload_to")}</label>
-            <select
-              value={
-                settings.upload_target === "Staging"
-                  ? "Staging"
-                  : settings.upload_target === "Local" && isDev
-                    ? "Local"
-                    : "Production"
-              }
-              onChange={(e) =>
-                setSettings((s) => ({
-                  ...s,
-                  upload_target:
-                    e.target.value === "Staging" ||
-                    (e.target.value === "Local" && isDev)
-                      ? e.target.value
-                      : null,
-                }))
-              }
-              disabled={!loaded}
-              className="bg-hover text-ink rounded-lg px-3 py-2 text-sm outline-none"
-            >
-              {isDev && <option value="Local">Local</option>}
-              <option value="Staging">Staging</option>
-              <option value="Production">Production</option>
-            </select>
-          </div>
-        )}
       </div>
 
-      {/* Actions */}
-      <div className="flex flex-col gap-2 pt-5 mt-auto">
-        {saveError && (
-          <p
-            role="alert"
-            className="rounded px-2 py-1.5 leading-snug bg-danger/8 border border-danger/20 text-danger/95"
-            style={{ fontSize: "0.6875rem" }}
+      <div className="flex min-w-0 flex-1 py-2 pr-2">
+        <div className="flex min-h-0 flex-1 flex-col rounded-pane bg-pane shadow-pane">
+          <section
+            id={panelId}
+            role="tabpanel"
+            aria-labelledby={tabId(shown)}
+            className="min-h-0 flex-1 overflow-y-auto px-5 pt-5 pb-4"
           >
-            {t("settings.save_failed", { error: saveError })}
-          </p>
-        )}
-        <div className="flex gap-3">
-          <button
-            onClick={handleCancel}
-            className="btn-secondary flex-1 py-2.5 text-sm"
-          >
-            {t("settings.cancel")}
-          </button>
-          <button
-            onClick={handleSave}
-            disabled={!loaded}
-            className="btn-primary flex-1 py-2.5 text-sm"
-          >
-            {loaded ? t("settings.save") : t("settings.loading")}
-          </button>
+            <h1 className="mb-4 text-headline font-bold text-ink">
+              {t(TITLES[shown])}
+            </h1>
+            {shown === "capture" && <CapturePage {...page} />}
+            {shown === "privacy" && (
+              <PrivacyPage
+                {...page}
+                errorReportsForcedOff={errorReportsForcedOff}
+                onPiiToggle={handlePiiToggle}
+              />
+            )}
+            {shown === "general" && <GeneralPage {...page} version={version} />}
+            {shown === "advanced" && (
+              <AdvancedPage
+                {...page}
+                isDev={isDev}
+                advancedSettings={advancedSettings}
+                generationSettings={generationSettings}
+                errorReportsForcedOff={errorReportsForcedOff}
+              />
+            )}
+          </section>
+
+          <div className="flex flex-col gap-3 px-5 pt-3 pb-4">
+            {saveError && (
+              <p
+                role="alert"
+                className="rounded-control border border-danger/20 bg-danger/8 px-3 py-2 text-xs leading-normal text-danger"
+              >
+                {t("settings.save_failed", { error: saveError })}
+              </p>
+            )}
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => void getCurrentWindow().close()}
+                className={`btn-secondary h-9 px-5 text-sm ${FOCUS}`}
+              >
+                {t("settings.cancel")}
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleSave()}
+                disabled={!loaded}
+                className={`btn-primary h-9 px-5 text-sm ${FOCUS}`}
+              >
+                {loaded ? t("settings.save") : t("settings.loading")}
+              </button>
+            </div>
+          </div>
         </div>
       </div>
 
-      {/* PII disable confirmation modal */}
       {showPiiConfirm && (
         <PiiConfirmModal
           onCancel={() => setShowPiiConfirm(false)}
-          onAccept={confirmDisablePii}
+          onAccept={() => {
+            setSettings((s) => ({ ...s, skip_pii_check: true }));
+            setShowPiiConfirm(false);
+          }}
         />
       )}
     </div>

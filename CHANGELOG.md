@@ -18,6 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - After "Generieren" you no longer wait for the guide: the app says "Deine Aufnahme wird verarbeitet. Du kannst weiterarbeiten." and you can start the next recording at once. When the guide is ready, `guide.md` and `guide.pdf` are saved into the recording's folder as before, even while you record. If the server could not make the guide, the recording is offered again at the next start so you can send it once more; a recording that is still being processed or is done is no longer offered, so it is never uploaded twice.
 - A guide that was still being made when you closed the app is no longer lost: at the next start (once you are signed in) the app checks on it, and saves `guide.md` and `guide.pdf` into the recording's folder as soon as it is ready. If the server could not make it, the recording is offered again so you can send it once more.
 - The review screen says before you generate that the recording is sent encrypted and that the uploaded copy is deleted from the server once processing ends. The finished guide and its screenshots stay on the server as before, until you delete the guide.
+- Einstellungen is one larger window with a sidebar and four pages: "Aufnahme" (Aufnahmebereich, Passwortfelder schwärzen, In Screenshots ausblenden), "Datenschutz" (PII-Prüfung, Fehlerberichte), "Allgemein" (Anleitungsverzeichnis, Dunkler Modus, Beta-Versionen, Protokollverzeichnis) and, where these settings were shown before, "Erweitert". "Speichern" saves the changes from every page at once. The sidebar works with the arrow keys too.
+- The title bars of the recorder windows follow the light or dark look.
 - The review screen now says "(eventuell auch der Klick danach)" after the names of programs that could not be recorded: the step after such a program may be missing, but when you leave it with Alt+Tab, that step is recorded.
 
 ### Fixed
@@ -26,6 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Security updates for the libraries the app is built on: one app window can no longer read data meant for another window, links and files are opened without the risk of injected commands, and secure connections no longer trust a revoked certificate authority.
 - On Windows, after a login page reloads (for example with an error message above the form), the next screenshot blacks out the password field where it is now, no longer also the spot where it was before, which could cover the user name field.
 - While a recording is starting (opening the microphone can take a few seconds), the recording bar shows "Aufnahme startet..." and its stop and cancel buttons wait, so a second click no longer ends the recording at once with no steps.
+- On the review screen, the row of steps is no longer cut off when the note about steps that could not be recorded and the "Art der Anleitung" picker show at the same time.
 - On Windows, steps on a browser are no longer marked "Prüfen" just because a tab preview, a tooltip or a link preview appeared with the click.
 
 ## [0.21.0] - 2026-11-30

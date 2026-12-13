@@ -157,6 +157,10 @@ const de = {
 
   // Settings
   "settings.title": "Einstellungen",
+  "settings.page_capture": "Aufnahme",
+  "settings.page_privacy": "Datenschutz",
+  "settings.page_general": "Allgemein",
+  "settings.page_advanced": "Erweitert",
   "settings.hide_screenshots": "In Screenshots ausblenden",
   "settings.skip_pii_check": "PII-Prüfung überspringen",
   "settings.beta_updates": "Beta-Versionen erhalten",

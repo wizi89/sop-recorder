@@ -59,7 +59,7 @@ describe("SettingsPage load race", () => {
   });
 
   it("disables the controls until the stored settings have arrived", async () => {
-    render(<SettingsPage isDev={false} />);
+    render(<SettingsPage isDev={false} section="privacy" />);
 
     const save = await screen.findByRole("button", { name: /wird geladen/i });
     expect(save).toBeDisabled();
@@ -79,13 +79,11 @@ describe("SettingsPage load race", () => {
   /// say so. Now the click cannot happen at all, so the form never shows a
   /// state that disagrees with what a save would write.
   it("refuses an edit while the load is pending, rather than accepting and reverting it", async () => {
-    render(<SettingsPage isDev={false} />);
+    render(<SettingsPage isDev={false} section="privacy" />);
     const user = userEvent.setup();
 
     const piiToggle = () =>
-      screen
-        .getAllByRole("button")
-        .filter((b) => b.getAttribute("data-checked") !== null)[1];
+      screen.getByRole("switch", { name: "PII-Prüfung überspringen" });
 
     await user.click(piiToggle());
 
@@ -105,7 +103,7 @@ describe("SettingsPage load race", () => {
   });
 
   it("saves what the form shows once the load has landed", async () => {
-    render(<SettingsPage isDev={false} />);
+    render(<SettingsPage isDev={false} section="privacy" />);
     const user = userEvent.setup();
 
     await act(async () => {
@@ -113,9 +111,7 @@ describe("SettingsPage load race", () => {
     });
     const save = await screen.findByRole("button", { name: /speichern/i });
     const piiToggle = () =>
-      screen
-        .getAllByRole("button")
-        .filter((b) => b.getAttribute("data-checked") !== null)[1];
+      screen.getByRole("switch", { name: "PII-Prüfung überspringen" });
 
     await user.click(piiToggle());
     await user.click(

@@ -322,177 +322,181 @@ export function ReviewScreen({
       {/* `contents` keeps the flex layout; `inert` keeps focus and clicks out
           of the screen behind the open step (#58). */}
       <div className="contents" inert={open !== null}>
-        <div className="px-4 pt-4 pb-2">
-          <p className="text-ink-secondary text-sm font-semibold">
-            {t("review.title")}
-          </p>
-          <p className="text-ink-muted mt-1" style={{ fontSize: "0.75rem" }}>
-            {/* Once thumbnails load they are the ground truth for the count; a
+        {/* One scroll for everything above the buttons, so no control can
+            hide in a region of its own when the window is short. */}
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <div className="px-4 pt-4 pb-2">
+            <p className="text-ink-secondary text-sm font-semibold">
+              {t("review.title")}
+            </p>
+            <p className="text-ink-muted mt-1" style={{ fontSize: "0.75rem" }}>
+              {/* Once thumbnails load they are the ground truth for the count; a
               folder picked from disk has no live capture telemetry at all. */}
-            {elapsedSec > 0
-              ? t("review.summary", {
-                  count,
-                  elapsed: formatElapsed(elapsedSec),
-                })
-              : t("review.summary_count_only", { count })}
-            {deletedCount > 0 &&
-              ` (${t("review.deleted_steps", { count: deletedCount })})`}
-          </p>
-          {!loading && thumbs.length === 0 && rows.length > 0 && (
-            <p className="mt-2 text-xs text-warning-ink/90">
-              {t("review.no_steps_unrecorded", {
-                apps: limboApps(t, rows[0].windows),
-              })}
+              {elapsedSec > 0
+                ? t("review.summary", {
+                    count,
+                    elapsed: formatElapsed(elapsedSec),
+                  })
+                : t("review.summary_count_only", { count })}
+              {deletedCount > 0 &&
+                ` (${t("review.deleted_steps", { count: deletedCount })})`}
             </p>
-          )}
-          {failedCaptures > 0 && (
-            <p
-              className="mt-2 rounded px-2 py-1.5 leading-snug bg-warning-ink/6 border border-warning-ink/15 text-warning-ink/90"
-              style={{ fontSize: "0.6875rem" }}
-            >
-              {t("review.failed_captures", {
-                count: failedCaptures,
-                total: (loading ? captureCount : openedWith) + failedCaptures,
-              })}
-            </p>
-          )}
-          {[
-            uploadError &&
-              !refusalCleared &&
-              t("review.upload_refused", { error: uploadError }),
-            opError,
-            ...failedSteps.map((n) =>
-              t("review.redact_save_failed", { n, error: failedSaves[n] }),
-            ),
-          ]
-            .filter(Boolean)
-            .map((msg) => (
-              <p
-                key={String(msg)}
-                role="alert"
-                className="mt-2 text-xs text-danger"
-              >
-                {msg}
+            {!loading && thumbs.length === 0 && rows.length > 0 && (
+              <p className="mt-2 text-xs text-warning-ink/90">
+                {t("review.no_steps_unrecorded", {
+                  apps: limboApps(t, rows[0].windows),
+                })}
               </p>
-            ))}
-          {unreadable !== null && (
-            <div
-              role="alert"
-              className="mt-2 flex flex-col gap-1.5 text-xs text-danger"
-            >
-              <p>{t("review.unreadable", { error: unreadable })}</p>
-              {confirmReset ? (
-                <div className="flex gap-2 items-center">
-                  <span>{t("review.reset_confirm")}</span>
-                  <button
-                    className="btn-secondary px-2 py-1 text-xs"
-                    onClick={() => {
-                      setConfirmReset(false);
-                      reset();
-                    }}
-                  >
-                    {t("review.delete_confirm_yes")}
-                  </button>
-                  <button
-                    className="btn-secondary px-2 py-1 text-xs"
-                    onClick={() => setConfirmReset(false)}
-                  >
-                    {t("review.delete_confirm_no")}
-                  </button>
-                </div>
-              ) : (
-                <button
-                  className="btn-secondary self-start px-2 py-1 text-xs"
-                  onClick={() => setConfirmReset(true)}
-                >
-                  {t("review.reset")}
-                </button>
-              )}
-            </div>
-          )}
-          {leftovers.map((n) => (
-            <div
-              key={n}
-              role="alert"
-              className="mt-2 flex gap-2 items-center text-xs text-danger"
-            >
-              <span>{t("review.leftover", { n })}</span>
-              <button
-                className="btn-secondary px-2 py-1 text-xs"
-                onClick={() => removeStep(n)}
-              >
-                {t("review.leftover_retry")}
-              </button>
-            </div>
-          ))}
-        </div>
-
-        <PipelineSelector />
-
-        {/* Thumbnail strip */}
-        <div className="flex-1 min-h-0 px-4 overflow-y-auto">
-          {loading && (
-            <p className="text-ink-muted text-xs">{t("review.loading")}</p>
-          )}
-          {error && <p className="text-danger text-xs">{error}</p>}
-          {!loading && !error && (
-            <>
+            )}
+            {failedCaptures > 0 && (
               <p
-                className="text-ink-muted mb-1.5"
+                className="mt-2 rounded px-2 py-1.5 leading-snug bg-warning-ink/6 border border-warning-ink/15 text-warning-ink/90"
                 style={{ fontSize: "0.6875rem" }}
               >
-                {t("review.open_hint")}
+                {t("review.failed_captures", {
+                  count: failedCaptures,
+                  total: (loading ? captureCount : openedWith) + failedCaptures,
+                })}
               </p>
+            )}
+            {[
+              uploadError &&
+                !refusalCleared &&
+                t("review.upload_refused", { error: uploadError }),
+              opError,
+              ...failedSteps.map((n) =>
+                t("review.redact_save_failed", { n, error: failedSaves[n] }),
+              ),
+            ]
+              .filter(Boolean)
+              .map((msg) => (
+                <p
+                  key={String(msg)}
+                  role="alert"
+                  className="mt-2 text-xs text-danger"
+                >
+                  {msg}
+                </p>
+              ))}
+            {unreadable !== null && (
               <div
-                className="flex gap-2 overflow-x-auto pb-2"
-                style={{ scrollbarWidth: "thin" }}
+                role="alert"
+                className="mt-2 flex flex-col gap-1.5 text-xs text-danger"
               >
-                {thumbs.length > 0 && limboAfter(null)}
-                {thumbs.flatMap((thumb) => [
-                  <ReviewThumb
-                    key={thumb.path}
-                    thumb={thumb}
-                    natural={natural[thumb.step] ?? { w: 0, h: 0 }}
-                    stored={stored[thumb.step] ?? []}
-                    desired={desired[thumb.step] ?? []}
-                    saveFailed={Boolean(failedSaves[thumb.step])}
-                    onOpen={() => {
-                      setOpenStep(thumb.step);
-                      setConfirmDelete(false);
-                    }}
-                    onNatural={(size) =>
-                      setNatural((n) => ({ ...n, [thumb.step]: size }))
-                    }
-                  />,
-                  ...limboAfter(thumb.step),
-                ])}
+                <p>{t("review.unreadable", { error: unreadable })}</p>
+                {confirmReset ? (
+                  <div className="flex gap-2 items-center">
+                    <span>{t("review.reset_confirm")}</span>
+                    <button
+                      className="btn-secondary px-2 py-1 text-xs"
+                      onClick={() => {
+                        setConfirmReset(false);
+                        reset();
+                      }}
+                    >
+                      {t("review.delete_confirm_yes")}
+                    </button>
+                    <button
+                      className="btn-secondary px-2 py-1 text-xs"
+                      onClick={() => setConfirmReset(false)}
+                    >
+                      {t("review.delete_confirm_no")}
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    className="btn-secondary self-start px-2 py-1 text-xs"
+                    onClick={() => setConfirmReset(true)}
+                  >
+                    {t("review.reset")}
+                  </button>
+                )}
               </div>
-            </>
-          )}
-        </div>
-
-        {markedCount > 0 && (
-          <div className="px-4 pt-2 flex flex-col gap-1.5">
-            <p
-              className="text-ink-muted leading-snug"
-              style={{ fontSize: "0.6875rem" }}
-            >
-              {t("review.marked_hint", { count: markedCount })}
-            </p>
-            <label className="flex items-center gap-2 text-xs">
-              <input
-                type="checkbox"
-                checked={reviewed}
-                onChange={(e) => setReviewed(e.target.checked)}
-              />
-              {t("review.marked_confirm")}
-            </label>
+            )}
+            {leftovers.map((n) => (
+              <div
+                key={n}
+                role="alert"
+                className="mt-2 flex gap-2 items-center text-xs text-danger"
+              >
+                <span>{t("review.leftover", { n })}</span>
+                <button
+                  className="btn-secondary px-2 py-1 text-xs"
+                  onClick={() => removeStep(n)}
+                >
+                  {t("review.leftover_retry")}
+                </button>
+              </div>
+            ))}
           </div>
-        )}
 
-        <p className="px-4 pt-2 text-xs text-ink-muted">
-          {t("review.upload_notice")}
-        </p>
+          <PipelineSelector />
+
+          {/* Thumbnail strip */}
+          <div className="px-4">
+            {loading && (
+              <p className="text-ink-muted text-xs">{t("review.loading")}</p>
+            )}
+            {error && <p className="text-danger text-xs">{error}</p>}
+            {!loading && !error && (
+              <>
+                <p
+                  className="text-ink-muted mb-1.5"
+                  style={{ fontSize: "0.6875rem" }}
+                >
+                  {t("review.open_hint")}
+                </p>
+                <div
+                  className="flex gap-2 overflow-x-auto pb-2"
+                  style={{ scrollbarWidth: "thin" }}
+                >
+                  {thumbs.length > 0 && limboAfter(null)}
+                  {thumbs.flatMap((thumb) => [
+                    <ReviewThumb
+                      key={thumb.path}
+                      thumb={thumb}
+                      natural={natural[thumb.step] ?? { w: 0, h: 0 }}
+                      stored={stored[thumb.step] ?? []}
+                      desired={desired[thumb.step] ?? []}
+                      saveFailed={Boolean(failedSaves[thumb.step])}
+                      onOpen={() => {
+                        setOpenStep(thumb.step);
+                        setConfirmDelete(false);
+                      }}
+                      onNatural={(size) =>
+                        setNatural((n) => ({ ...n, [thumb.step]: size }))
+                      }
+                    />,
+                    ...limboAfter(thumb.step),
+                  ])}
+                </div>
+              </>
+            )}
+          </div>
+
+          {markedCount > 0 && (
+            <div className="px-4 pt-2 flex flex-col gap-1.5">
+              <p
+                className="text-ink-muted leading-snug"
+                style={{ fontSize: "0.6875rem" }}
+              >
+                {t("review.marked_hint", { count: markedCount })}
+              </p>
+              <label className="flex items-center gap-2 text-xs">
+                <input
+                  type="checkbox"
+                  checked={reviewed}
+                  onChange={(e) => setReviewed(e.target.checked)}
+                />
+                {t("review.marked_confirm")}
+              </label>
+            </div>
+          )}
+
+          <p className="px-4 pt-2 text-xs text-ink-muted">
+            {t("review.upload_notice")}
+          </p>
+        </div>
 
         {/* Action buttons */}
         <div className="flex gap-2 px-4 pb-3 pt-2">

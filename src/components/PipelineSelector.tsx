@@ -18,7 +18,7 @@ export function PipelineSelector() {
   const selectedPipeline = pipelines.find((p) => p.id === selectedId);
   if (!visible) return null;
   return (
-    <div className="px-4 pt-2 pb-5">
+    <div className="px-4 pt-2 pb-3">
       <label htmlFor="pipeline-select" className="label-sm">
         {t("review.pipeline_label")}
       </label>

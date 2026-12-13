@@ -18,15 +18,14 @@ export function DevFailureTriggers({
 }) {
   return (
     <div className="flex flex-col gap-2">
-      <label className="label-sm">Fehler auslösen (nur Entwicklung)</label>
+      <p className="text-sm font-medium text-ink">
+        Fehler auslösen (nur Entwicklung)
+      </p>
       {silent && (
         // Silence is the correct behaviour in this mode, but a button
         // that does nothing and says nothing is indistinguishable from a
         // broken one -- which cost a debugging round.
-        <p
-          className="text-ink-muted leading-snug"
-          style={{ fontSize: "0.625rem" }}
-        >
+        <p className="text-xs leading-normal text-ink-muted">
           {forcedOff
             ? "Fehlerberichte sind von der Organisation deaktiviert: Diese Schaltflächen erzeugen keinen Bericht."
             : "Fehlerberichte stehen auf \u201eNie\u201c: Diese Schaltflächen erzeugen absichtlich keinen Bericht."}
@@ -74,8 +73,8 @@ export function DevFailureTriggers({
                 );
               });
             }}
-            className="btn-secondary px-3 py-1.5"
-            style={{ fontSize: "0.6875rem" }}
+            type="button"
+            className="btn-secondary h-8 px-3 text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink"
           >
             {label}
           </button>

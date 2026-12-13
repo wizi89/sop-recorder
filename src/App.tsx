@@ -31,14 +31,20 @@ import {
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { safeUnlisten } from "./lib/safeUnlisten";
-import { openSettingsWindow } from "./lib/settingsWindow";
+import { isSettingsSection, openSettingsWindow } from "./lib/settingsWindow";
 const IS_DEV = import.meta.env.DEV;
 
 function App() {
   // If this window is the settings window, render settings page
-  const isSettingsWindow = window.location.search.includes("page=settings");
-  if (isSettingsWindow) {
-    return <SettingsPage isDev={IS_DEV} />;
+  const query = new URLSearchParams(window.location.search);
+  if (query.get("page") === "settings") {
+    const section = query.get("section");
+    return (
+      <SettingsPage
+        isDev={IS_DEV}
+        section={isSettingsSection(section) ? section : undefined}
+      />
+    );
   }
 
   return <MainApp />;
@@ -465,7 +471,7 @@ function MainApp() {
           reviewError={recorder.reviewError}
           onStart={handleStart}
           onSignOut={auth.logout}
-          onOpenSettings={openSettingsWindow}
+          onOpenSettings={() => void openSettingsWindow()}
           onOpenFolder={handleOpenFolder}
           onRetry={handleRetry}
           onDismissPii={() => recorder.setError(t("network.pii_blocked"))}

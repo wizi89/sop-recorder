@@ -10,6 +10,7 @@ vi.mock("@tauri-apps/api/core", () => ({
 vi.mock("@tauri-apps/api/event", () => ({
   listen: vi.fn(() => Promise.resolve(() => {})),
   emit: vi.fn(),
+  emitTo: vi.fn(),
   TauriEvent: { WINDOW_FOCUS: "tauri://focus", WINDOW_BLUR: "tauri://blur" },
 }));
 
@@ -19,6 +20,7 @@ vi.mock("@tauri-apps/api/window", () => ({
     setAlwaysOnTop: vi.fn(),
     setDecorations: vi.fn(),
     setResizable: vi.fn(),
+    setTheme: vi.fn(() => Promise.resolve()),
     close: vi.fn(),
   })),
   LogicalSize: vi.fn((w: number, h: number) => ({ width: w, height: h })),
