@@ -103,6 +103,9 @@ Beim Erstellen (und nur dann) werden an den CogniClone-Server gesendet:
 - **Die Angaben pro Schritt** (siehe oben) und die Zahl der Schritte je Aufnahmebereich und je
   Ergebnis der Passwortprüfung, dazu die Zahl der Schritte mit unvollständiger Fensterliste.
 - **Titel, Pipeline-Auswahl und Modell.**
+- **Eine zufällige Kennung des Sendens** (Upload-Schlüssel): dieselbe bei jedem Versuch, damit der
+  Server eine schon angenommene Aufnahme nicht ein zweites Mal verarbeitet. Sie verrät nichts über
+  Sie oder die Aufnahme.
 
 Während der Aufnahme wird nichts gesendet. Was sonst gesendet wird, etwa ein Fehlerbericht nur
 nach Ihrer Zustimmung, steht in [ARCHITECTURE.md](./ARCHITECTURE.md#what-leaves-the-machine).
