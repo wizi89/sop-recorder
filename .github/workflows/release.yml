@@ -109,9 +109,14 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci
 
-      # The prebuilt binary, not `cargo install`, which compiled it from
-      # source on every release: 3m44s on v0.17.0. ~/.cargo/bin is already on
-      # PATH, and the signCommand below invokes the tool by bare name.
+      # Built from the crates.io source with `cargo install --locked`, not
+      # downloaded as a prebuilt binary. A GitHub release asset is mutable and
+      # carried no checksum or provenance check, yet it ran in this credentialed
+      # job (Azure signing credentials, updater signing key, GITHUB_TOKEN).
+      # Cargo verifies the crate against the registry checksum, and a published
+      # crates.io version cannot be replaced. It costs about 3m44s per release
+      # (measured on v0.17.0). ~/.cargo/bin is already on PATH, and the
+      # signCommand below invokes the tool by bare name.
       #
       # Pinned to 0.10.0, the last release under this name: upstream renamed
       # the crate to artifact-signing-cli at 0.11.0, following Azure's rename
@@ -123,7 +128,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          curl -fsSL -o ~/.cargo/bin/trusted-signing-cli.exe             https://github.com/Levminer/trusted-signing-cli/releases/download/0.10.0/trusted-signing-cli.exe
+          cargo install trusted-signing-cli --version 0.10.0 --locked
 
       - name: Generate signing config
         if: runner.os == 'Windows'
