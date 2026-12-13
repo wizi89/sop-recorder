@@ -264,14 +264,11 @@ pub struct Watch {
 
 impl Watch {
     /// `notify` hears whether an unrecorded window is in front, on each change.
-    pub fn start(
-        output_dir: &std::path::Path,
-        started: Instant,
-        notify: impl Fn(bool) + Send + 'static,
-    ) -> Watch {
+    /// The visits go to `log`.
+    pub fn start(log: Log, started: Instant, notify: impl Fn(bool) + Send + 'static) -> Watch {
         let recorder = recorder_level();
         let mut target = Target {
-            log: Log::new(output_dir),
+            log,
             started,
             recorder,
             on_secure_desktop: false,

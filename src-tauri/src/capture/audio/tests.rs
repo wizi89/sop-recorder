@@ -1,4 +1,5 @@
 use super::*;
+use crate::store::NarrationChunk;
 
 const DEVICE_RATES: [u32; 3] = [44_100, 48_000, 96_000];
 
@@ -7,11 +8,11 @@ const DEVICE_RATES: [u32; 3] = [44_100, 48_000, 96_000];
 #[ignore]
 fn live_microphone() {
     let path = std::env::temp_dir().join("live-mic.wav");
-    let handle = AudioHandle::start(&path).expect("audio start");
+    let handle = AudioHandle::start(AudioSink::Wav(path.clone())).expect("audio start");
     std::thread::sleep(std::time::Duration::from_secs(2));
-    let saved = handle.stop().expect("audio stop");
-    let frames = hound::WavReader::open(&saved).unwrap().duration();
-    println!("recorded {frames} frames to {}", saved.display());
+    handle.stop().expect("audio stop");
+    let frames = hound::WavReader::open(&path).unwrap().duration();
+    println!("recorded {frames} frames to {}", path.display());
     assert!(frames > 16_000);
 }
 
@@ -184,4 +185,47 @@ fn pcm_conversion_clamps_overshoot() {
     assert_eq!(to_pcm(-1.2), i16::MIN);
     assert_eq!(to_pcm(0.0), 0);
     assert_eq!(to_pcm(0.5), 16_383);
+}
+
+/// Sample `i` of a recording, distinct across the first 32 767 samples.
+fn nth(i: usize) -> i16 {
+    (i % 32_767) as i16
+}
+
+#[test]
+fn narration_is_cut_into_one_second_chunks_with_their_sample_offsets() {
+    let mut chunker = Chunker::default();
+    assert_eq!(chunker.push((0..10_000).map(nth)), vec![]);
+    let first = chunker.push((10_000..20_000).map(nth));
+    assert_eq!(
+        first,
+        vec![NarrationChunk {
+            sample_offset: 0,
+            samples: (0..16_000).map(nth).collect()
+        }]
+    );
+    let second = chunker.push((20_000..36_000).map(nth));
+    assert_eq!(
+        second,
+        vec![NarrationChunk {
+            sample_offset: 16_000,
+            samples: (16_000..32_000).map(nth).collect()
+        }]
+    );
+    // Stop flushes the tail, shorter than a second.
+    assert_eq!(
+        chunker.finish(),
+        Some(NarrationChunk {
+            sample_offset: 32_000,
+            samples: (32_000..36_000).map(nth).collect()
+        })
+    );
+    assert_eq!(chunker.finish(), None);
+}
+
+#[test]
+fn a_recording_stopped_on_a_chunk_boundary_has_no_tail() {
+    let mut chunker = Chunker::default();
+    assert_eq!(chunker.push((0..16_000).map(nth)).len(), 1);
+    assert_eq!(chunker.finish(), None);
 }

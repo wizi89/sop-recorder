@@ -449,5 +449,31 @@ fn live_two_phase() {
     }
 }
 
+/// The recording file gets the image as bytes, never a file: masked before it
+/// is encoded, like the PNG the folder gets.
+#[test]
+fn the_encoded_screenshot_is_the_masked_image() {
+    let held = HeldStep {
+        img: RgbaImage::from_pixel(40, 40, Rgba([255, 255, 255, 255])),
+        screen: VirtualScreen {
+            origin: (0, 0),
+            scale: 1.0,
+        },
+        keep: vec![],
+        foreign: vec![],
+        scope: CaptureScope::Monitor,
+        geometry: None,
+        pixels_at: std::time::Instant::now(),
+    };
+    let (png, marker) = finish_and_encode(held, None, &[Rect::new(10, 10, 20, 20)]).unwrap();
+    assert_eq!(marker, None);
+    let img = image::load_from_memory_with_format(&png, image::ImageFormat::Png)
+        .unwrap()
+        .to_rgb8();
+    assert_eq!((img.width(), img.height()), (40, 40));
+    assert_eq!(img.get_pixel(15, 15).0, [MASK.0[0], MASK.0[1], MASK.0[2]]);
+    assert_eq!(img.get_pixel(5, 5).0, [255, 255, 255]);
+}
+
 mod drawing;
 mod frame;

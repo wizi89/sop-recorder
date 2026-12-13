@@ -10,6 +10,9 @@ use super::*;
 pub struct StoppedRecording {
     pub output_dir: String,
     pub failed_captures: u32,
+    /// Set when the recording went to its recording file: there is no
+    /// folder to review yet, and `output_dir` was never created.
+    pub recording_id: Option<String>,
 }
 
 #[tauri::command]
@@ -53,7 +56,15 @@ pub(super) async fn stop_recording_inner(
     }
 
     // Extract everything from the session in one scoped block
-    let (in_flight_counter, failed_counter, audio, output_dir_path, guide_title) = {
+    let (
+        in_flight_counter,
+        failed_counter,
+        audio,
+        output_dir_path,
+        guide_title,
+        steps,
+        recording_id,
+    ) = {
         let mut session_guard = state
             .current_session
             .lock()
@@ -80,6 +91,8 @@ pub(super) async fn stop_recording_inner(
             session.audio_handle.take(),
             session.output_dir.clone(),
             session.guide_title.clone(),
+            session.steps.take(),
+            session.recording_id.clone(),
         )
     }; // MutexGuard dropped here
 
@@ -119,10 +132,18 @@ pub(super) async fn stop_recording_inner(
         .lock()
         .unwrap_or_else(|e| e.into_inner()) = in_flight_counter;
 
-    // Write pending.json. Per-step metadata lives in step_NN.json sidecars
-    // alongside each PNG, so pending.json only needs the guide title.
-    pending::write_pending(&output_dir_path, &guide_title)
-        .map_err(|e| format!("Failed to write pending marker: {}", e))?;
+    match steps {
+        // The recording file gets the Stop time and the state; it stays
+        // unfinished. The writer closes once the last capture holding it is
+        // done.
+        Some(StepSink::Store(writer)) => {
+            sink::stop_file(&writer, &Local::now().to_rfc3339())?;
+        }
+        // Write pending.json. Per-step metadata lives in step_NN.json sidecars
+        // alongside each PNG, so pending.json only needs the guide title.
+        _ => pending::write_pending(&output_dir_path, &guide_title)
+            .map_err(|e| format!("Failed to write pending marker: {}", e))?,
+    }
 
     let output_dir = output_dir_path.to_string_lossy().to_string();
     // Read after the in-flight wait above, so a capture that failed while the
@@ -145,5 +166,6 @@ pub(super) async fn stop_recording_inner(
     Ok(StoppedRecording {
         output_dir,
         failed_captures,
+        recording_id,
     })
 }

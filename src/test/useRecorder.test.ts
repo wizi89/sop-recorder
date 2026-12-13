@@ -126,6 +126,29 @@ describe("useRecorder", () => {
     expect(result.current.status).toBe("recording");
   });
 
+  it("a recording into its recording file returns to idle at Stop, without review", async () => {
+    mockInvoke
+      .mockResolvedValueOnce(undefined) // start_recording
+      .mockResolvedValueOnce({
+        output_dir: "C:\\out\\SOP never created",
+        failed_captures: 0,
+        recording_id: "0b8e7a52-6d1f-4c3e-9a2b-5f4d3c2b1a09",
+      });
+    const { result } = renderHook(() => useRecorder());
+    await act(async () => {
+      await result.current.start();
+    });
+    await act(async () => {
+      await result.current.stop();
+    });
+
+    expect(result.current.status).toBe("idle");
+    expect(result.current.outputDir).toBeNull();
+    expect(result.current.error).toBeNull();
+    // Not the "stopping" message Stop showed while it ran.
+    expect(result.current.statusMessage).toBe("");
+  });
+
   it("cancelFromReview discards session and returns to idle", async () => {
     const outputDir = "C:\\Users\\test\\output";
     const stopped = { output_dir: outputDir, failed_captures: 0 };
