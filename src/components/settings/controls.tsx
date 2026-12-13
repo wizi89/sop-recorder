@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from "react";
+import type { ReactNode } from "react";
 
 /** Focus ring for every control in the settings window (DESIGN: Ink Teal, 2px). */
 export const FOCUS =
@@ -114,7 +114,6 @@ export function PathField({
   actionDisabled?: boolean;
   onAction: () => void;
 }) {
-  const [focused, setFocused] = useState(false);
   const ink = readOnly ? "text-ink-secondary" : "text-ink";
   return (
     <div className="mt-2 flex gap-2">
@@ -128,25 +127,19 @@ export function PathField({
           readOnly={readOnly}
           disabled={disabled}
           title={value}
-          onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
           onChange={(e) => onChange?.(e.target.value)}
-          className={`h-9 w-full rounded-control bg-pane px-3 text-sm shadow-pane ${
-            focused ? ink : "text-transparent"
-          } ${FOCUS}`}
+          className={`peer h-9 w-full rounded-control bg-pane px-3 text-sm text-transparent shadow-pane ${readOnly ? "focus:text-ink-secondary" : "focus:text-ink"} ${FOCUS}`}
         />
         {/* At rest the path is cut at its start, so the folder's own name
             stays visible; the field shows it whole while it has focus. */}
-        {!focused && (
-          <span
-            aria-hidden="true"
-            className={`pointer-events-none absolute inset-y-0 right-3 left-3 flex items-center text-sm ${ink}`}
-          >
-            <span className="w-full truncate text-left [direction:rtl]">
-              <bdi>{value}</bdi>
-            </span>
+        <span
+          aria-hidden="true"
+          className={`pointer-events-none absolute inset-y-0 right-3 left-3 flex items-center text-sm peer-focus:hidden ${ink}`}
+        >
+          <span className="w-full truncate text-left [direction:rtl]">
+            <bdi>{value}</bdi>
           </span>
-        )}
+        </span>
       </div>
       <button
         type="button"
