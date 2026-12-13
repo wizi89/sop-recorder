@@ -59,24 +59,24 @@ export function PiiBlockedModal({ findings, onDismiss }: PiiBlockedModalProps) {
 
   return (
     <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-3">
-      <div className="bg-surface rounded-lg w-full max-w-xs p-4 flex flex-col gap-2.5">
-        <p className="text-on-surface text-sm font-semibold">
+      <div className="bg-inset rounded-lg w-full max-w-xs p-4 flex flex-col gap-2.5">
+        <p className="text-ink-secondary text-sm font-semibold">
           {t("pii.title")}
         </p>
-        <p className="text-on-surface-variant text-xs leading-snug">
+        <p className="text-ink-muted text-xs leading-snug">
           {t("pii.message")}
         </p>
 
         {/* Findings detail */}
         {parsedFindings && parsedFindings.length > 0 && (
           <div className="relative">
-            <div className="bg-surface-container rounded p-2 flex flex-col gap-1 max-h-24 overflow-y-auto">
+            <div className="bg-pane rounded p-2 flex flex-col gap-1 max-h-24 overflow-y-auto">
               {parsedFindings.map((f, i) => (
                 <div key={i} className="text-xs">
-                  <span className="text-on-surface font-medium">
+                  <span className="text-ink-secondary font-medium">
                     {formatSource(f.source)}:
                   </span>{" "}
-                  <span className="text-on-surface-variant">
+                  <span className="text-ink-muted">
                     {f.entities.map(formatEntity).join(", ")}
                   </span>
                 </div>
@@ -84,16 +84,16 @@ export function PiiBlockedModal({ findings, onDismiss }: PiiBlockedModalProps) {
             </div>
             <button
               onClick={handleCopy}
-              className="absolute top-1.5 right-1.5 bg-surface-bright hover:bg-surface-container-highest rounded px-2 py-0.5 border border-white/15 cursor-pointer text-xs"
+              className="absolute top-1.5 right-1.5 bg-hover hover:bg-ground rounded px-2 py-0.5 border border-ink/15 cursor-pointer text-xs"
             >
-              <span className="text-on-surface">
+              <span className="text-ink-secondary">
                 {copied ? t("pii.copied") : t("pii.copy")}
               </span>
             </button>
           </div>
         )}
 
-        <p className="text-on-surface-variant text-xs leading-snug">
+        <p className="text-ink-muted text-xs leading-snug">
           {t("pii.settings_hint")}
         </p>
 

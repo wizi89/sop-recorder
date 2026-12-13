@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import logoUrl from "@cogniclone/brand/logo.svg";
 import { useTranslation } from "../hooks/useTranslation";
 
 /**
@@ -58,17 +59,19 @@ export function LoginScreen({
 
   const logo = (
     <div className="flex items-center gap-3 mb-2">
-      <img src="/logo.svg" alt="CogniClone" style={{ width: 40, height: 40 }} />
+      <img src={logoUrl} alt="CogniClone" style={{ width: 40, height: 40 }} />
       <div
+        className="font-display"
         style={{
-          fontFamily: "'Orbitron', sans-serif",
           fontSize: "1.1rem",
           fontWeight: 600,
           letterSpacing: "0.06em",
         }}
       >
-        <span style={{ color: "#A8B2B8" }}>COGNICLONE</span>
-        <span style={{ color: "#2CB5C0", marginLeft: 6 }}>AI</span>
+        <span className="text-ink-secondary">COGNICLONE</span>
+        <span className="text-accent-ink" style={{ marginLeft: 6 }}>
+          AI
+        </span>
       </div>
     </div>
   );
@@ -77,7 +80,7 @@ export function LoginScreen({
     <div className="w-72 flex justify-between">
       <button
         type="button"
-        className="bg-transparent border-none cursor-pointer text-on-surface-variant hover:text-on-surface"
+        className="bg-transparent border-none cursor-pointer text-ink-muted hover:text-ink-secondary"
         style={{ fontSize: "0.6875rem", transition: "color 0.15s" }}
         onClick={() => openWebapp("/login?forgot=1")}
       >
@@ -85,7 +88,7 @@ export function LoginScreen({
       </button>
       <button
         type="button"
-        className="bg-transparent border-none cursor-pointer text-on-surface-variant hover:text-on-surface"
+        className="bg-transparent border-none cursor-pointer text-ink-muted hover:text-ink-secondary"
         style={{ fontSize: "0.6875rem", transition: "color 0.15s" }}
         onClick={() => openWebapp("/signup")}
       >
@@ -96,21 +99,23 @@ export function LoginScreen({
 
   const versionLine = (
     <div className="px-4 pb-3 text-right">
-      <span style={{ fontSize: "0.625rem", color: "#6B7780" }}>v{version}</span>
+      <span className="text-ink-muted" style={{ fontSize: "0.625rem" }}>
+        v{version}
+      </span>
     </div>
   );
 
   // -- waiting for the browser ---------------------------------------------
   if (awaitingBrowser) {
     return (
-      <div className="flex flex-col h-full bg-surface">
+      <div className="flex flex-col h-full bg-inset">
         <div className="flex-1 flex flex-col items-center justify-center gap-5 px-4">
           {logo}
           <p className="w-72 text-center text-sm">
             {t("login.browser_waiting")}
           </p>
           <p
-            className="w-72 text-center text-on-surface-variant"
+            className="w-72 text-center text-ink-muted"
             style={{ fontSize: "0.6875rem" }}
           >
             {t("login.browser_waiting_hint")}
@@ -129,7 +134,7 @@ export function LoginScreen({
   }
 
   return (
-    <div className="flex flex-col h-full bg-surface">
+    <div className="flex flex-col h-full bg-inset">
       <div className="flex-1 flex flex-col items-center justify-center gap-5 px-4">
         {logo}
 
@@ -145,7 +150,7 @@ export function LoginScreen({
             </button>
 
             {error && (
-              <p className="text-error w-72" style={{ fontSize: "0.75rem" }}>
+              <p className="text-danger w-72" style={{ fontSize: "0.75rem" }}>
                 {error}
               </p>
             )}
@@ -154,7 +159,7 @@ export function LoginScreen({
 
             <button
               type="button"
-              className="bg-transparent border-none cursor-pointer text-on-surface-variant hover:text-on-surface"
+              className="bg-transparent border-none cursor-pointer text-ink-muted hover:text-ink-secondary"
               style={{ fontSize: "0.6875rem", transition: "color 0.15s" }}
               onClick={() => setShowFallback(true)}
             >
@@ -166,7 +171,7 @@ export function LoginScreen({
         {fallbackVisible && (
           <>
             {error && (
-              <p className="text-error w-72" style={{ fontSize: "0.75rem" }}>
+              <p className="text-danger w-72" style={{ fontSize: "0.75rem" }}>
                 {error}
               </p>
             )}
@@ -222,7 +227,7 @@ export function LoginScreen({
             {!browserUnsupported && (
               <button
                 type="button"
-                className="bg-transparent border-none cursor-pointer text-on-surface-variant hover:text-on-surface"
+                className="bg-transparent border-none cursor-pointer text-ink-muted hover:text-ink-secondary"
                 style={{ fontSize: "0.6875rem", transition: "color 0.15s" }}
                 onClick={() => setShowFallback(false)}
               >

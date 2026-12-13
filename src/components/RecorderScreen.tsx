@@ -100,8 +100,8 @@ export function RecorderScreen({
   // recording that is already running.
   if (status === "recording") {
     return (
-      <div className="flex items-center justify-center h-full p-6 text-center bg-surface">
-        <p className="text-sm text-on-surface-variant">
+      <div className="flex items-center justify-center h-full p-6 text-center bg-inset">
+        <p className="text-sm text-ink-muted">
           {t("status.recording_in_progress")}
         </p>
       </div>
@@ -154,40 +154,30 @@ export function RecorderScreen({
   // the toolbar we are already guaranteed to be out of `recording` status.
   const showQuotaChip = !!quota;
   const quotaIsWarning = !!quota && quota.remaining <= 1;
-  const quotaChipStyle = quotaIsWarning
-    ? {
-        fontSize: "0.625rem",
-        background: "rgba(220, 60, 60, 0.12)",
-        borderColor: "rgba(220, 60, 60, 0.35)",
-        color: "rgba(255, 130, 130, 0.95)",
-      }
-    : {
-        fontSize: "0.625rem",
-        background: "rgba(255, 255, 255, 0.05)",
-        borderColor: "rgba(255, 255, 255, 0.12)",
-        color: "rgba(255, 255, 255, 0.7)",
-      };
+  const quotaChipColors = quotaIsWarning
+    ? "bg-danger/12 border-danger/35 text-danger/95"
+    : "bg-ink/5 border-ink/12 text-ink/70";
 
   return (
-    <div className="flex flex-col h-full bg-surface">
+    <div className="flex flex-col h-full bg-inset">
       {/* Toolbar */}
       <div className="toolbar mx-3 mt-3">
         {email && (
           <>
             <span
-              className="mr-auto pl-2"
-              style={{ fontSize: "0.6875rem", color: "#C5CDD2" }}
+              className="mr-auto pl-2 text-ink-secondary"
+              style={{ fontSize: "0.6875rem" }}
             >
               {email}
             </span>
             {showQuotaChip && quota && (
               <span
-                className="inline-flex items-center rounded-full px-2 py-0.5 border mr-1"
+                className={`inline-flex items-center rounded-full px-2 py-0.5 border mr-1 ${quotaChipColors}`}
                 title={t("quota.used", {
                   count: quota.count,
                   limit: quota.limit,
                 })}
-                style={quotaChipStyle}
+                style={{ fontSize: "0.625rem" }}
               >
                 {t("quota.used", { count: quota.count, limit: quota.limit })}
               </span>
@@ -238,13 +228,8 @@ export function RecorderScreen({
       {permissionsBlocked && (
         <div className="flex justify-center pt-2 px-4">
           <div
-            className="flex items-center gap-2 rounded-lg px-3 py-2 border w-full"
-            style={{
-              fontSize: "0.7rem",
-              background: "rgba(220, 60, 60, 0.10)",
-              borderColor: "rgba(220, 60, 60, 0.35)",
-              color: "rgba(255, 180, 180, 0.95)",
-            }}
+            className="flex items-center gap-2 rounded-lg px-3 py-2 border w-full bg-danger/10 border-danger/35 text-danger/95"
+            style={{ fontSize: "0.7rem" }}
           >
             <svg
               width="14"
@@ -267,12 +252,8 @@ export function RecorderScreen({
             {onRequestPermissions && (
               <button
                 onClick={onRequestPermissions}
-                className="rounded px-2 py-1 border-none cursor-pointer font-medium"
-                style={{
-                  fontSize: "0.65rem",
-                  background: "rgba(255, 180, 180, 0.18)",
-                  color: "rgba(255, 220, 220, 0.95)",
-                }}
+                className="rounded px-2 py-1 border-none cursor-pointer font-medium bg-danger/18 text-danger/95"
+                style={{ fontSize: "0.65rem" }}
               >
                 {t("permissions.grant")}
               </button>
@@ -286,13 +267,8 @@ export function RecorderScreen({
         <div className="flex justify-center pt-2 px-4">
           <button
             onClick={onOpenSettings}
-            className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 border cursor-pointer"
-            style={{
-              fontSize: "0.625rem",
-              background: "rgba(255, 180, 50, 0.08)",
-              borderColor: "rgba(255, 180, 50, 0.25)",
-              color: "rgba(255, 190, 80, 0.85)",
-            }}
+            className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 border cursor-pointer bg-warning-ink/8 border-warning-ink/25 text-warning-ink/90"
+            style={{ fontSize: "0.625rem" }}
           >
             <svg
               width="10"
@@ -315,7 +291,7 @@ export function RecorderScreen({
       <div className="flex-1 flex flex-col items-center justify-center gap-8 px-4">
         {isReady ? (
           <p
-            className="text-on-surface-variant"
+            className="text-ink-muted"
             style={{
               fontSize: "2rem",
               fontWeight: 700,
@@ -403,7 +379,7 @@ export function RecorderScreen({
 
       {/* Version */}
       <div className="px-4 pb-3 text-right">
-        <span style={{ fontSize: "0.625rem", color: "#6B7780" }}>
+        <span className="text-ink-muted" style={{ fontSize: "0.625rem" }}>
           v{version}
         </span>
       </div>

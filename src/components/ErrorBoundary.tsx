@@ -48,11 +48,11 @@ export class ErrorBoundary extends Component<
       return this.props.children;
     }
     return (
-      <div className="flex flex-col items-center justify-center h-full gap-3 p-6 text-center bg-surface">
-        <p className="text-on-surface text-sm font-semibold">
+      <div className="flex flex-col items-center justify-center h-full gap-3 p-6 text-center bg-inset">
+        <p className="text-ink-secondary text-sm font-semibold">
           {t("error.prefix", { message: this.state.message })}
         </p>
-        <p className="text-on-surface-variant text-xs leading-snug">
+        <p className="text-ink-muted text-xs leading-snug">
           {t("report.intro")}
         </p>
       </div>

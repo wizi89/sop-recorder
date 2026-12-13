@@ -19,6 +19,7 @@ import {
 import { CaptureAreaSettings } from "./CaptureAreaSettings";
 import { DevFailureTriggers } from "./DevFailureTriggers";
 import { PiiConfirmModal } from "./PiiConfirmModal";
+import { ThemeSwitch } from "./ThemeSwitch";
 
 interface SettingsPageProps {
   isDev: boolean;
@@ -186,7 +187,7 @@ export function SettingsPage({ isDev }: SettingsPageProps) {
   };
 
   return (
-    <div className="flex flex-col h-screen p-5 bg-surface">
+    <div className="flex flex-col h-screen p-5 bg-inset">
       <div className="flex-1 flex flex-col gap-6 overflow-y-auto">
         {/* Hide from screenshots */}
         <div className="flex items-center justify-between">
@@ -258,7 +259,7 @@ export function SettingsPage({ isDev }: SettingsPageProps) {
             the wait reads as a broken updater. */}
         {!settings.beta_updates && version?.includes("-") && (
           <p
-            className="text-on-surface-variant leading-snug"
+            className="text-ink-muted leading-snug"
             style={{ fontSize: "0.625rem", marginTop: "-0.75rem" }}
           >
             {t("settings.beta_updates_leaving", {
@@ -267,6 +268,8 @@ export function SettingsPage({ isDev }: SettingsPageProps) {
             })}
           </p>
         )}
+
+        <ThemeSwitch />
 
         {/* Pipeline version (advanced orgs only) */}
         {advancedSettings && (
@@ -281,7 +284,7 @@ export function SettingsPage({ isDev }: SettingsPageProps) {
                   pipeline_version: Number(e.target.value),
                 }))
               }
-              className="bg-surface-container-highest text-on-background rounded-lg px-3 py-2 text-sm outline-none"
+              className="bg-hover text-ink rounded-lg px-3 py-2 text-sm outline-none"
             >
               {(generationSettings.pipeline_versions.length
                 ? generationSettings.pipeline_versions
@@ -308,7 +311,7 @@ export function SettingsPage({ isDev }: SettingsPageProps) {
                   generation_model: e.target.value,
                 }))
               }
-              className="bg-surface-container-highest text-on-background rounded-lg px-3 py-2 text-sm outline-none"
+              className="bg-hover text-ink rounded-lg px-3 py-2 text-sm outline-none"
             >
               {(generationSettings.models.length
                 ? generationSettings.models
@@ -339,7 +342,7 @@ export function SettingsPage({ isDev }: SettingsPageProps) {
                   error_reports: e.target.value as ErrorReportMode,
                 }))
               }
-              className="bg-surface-container-highest text-on-background rounded-lg px-3 py-2 text-sm outline-none"
+              className="bg-hover text-ink rounded-lg px-3 py-2 text-sm outline-none"
               style={{
                 opacity: errorReportsForcedOff ? 0.5 : 1,
                 cursor: errorReportsForcedOff ? "not-allowed" : "pointer",
@@ -353,7 +356,7 @@ export function SettingsPage({ isDev }: SettingsPageProps) {
             </select>
           </div>
           <p
-            className="text-on-surface-variant leading-snug"
+            className="text-ink-muted leading-snug"
             style={{ fontSize: "0.625rem" }}
           >
             {errorReportsForcedOff
@@ -456,7 +459,7 @@ export function SettingsPage({ isDev }: SettingsPageProps) {
                 }))
               }
               disabled={!loaded}
-              className="bg-surface-container-highest text-on-background rounded-lg px-3 py-2 text-sm outline-none"
+              className="bg-hover text-ink rounded-lg px-3 py-2 text-sm outline-none"
             >
               {isDev && <option value="Local">Local</option>}
               <option value="Staging">Staging</option>
@@ -471,13 +474,8 @@ export function SettingsPage({ isDev }: SettingsPageProps) {
         {saveError && (
           <p
             role="alert"
-            className="rounded px-2 py-1.5 leading-snug"
-            style={{
-              fontSize: "0.6875rem",
-              background: "rgba(255, 100, 90, 0.08)",
-              border: "1px solid rgba(255, 100, 90, 0.2)",
-              color: "rgba(255, 140, 130, 0.95)",
-            }}
+            className="rounded px-2 py-1.5 leading-snug bg-danger/8 border border-danger/20 text-danger/95"
+            style={{ fontSize: "0.6875rem" }}
           >
             {t("settings.save_failed", { error: saveError })}
           </p>

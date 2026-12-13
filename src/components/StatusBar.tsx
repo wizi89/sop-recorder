@@ -25,19 +25,19 @@ export function StatusBar({
   return (
     <div className="flex flex-col items-center gap-3">
       <p
-        className={`text-center px-6 leading-relaxed ${isError ? "text-error" : "text-on-surface"}`}
+        className={`text-center px-6 leading-relaxed ${isError ? "text-danger" : "text-ink-secondary"}`}
         style={{ fontSize: "0.875rem" }}
       >
         {message}
       </p>
       {busy && (
-        <div className="w-56 h-0.5 bg-surface-container-high rounded-full overflow-hidden">
-          <div className="h-full bg-primary rounded-full animate-[indeterminate_1.5s_ease-in-out_infinite]" />
+        <div className="w-56 h-0.5 bg-hover rounded-full overflow-hidden">
+          <div className="h-full bg-accent rounded-full animate-[indeterminate_1.5s_ease-in-out_infinite]" />
         </div>
       )}
       {busy && elapsedSec > 0 && (
         <p
-          className="text-on-surface-variant text-center"
+          className="text-ink-muted text-center"
           style={{ fontSize: "0.6875rem" }}
         >
           {t("status.elapsed", { elapsed: formatElapsed(elapsedSec) })}
@@ -45,7 +45,7 @@ export function StatusBar({
       )}
       {busy && stalled && (
         <p
-          className="text-on-surface-variant text-center px-6 leading-snug"
+          className="text-ink-muted text-center px-6 leading-snug"
           style={{ fontSize: "0.6875rem", opacity: 0.85 }}
         >
           {t("status.still_waiting")}

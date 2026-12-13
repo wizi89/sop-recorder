@@ -318,18 +318,15 @@ export function ReviewScreen({
       .map((r) => <LimboCard key={`limbo-${after}`} limbo={r} />);
 
   return (
-    <div className="relative flex flex-col h-full bg-surface">
+    <div className="relative flex flex-col h-full bg-inset">
       {/* `contents` keeps the flex layout; `inert` keeps focus and clicks out
           of the screen behind the open step (#58). */}
       <div className="contents" inert={open !== null}>
         <div className="px-4 pt-4 pb-2">
-          <p className="text-on-surface text-sm font-semibold">
+          <p className="text-ink-secondary text-sm font-semibold">
             {t("review.title")}
           </p>
-          <p
-            className="text-on-surface-variant mt-1"
-            style={{ fontSize: "0.75rem" }}
-          >
+          <p className="text-ink-muted mt-1" style={{ fontSize: "0.75rem" }}>
             {/* Once thumbnails load they are the ground truth for the count; a
               folder picked from disk has no live capture telemetry at all. */}
             {elapsedSec > 0
@@ -342,10 +339,7 @@ export function ReviewScreen({
               ` (${t("review.deleted_steps", { count: deletedCount })})`}
           </p>
           {!loading && thumbs.length === 0 && rows.length > 0 && (
-            <p
-              className="mt-2 text-xs"
-              style={{ color: "rgba(255, 190, 80, 0.9)" }}
-            >
+            <p className="mt-2 text-xs text-warning-ink/90">
               {t("review.no_steps_unrecorded", {
                 apps: limboApps(t, rows[0].windows),
               })}
@@ -353,13 +347,8 @@ export function ReviewScreen({
           )}
           {failedCaptures > 0 && (
             <p
-              className="mt-2 rounded px-2 py-1.5 leading-snug"
-              style={{
-                fontSize: "0.6875rem",
-                background: "rgba(255, 180, 50, 0.06)",
-                border: "1px solid rgba(255, 180, 50, 0.15)",
-                color: "rgba(255, 190, 80, 0.9)",
-              }}
+              className="mt-2 rounded px-2 py-1.5 leading-snug bg-warning-ink/6 border border-warning-ink/15 text-warning-ink/90"
+              style={{ fontSize: "0.6875rem" }}
             >
               {t("review.failed_captures", {
                 count: failedCaptures,
@@ -381,8 +370,7 @@ export function ReviewScreen({
               <p
                 key={String(msg)}
                 role="alert"
-                className="mt-2 text-xs"
-                style={{ color: "#F87171" }}
+                className="mt-2 text-xs text-danger"
               >
                 {msg}
               </p>
@@ -390,8 +378,7 @@ export function ReviewScreen({
           {unreadable !== null && (
             <div
               role="alert"
-              className="mt-2 flex flex-col gap-1.5 text-xs"
-              style={{ color: "#F87171" }}
+              className="mt-2 flex flex-col gap-1.5 text-xs text-danger"
             >
               <p>{t("review.unreadable", { error: unreadable })}</p>
               {confirmReset ? (
@@ -427,8 +414,7 @@ export function ReviewScreen({
             <div
               key={n}
               role="alert"
-              className="mt-2 flex gap-2 items-center text-xs"
-              style={{ color: "#F87171" }}
+              className="mt-2 flex gap-2 items-center text-xs text-danger"
             >
               <span>{t("review.leftover", { n })}</span>
               <button
@@ -446,22 +432,13 @@ export function ReviewScreen({
         {/* Thumbnail strip */}
         <div className="flex-1 min-h-0 px-4 overflow-y-auto">
           {loading && (
-            <p className="text-on-surface-variant text-xs">
-              {t("review.loading")}
-            </p>
+            <p className="text-ink-muted text-xs">{t("review.loading")}</p>
           )}
-          {error && (
-            <p
-              className="text-on-surface-variant text-xs"
-              style={{ color: "#F87171" }}
-            >
-              {error}
-            </p>
-          )}
+          {error && <p className="text-danger text-xs">{error}</p>}
           {!loading && !error && (
             <>
               <p
-                className="text-on-surface-variant mb-1.5"
+                className="text-ink-muted mb-1.5"
                 style={{ fontSize: "0.6875rem" }}
               >
                 {t("review.open_hint")}
@@ -497,7 +474,7 @@ export function ReviewScreen({
         {markedCount > 0 && (
           <div className="px-4 pt-2 flex flex-col gap-1.5">
             <p
-              className="text-on-surface-variant leading-snug"
+              className="text-ink-muted leading-snug"
               style={{ fontSize: "0.6875rem" }}
             >
               {t("review.marked_hint", { count: markedCount })}
@@ -513,7 +490,7 @@ export function ReviewScreen({
           </div>
         )}
 
-        <p className="px-4 pt-2 text-xs text-on-surface-variant">
+        <p className="px-4 pt-2 text-xs text-ink-muted">
           {t("review.upload_notice")}
         </p>
 

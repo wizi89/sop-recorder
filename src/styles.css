@@ -1,12 +1,6 @@
 @import "tailwindcss";
-@import "@fontsource/manrope/300.css";
-@import "@fontsource/manrope/400.css";
-@import "@fontsource/manrope/500.css";
-@import "@fontsource/manrope/600.css";
-@import "@fontsource/manrope/700.css";
-@import "@fontsource/orbitron/500.css";
-@import "@fontsource/orbitron/600.css";
-@import "@fontsource/orbitron/700.css";
+/* Role colours, fonts (Manrope, Orbitron) and the dark mode: the shared brand. */
+@import "@cogniclone/brand/tokens.css";
 
 *[data-tauri-drag-region] {
   app-region: drag;
@@ -16,46 +10,12 @@
   app-region: no-drag;
 }
 
-@theme {
-  /* Surface hierarchy -- CogniClone dark */
-  --color-surface: #14181c;
-  --color-surface-container-low: #192025;
-  --color-surface-container: #1e2328;
-  --color-surface-container-high: #232a30;
-  --color-surface-container-highest: #272d33;
-  --color-surface-bright: #2e353d;
-
-  /* Primary accent -- CogniClone Teal */
-  --color-primary: #2cb5c0;
-  --color-primary-container: #1e8a93;
-  --color-primary-glow: rgba(44, 181, 192, 0.2);
-
-  /* Tertiary / recording */
-  --color-tertiary: #f87171;
-  --color-tertiary-hover: #f87171; /* no distinct hover in palette */
-  --color-tertiary-glow: rgba(248, 113, 113, 0.25);
-
-  /* Error */
-  --color-error: #f87171;
-
-  /* Semantic */
-  --color-success: #34d399;
-  --color-warning: #fbbf24;
-
-  /* Text */
-  --color-on-background: #f0f4f7;
-  --color-on-surface: #c5cdd2;
-  --color-on-surface-variant: #6b7780;
-
-  /* Border */
-  --color-border: #272d33;
-}
-
 @layer base {
   body {
-    font-family: "Manrope", system-ui, -apple-system, sans-serif;
-    background-color: var(--color-surface);
-    color: var(--color-on-background);
+    font-family: var(--font-sans);
+    /* Inset, not ground: ink-muted holds 4.5:1 on it in light as well. */
+    background-color: var(--color-inset);
+    color: var(--color-ink);
     overflow: hidden;
     user-select: none;
   }
@@ -89,7 +49,7 @@
     background: transparent;
   }
   ::-webkit-scrollbar-thumb {
-    background: rgba(255, 255, 255, 0.08);
+    background: color-mix(in srgb, var(--color-ink) 8%, transparent);
     border-radius: 2px;
   }
 }
@@ -103,19 +63,15 @@
     justify-content: flex-end;
     gap: 4px;
     padding: 6px 4px;
-    background-color: var(--color-surface-container-low);
+    background-color: var(--color-pane);
     border-radius: 8px;
   }
 
   /* ── Buttons ── */
 
   .btn-primary {
-    background: linear-gradient(
-      135deg,
-      var(--color-primary),
-      var(--color-primary-container)
-    );
-    color: #ffffff;
+    background-color: var(--color-accent-ink);
+    color: var(--color-on-accent);
     font-weight: 600;
     border: none;
     border-radius: 9999px;
@@ -128,8 +84,8 @@
 
   .btn-primary:hover {
     box-shadow:
-      0 0 28px var(--color-primary-glow),
-      0 0 8px var(--color-primary-glow);
+      0 0 28px color-mix(in srgb, var(--color-accent) 20%, transparent),
+      0 0 8px color-mix(in srgb, var(--color-accent) 20%, transparent);
   }
 
   .btn-primary:active {
@@ -143,8 +99,8 @@
   }
 
   .btn-secondary {
-    background-color: var(--color-surface-container-highest);
-    color: var(--color-on-surface);
+    background-color: var(--color-hover);
+    color: var(--color-ink-secondary);
     font-weight: 500;
     border: none;
     border-radius: 9999px;
@@ -153,29 +109,18 @@
   }
 
   .btn-secondary:hover {
-    background-color: var(--color-surface-bright);
-  }
-
-  .btn-stop {
-    background-color: var(--color-tertiary);
-    color: #ffffff;
-    font-weight: 700;
-    border: none;
-    border-radius: 9999px;
-    cursor: pointer;
-    transition: box-shadow 0.2s ease-out;
-    animation: stop-pulse 2s ease-in-out infinite;
-  }
-
-  .btn-stop:hover {
-    box-shadow: 0 0 24px var(--color-tertiary-glow);
+    background-color: color-mix(
+      in srgb,
+      var(--color-ink) 6%,
+      var(--color-hover)
+    );
   }
 
   /* ── Inputs ── */
 
   .input-field {
-    background-color: var(--color-surface-container-highest);
-    color: var(--color-on-background);
+    background-color: var(--color-hover);
+    color: var(--color-ink);
     border: none;
     outline: none;
     transition: box-shadow 0.2s ease-out;
@@ -183,8 +128,8 @@
 
   .input-field:focus {
     box-shadow:
-      0 0 0 1px rgba(44, 181, 192, 0.3),
-      0 0 12px rgba(44, 181, 192, 0.08);
+      0 0 0 1px color-mix(in srgb, var(--color-accent-ink) 30%, transparent),
+      0 0 12px color-mix(in srgb, var(--color-accent-ink) 8%, transparent);
   }
 
   /* ── Labels ── */
@@ -194,7 +139,7 @@
     font-weight: 600;
     letter-spacing: 0.05em;
     text-transform: uppercase;
-    color: var(--color-on-surface-variant);
+    color: var(--color-ink-muted);
   }
 
   /* ── Switch ── */
@@ -211,11 +156,11 @@
   }
 
   .switch-track[data-checked="true"] {
-    background-color: var(--color-primary);
+    background-color: var(--color-accent-ink);
   }
 
   .switch-track[data-checked="false"] {
-    background-color: var(--color-surface-container-highest);
+    background-color: color-mix(in srgb, var(--color-ink) 16%, transparent);
   }
 
   .switch-thumb {
@@ -224,6 +169,7 @@
     height: 16px;
     border-radius: 8px;
     background: #ffffff;
+    box-shadow: var(--shadow-pane);
     position: absolute;
     top: 3px;
     transition: left 0.2s ease-out;
@@ -236,7 +182,7 @@
     border-radius: 6px;
     background: transparent;
     border: none;
-    color: var(--color-on-surface-variant);
+    color: var(--color-ink-muted);
     cursor: pointer;
     transition:
       color 0.15s ease-out,
@@ -244,8 +190,8 @@
   }
 
   .icon-btn:hover {
-    color: var(--color-on-surface);
-    background-color: rgba(255, 255, 255, 0.06);
+    color: var(--color-ink-secondary);
+    background-color: color-mix(in srgb, var(--color-ink) 6%, transparent);
   }
 }
 
@@ -269,19 +215,11 @@
 @keyframes cta-breathe {
   0%,
   100% {
-    box-shadow: 0 0 16px rgba(44, 181, 192, 0.12);
+    box-shadow: 0 0 16px
+      color-mix(in srgb, var(--color-accent) 12%, transparent);
   }
   50% {
-    box-shadow: 0 0 28px rgba(44, 181, 192, 0.22);
-  }
-}
-
-@keyframes stop-pulse {
-  0%,
-  100% {
-    box-shadow: 0 0 8px rgba(248, 113, 113, 0.15);
-  }
-  50% {
-    box-shadow: 0 0 20px rgba(248, 113, 113, 0.3);
+    box-shadow: 0 0 28px
+      color-mix(in srgb, var(--color-accent) 22%, transparent);
   }
 }

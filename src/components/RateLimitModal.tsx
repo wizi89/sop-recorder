@@ -22,17 +22,15 @@ export function RateLimitModal({
 
   return (
     <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-3">
-      <div className="bg-surface rounded-lg w-full max-w-xs p-4 flex flex-col gap-2.5">
-        <p className="text-on-surface text-sm font-semibold">
+      <div className="bg-inset rounded-lg w-full max-w-xs p-4 flex flex-col gap-2.5">
+        <p className="text-ink-secondary text-sm font-semibold">
           {t("quota.exceeded_title")}
         </p>
-        <p className="text-on-surface-variant text-xs leading-snug">
-          {message}
-        </p>
+        <p className="text-ink-muted text-xs leading-snug">{message}</p>
 
         {hasNumbers && (
-          <div className="bg-surface-container rounded p-2">
-            <span className="text-on-surface text-xs font-medium">
+          <div className="bg-pane rounded p-2">
+            <span className="text-ink-secondary text-xs font-medium">
               {t("quota.used", {
                 count: count as number,
                 limit: limit as number,

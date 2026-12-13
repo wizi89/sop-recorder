@@ -24,7 +24,7 @@ export function DevFailureTriggers({
         // that does nothing and says nothing is indistinguishable from a
         // broken one -- which cost a debugging round.
         <p
-          className="text-on-surface-variant leading-snug"
+          className="text-ink-muted leading-snug"
           style={{ fontSize: "0.625rem" }}
         >
           {forcedOff

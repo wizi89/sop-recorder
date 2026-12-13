@@ -17,19 +17,17 @@ export function UpdateBanner({
   if (!showBanner) return null;
   return (
     <div
-      className="w-full flex items-center"
+      className="w-full flex items-center bg-accent-ink"
       style={{
-        background: "linear-gradient(135deg, #1E8A93, #2CB5C0)",
         flexShrink: 0,
       }}
     >
       <button
         onClick={updater.install}
         disabled={updater.status === "downloading"}
-        className="flex-1 py-2 text-xs font-medium text-center"
+        className="flex-1 py-2 text-xs font-medium text-center text-on-accent"
         style={{
           background: "transparent",
-          color: "#fff",
           border: "none",
           cursor: updater.status === "downloading" ? "wait" : "pointer",
         }}
@@ -41,10 +39,9 @@ export function UpdateBanner({
       {updater.status !== "downloading" && (
         <button
           onClick={updater.dismiss}
-          className="px-2 py-2 text-xs"
+          className="px-2 py-2 text-xs text-on-accent/70"
           style={{
             background: "transparent",
-            color: "rgba(255,255,255,0.7)",
             border: "none",
             cursor: "pointer",
             lineHeight: 1,

@@ -5,7 +5,10 @@ import App from "./App";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { RecordingBar } from "./components/RecordingBar";
 import { createErrorReport, errorReportPhase } from "./lib/tauri";
+import { initTheme } from "./lib/theme";
 import "./styles.css";
+
+initTheme();
 
 // Two windows share this bundle. The recording bar is a window of its own for
 // a macOS reason documented at `LABEL` in src-tauri/src/recording_bar.rs, and the label

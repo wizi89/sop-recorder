@@ -86,16 +86,12 @@ function PermissionRow({
     <div className="flex gap-3 items-start">
       <div
         aria-hidden
-        className="flex items-center justify-center rounded-full"
+        className={`flex items-center justify-center rounded-full ${granted ? "bg-accent-ink/18 text-accent-ink" : "bg-danger/14 text-danger/95"}`}
         style={{
           width: 18,
           height: 18,
           marginTop: 2,
           flexShrink: 0,
-          background: granted
-            ? "rgba(44, 181, 192, 0.18)"
-            : "rgba(220, 60, 60, 0.14)",
-          color: granted ? "#2CB5C0" : "rgba(255, 150, 150, 0.95)",
           fontSize: "0.6rem",
         }}
       >
@@ -105,17 +101,20 @@ function PermissionRow({
         <div className="flex items-baseline gap-2">
           <span style={{ fontSize: "0.78rem", fontWeight: 600 }}>{title}</span>
           <span
-            style={{
-              fontSize: "0.62rem",
-              color: granted ? "#2CB5C0" : "rgba(255, 150, 150, 0.95)",
-            }}
+            className={granted ? "text-accent-ink" : "text-danger/95"}
+            style={{ fontSize: "0.62rem" }}
           >
             {label}
           </span>
         </div>
-        <div style={{ fontSize: "0.68rem", color: "#A8B2B8" }}>{why}</div>
+        <div className="text-ink-secondary" style={{ fontSize: "0.68rem" }}>
+          {why}
+        </div>
         {!granted && needsRestart && (
-          <div style={{ fontSize: "0.62rem", color: "#8C979D", marginTop: 2 }}>
+          <div
+            className="text-ink-muted"
+            style={{ fontSize: "0.62rem", marginTop: 2 }}
+          >
             {t("permissions.needs_restart")}
           </div>
         )}
@@ -128,7 +127,10 @@ function PermissionRow({
             Adding it by hand is the only way in until the Developer Program
             enrollment completes, so this is the normal path, not a fallback. */}
         {!granted && mayNeedManualAdd && (
-          <div style={{ fontSize: "0.62rem", color: "#8C979D", marginTop: 2 }}>
+          <div
+            className="text-ink-muted"
+            style={{ fontSize: "0.62rem", marginTop: 2 }}
+          >
             {t("permissions.add_manually")}
           </div>
         )}
@@ -139,13 +141,11 @@ function PermissionRow({
             canAsk ? void onAsk(pane) : void showPrivacySettings(pane)
           }
           disabled={busy}
-          className="rounded-md border-none font-semibold self-center shrink-0"
+          className={`rounded-md border-none font-semibold self-center shrink-0 ${canAsk ? "bg-accent-ink text-on-accent" : "bg-ink/10 text-ink-secondary"}`}
           style={{
             fontSize: "0.62rem",
             padding: "4px 8px",
             whiteSpace: "nowrap",
-            background: canAsk ? "#2CB5C0" : "rgba(255,255,255,0.10)",
-            color: canAsk ? "#0B1416" : "#D6DEE2",
             opacity: busy ? 0.6 : 1,
             cursor: busy ? "wait" : "pointer",
           }}
@@ -193,15 +193,15 @@ export function PermissionsScreen({
   }, []);
 
   return (
-    <div className="flex flex-col h-full bg-surface overflow-y-auto">
+    <div className="flex flex-col h-full bg-inset overflow-y-auto">
       <div className="flex-1 flex flex-col justify-center gap-4 px-6 py-5">
         <div>
           <div style={{ fontSize: "0.95rem", fontWeight: 600 }}>
             {t("permissions.setup_title")}
           </div>
           <div
-            className="mt-1 leading-snug"
-            style={{ fontSize: "0.7rem", color: "#A8B2B8" }}
+            className="mt-1 leading-snug text-ink-secondary"
+            style={{ fontSize: "0.7rem" }}
           >
             {t("permissions.setup_intro")}
           </div>
@@ -241,23 +241,18 @@ export function PermissionsScreen({
 
         {allGranted ? (
           <div
-            className="rounded-lg px-3 py-2 leading-snug"
-            style={{
-              fontSize: "0.68rem",
-              background: "rgba(44, 181, 192, 0.10)",
-              border: "1px solid rgba(44, 181, 192, 0.30)",
-              color: "#A8B2B8",
-            }}
+            className="rounded-lg px-3 py-2 leading-snug bg-accent-ink/10 border border-accent-ink/30 text-ink-secondary"
+            style={{ fontSize: "0.68rem" }}
           >
-            <div style={{ color: "#2CB5C0", fontWeight: 600 }}>
+            <div className="text-accent-ink" style={{ fontWeight: 600 }}>
               {t("permissions.all_granted")}
             </div>
             <div className="mt-1">{t("permissions.restart_hint")}</div>
           </div>
         ) : (
           <div
-            className="leading-snug"
-            style={{ fontSize: "0.65rem", color: "#A8B2B8" }}
+            className="leading-snug text-ink-secondary"
+            style={{ fontSize: "0.65rem" }}
           >
             {t("permissions.settings_hint")}
           </div>
@@ -267,12 +262,8 @@ export function PermissionsScreen({
           {allGranted ? (
             <button
               onClick={onRestart}
-              className="rounded-lg border-none cursor-pointer font-semibold py-2"
-              style={{
-                fontSize: "0.75rem",
-                background: "#2CB5C0",
-                color: "#0B1416",
-              }}
+              className="rounded-lg border-none cursor-pointer font-semibold py-2 bg-accent-ink text-on-accent"
+              style={{ fontSize: "0.75rem" }}
             >
               {t("permissions.restart")}
             </button>
@@ -284,21 +275,16 @@ export function PermissionsScreen({
             // where this screen used to strand them.
             <button
               onClick={onRestart}
-              className="rounded-lg cursor-pointer font-semibold py-2"
-              style={{
-                fontSize: "0.72rem",
-                background: "transparent",
-                border: "1px solid rgba(255,255,255,0.18)",
-                color: "#D6DEE2",
-              }}
+              className="rounded-lg cursor-pointer font-semibold py-2 bg-transparent border border-ink/18 text-ink-secondary"
+              style={{ fontSize: "0.72rem" }}
             >
               {t("permissions.restart_now")}
             </button>
           )}
           <button
             onClick={onSkip}
-            className="border-none cursor-pointer bg-transparent"
-            style={{ fontSize: "0.66rem", color: "#A8B2B8" }}
+            className="border-none cursor-pointer bg-transparent text-ink-secondary"
+            style={{ fontSize: "0.66rem" }}
           >
             {t("permissions.skip")}
           </button>

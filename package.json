@@ -21,6 +21,7 @@
     "e2e": "playwright test"
   },
   "dependencies": {
+    "@cogniclone/brand": "github:wizi89/cogniclone-brand#v0.3.0",
     "@tauri-apps/api": "^2.10.1",
     "@tauri-apps/plugin-dialog": "^2.6.0",
     "@tauri-apps/plugin-opener": "^2",
@@ -37,8 +38,6 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.8",
-    "@fontsource/manrope": "^5.2.8",
-    "@fontsource/orbitron": "^5.2.8",
     "@playwright/test": "^1.64.0",
     "@stryker-mutator/core": "^10.1.1",
     "@stryker-mutator/vitest-runner": "^10.1.1",
