@@ -21,6 +21,19 @@ pub(super) struct Entry {
 }
 
 impl Entry {
+    /// File a completed query by when it completed, oldest first, keeping
+    /// `keep`: `fields_at` reads the order as time. Over the cap the oldest
+    /// other entry goes, never the one just filed: a result filed late may be
+    /// what a step's trigger still needs (a field the newer queries no longer
+    /// find).
+    pub(super) fn record(&mut self, at: Instant, fields: Vec<Rect>, keep: usize) {
+        let i = self.completions.partition_point(|(c, _)| *c <= at);
+        self.completions.insert(i, (at, fields));
+        if self.completions.len() > keep {
+            self.completions.remove(if i == 0 { 1 } else { 0 });
+        }
+    }
+
     /// Two completed queries at least `WARM_UP_GAP` apart before `t` (A2).
     pub(super) fn checked_before(&self, t: Instant) -> bool {
         Self::checked_between(&self.completions, None, t)

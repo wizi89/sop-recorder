@@ -156,3 +156,129 @@ fn a_never_checked_window_that_takes_focus_still_flags_the_step() {
         vec!["window 0x20 had not been checked twice before the step".to_string()]
     );
 }
+
+/// Deep review 2026-12-13: a page change queued behind a running query is
+/// warmed up when that query ends. The old query's result must not end up as
+/// the latest: a warm-up that finished first would be shadowed by the stale
+/// result, and a step that cannot query (the abandoned cap) would miss the
+/// field the page now shows.
+#[test]
+fn a_queued_warm_up_starts_only_after_the_stale_result_is_recorded() {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let old_done = Arc::new(AtomicBool::new(false));
+    let release_late = Arc::new(AtomicBool::new(false));
+    let (n, done, late) = (calls.clone(), old_done.clone(), release_late.clone());
+    let wait_for = |flag: &AtomicBool| {
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while !flag.load(Ordering::SeqCst) && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    };
+    let c = checker(move |_| match n.fetch_add(1, Ordering::SeqCst) {
+        // The query in flight when the page changes: it still sees the old page.
+        0 => {
+            wait_for(&done);
+            QueryResult::Fields(vec![FIELD])
+        }
+        // The queued warm-up's first query: the new page.
+        1 => QueryResult::Fields(vec![NEW]),
+        // Held, so the cache is looked at between the two warm-up queries.
+        _ => {
+            wait_for(&late);
+            QueryResult::Fields(vec![NEW])
+        }
+    });
+    let running = c.clone();
+    let old = std::thread::spawn(move || running.run_query(W, WARM_UP_DEADLINE));
+    wait_until(|| calls.load(Ordering::SeqCst) == 1);
+    c.page_changed(W);
+    wait_until(|| {
+        c.pending
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .contains(&W)
+    });
+
+    // While the old result cannot be written, the warm-up must not start.
+    let cache = c.cache.lock().unwrap_or_else(|e| e.into_inner());
+    old_done.store(true, Ordering::SeqCst);
+    std::thread::sleep(Duration::from_millis(300));
+    let started_early = calls.load(Ordering::SeqCst) > 1;
+    drop(cache);
+    old.join().unwrap();
+    wait_until(|| {
+        c.cache.lock().unwrap_or_else(|e| e.into_inner())[&W]
+            .completions
+            .len()
+            >= 2
+    });
+    let fields = c.cache.lock().unwrap_or_else(|e| e.into_inner())[&W].fields_at(Instant::now());
+    release_late.store(true, Ordering::SeqCst);
+    assert!(
+        !started_early,
+        "the queued warm-up ran before the old result was recorded"
+    );
+    assert_eq!(fields, vec![NEW]);
+}
+
+/// Deep review of #188: a query that has returned is done, even while its
+/// thread waits for the cache. Counted as still running past its deadline,
+/// it would make the next step skip its fresh query as abandoned or hung.
+#[test]
+fn a_completed_query_waiting_for_the_cache_is_not_counted_as_running() {
+    let c = checker(|_| QueryResult::Fields(vec![FIELD]));
+    let cache = c.cache.lock().unwrap_or_else(|e| e.into_inner());
+    let running = c.clone();
+    let query = std::thread::spawn(move || running.run_query(W, Duration::from_millis(1)));
+    wait_until(|| !c.busy(W));
+    std::thread::sleep(Duration::from_millis(20));
+    let (abandoned, hung) = (c.abandoned(), c.hung(W));
+    drop(cache);
+    query.join().unwrap();
+    assert_eq!((abandoned, hung), (0, false));
+    assert_eq!(
+        c.cache.lock().unwrap_or_else(|e| e.into_inner())[&W].fields_at(Instant::now()),
+        vec![FIELD]
+    );
+}
+
+/// A result filed late (its thread waited for the cache) sorts by when its
+/// query completed, so a query that completed after it stays the latest.
+#[test]
+fn a_result_filed_late_sorts_before_a_later_completion() {
+    let now = Instant::now();
+    let (older, newer) = (
+        now - Duration::from_millis(50),
+        now - Duration::from_millis(10),
+    );
+    let mut entry = Entry::default();
+    entry.record(newer, vec![NEW], KEPT_COMPLETIONS);
+    entry.record(older, vec![FIELD], KEPT_COMPLETIONS);
+    assert_eq!(
+        entry.completions,
+        vec![(older, vec![FIELD]), (newer, vec![NEW])]
+    );
+    assert_eq!(entry.fields_at(now), vec![NEW]);
+}
+
+/// Deep review of #188: a result filed late, older than every kept
+/// completion, is not evicted on arrival. A step triggered after it but
+/// before the newer (empty) queries still masks the field it found.
+#[test]
+fn a_result_filed_late_is_not_evicted_on_arrival() {
+    let now = Instant::now();
+    let found_at = now - Duration::from_millis(500);
+    let trigger = now - Duration::from_millis(400);
+    let mut entry = Entry::default();
+    for i in 0..KEPT_COMPLETIONS as u64 {
+        entry.record(
+            now - Duration::from_millis(300 - i),
+            vec![],
+            KEPT_COMPLETIONS,
+        );
+    }
+    entry.record(found_at, vec![FIELD], KEPT_COMPLETIONS);
+    assert_eq!(entry.completions.len(), KEPT_COMPLETIONS);
+    assert_eq!(entry.completions[0], (found_at, vec![FIELD]));
+    assert_eq!(entry.fields_at(trigger), vec![FIELD]);
+}
