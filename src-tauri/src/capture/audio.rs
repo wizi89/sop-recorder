@@ -3,10 +3,14 @@ use cpal::SampleFormat;
 use hound::{WavSpec, WavWriter};
 use rubato::audioadapter_buffers::direct::InterleavedSlice;
 use rubato::{Fft, FixedSync, Indexing, Resampler};
-use std::path::{Path, PathBuf};
+use sink::Out;
+use std::path::Path;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
+
+mod sink;
+pub use sink::{AudioSink, Chunker};
 
 const TARGET_SAMPLE_RATE: u32 = 16_000;
 
@@ -18,18 +22,14 @@ const TARGET_SAMPLE_RATE: u32 = 16_000;
 pub struct AudioHandle {
     stop_tx: Option<mpsc::Sender<()>>,
     join_handle: Option<std::thread::JoinHandle<Result<(), String>>>,
-    output_path: PathBuf,
     pub audio_level: Arc<AtomicU32>,
 }
 
 unsafe impl Send for AudioHandle {}
 
 impl AudioHandle {
-    /// Start recording audio to a WAV file at the given path.
-    pub fn start(output_path: &Path) -> Result<Self, String> {
-        let output_path = output_path.to_path_buf();
-        let path_clone = output_path.clone();
-
+    /// Start recording audio into `sink`.
+    pub fn start(sink: AudioSink) -> Result<Self, String> {
         let audio_level = Arc::new(AtomicU32::new(0));
         let level_clone = audio_level.clone();
 
@@ -37,7 +37,7 @@ impl AudioHandle {
         let (ready_tx, ready_rx) = mpsc::channel::<Result<(), String>>();
 
         let join_handle = std::thread::spawn(move || {
-            let result = Self::run_recording(&path_clone, stop_rx, ready_tx.clone(), level_clone);
+            let result = Self::run_recording(&sink, stop_rx, ready_tx.clone(), level_clone);
             // Most setup steps return early with `?`. Without this their reason
             // never reached `start`, and the log said only that the thread died.
             // After a successful start nobody listens any more, and the send
@@ -56,13 +56,12 @@ impl AudioHandle {
         Ok(Self {
             stop_tx: Some(stop_tx),
             join_handle: Some(join_handle),
-            output_path,
             audio_level,
         })
     }
 
     fn run_recording(
-        output_path: &Path,
+        sink: &AudioSink,
         stop_rx: mpsc::Receiver<()>,
         ready_tx: mpsc::Sender<Result<(), String>>,
         audio_level: Arc<AtomicU32>,
@@ -90,9 +89,7 @@ impl AudioHandle {
             TARGET_SAMPLE_RATE
         );
 
-        let writer = WavWriter::create(output_path, wav_spec())
-            .map_err(|e| format!("Failed to create WAV file: {}", e))?;
-        let writer = Arc::new(Mutex::new(Some(writer)));
+        let writer = Arc::new(Mutex::new(Some(Out::create(sink)?)));
         let writer_clone = writer.clone();
 
         let err_fn = |err: cpal::StreamError| {
@@ -145,10 +142,8 @@ impl AudioHandle {
                             if let (Ok(mut rs), Ok(mut guard)) =
                                 (resample_clone.lock(), writer_clone.lock())
                             {
-                                if let Some(ref mut w) = *guard {
-                                    for sample in rs.process(&mono) {
-                                        let _ = w.write_sample(to_pcm(sample));
-                                    }
+                                if let Some(ref mut out) = *guard {
+                                    out.write(rs.process(&mono));
                                 }
                             }
                         },
@@ -176,10 +171,8 @@ impl AudioHandle {
                             if let (Ok(mut rs), Ok(mut guard)) =
                                 (resample_clone.lock(), writer_clone.lock())
                             {
-                                if let Some(ref mut w) = *guard {
-                                    for sample in rs.process(&mono) {
-                                        let _ = w.write_sample(to_pcm(sample));
-                                    }
+                                if let Some(ref mut out) = *guard {
+                                    out.write(rs.process(&mono));
                                 }
                             }
                         },
@@ -201,32 +194,29 @@ impl AudioHandle {
             .play()
             .map_err(|e| format!("Failed to start audio stream: {}", e))?;
 
-        log::info!("Audio recording started: {}", output_path.display());
+        log::info!("Audio recording started: {}", sink.label());
         let _ = ready_tx.send(Ok(()));
 
         // Block until stop signal
         let _ = stop_rx.recv();
         drop(stream);
 
-        // Flush the resampler's tail, then finalize the WAV
+        // Flush the resampler's tail, then finish the sink
         if let Ok(mut guard) = writer.lock() {
-            if let Some(mut w) = guard.take() {
+            if let Some(mut out) = guard.take() {
                 if let Ok(mut rs) = resample_state.lock() {
-                    for sample in rs.finish() {
-                        let _ = w.write_sample(to_pcm(sample));
-                    }
+                    out.write(rs.finish());
                 }
-                w.finalize()
-                    .map_err(|e| format!("Failed to finalize WAV: {}", e))?;
+                out.finish()?;
             }
         }
 
-        log::info!("Audio recording stopped: {}", output_path.display());
+        log::info!("Audio recording stopped: {}", sink.label());
         Ok(())
     }
 
-    /// Stop recording, finalize WAV, return the path.
-    pub fn stop(mut self) -> Result<PathBuf, String> {
+    /// Stop recording and finish the sink.
+    pub fn stop(mut self) -> Result<(), String> {
         drop(self.stop_tx.take());
 
         if let Some(handle) = self.join_handle.take() {
@@ -235,7 +225,7 @@ impl AudioHandle {
                 .map_err(|_| "Audio thread panicked".to_string())??;
         }
 
-        Ok(self.output_path.clone())
+        Ok(())
     }
 }
 

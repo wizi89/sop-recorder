@@ -79,6 +79,9 @@ export async function startRecording(): Promise<void> {
 export interface StoppedRecording {
   output_dir: string;
   failed_captures: number;
+  /** Set when the recording went to its recording file (a hidden setting):
+   * there is no folder to review, and `output_dir` was never created. */
+  recording_id?: string | null;
 }
 
 export async function stopRecording(): Promise<StoppedRecording> {

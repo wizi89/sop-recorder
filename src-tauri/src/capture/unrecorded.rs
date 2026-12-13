@@ -3,11 +3,15 @@
 //! The recorder cannot capture them; it notes when one was in front, so the
 //! recording bar can say so and the review screen can show the limbo.
 //!
-//! The visits are kept in `unrecorded.json` in the recording folder. The
-//! upload never reads it: nothing about limbos leaves the machine.
+//! The visits are kept in `unrecorded.json` in the recording folder, or in the
+//! recording file (ADR-0007). The upload never reads them: nothing about
+//! limbos leaves the machine.
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use crate::store::{Msg, Writer};
 
 #[cfg(windows)]
 mod watch;
@@ -60,18 +64,34 @@ pub fn deciding_window<H>(event: H, front: Option<H>) -> H {
     front.unwrap_or(event)
 }
 
-/// One recording's visits, written to the folder each time one ends, so a
-/// crash keeps the ones before it.
+/// Where a recording's visits go.
+enum Sink {
+    Json(PathBuf),
+    Store(Arc<Writer>),
+}
+
+/// One recording's visits, written each time one ends, so a crash keeps the
+/// ones before it.
 pub struct Log {
-    path: PathBuf,
+    sink: Sink,
     open: Option<(UnrecordedWindow, f64)>,
     visits: Vec<Visit>,
 }
 
 impl Log {
+    /// Into `unrecorded.json` in the recording folder `output_dir`.
     pub fn new(output_dir: &Path) -> Log {
+        Log::with(Sink::Json(output_dir.join(FILE)))
+    }
+
+    /// Into the recording file `writer` writes.
+    pub fn to_store(writer: Arc<Writer>) -> Log {
+        Log::with(Sink::Store(writer))
+    }
+
+    fn with(sink: Sink) -> Log {
         Log {
-            path: output_dir.join(FILE),
+            sink,
             open: None,
             visits: Vec::new(),
         }
@@ -97,15 +117,25 @@ impl Log {
         self.open.is_some()
     }
 
+    /// The file holds every visit so far; the recording file gets the one
+    /// that just ended.
     fn write(&self) {
-        let written = serde_json::to_string_pretty(&self.visits)
-            .map_err(std::io::Error::from)
-            .and_then(|json| fs::write(&self.path, json));
-        if let Err(e) = written {
-            log::warn!(
-                "Unrecorded windows: {} not written: {e}",
-                self.path.display()
-            );
+        match &self.sink {
+            Sink::Json(path) => {
+                let written = serde_json::to_string_pretty(&self.visits)
+                    .map_err(std::io::Error::from)
+                    .and_then(|json| fs::write(path, json));
+                if let Err(e) = written {
+                    log::warn!("Unrecorded windows: {} not written: {e}", path.display());
+                }
+            }
+            Sink::Store(writer) => {
+                if let Some(visit) = self.visits.last() {
+                    if let Err(e) = writer.write(Msg::Unrecorded(visit.clone())) {
+                        log::warn!("Unrecorded window not written to the recording file: {e}");
+                    }
+                }
+            }
         }
     }
 }

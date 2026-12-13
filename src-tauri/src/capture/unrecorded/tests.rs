@@ -110,3 +110,22 @@ fn with_nothing_in_front_the_event_window_decides() {
     assert_eq!(deciding_window("regedit", None), "regedit");
     assert_eq!(deciding_window("switcher", None), "switcher");
 }
+
+#[test]
+fn with_the_recording_file_each_visit_goes_to_the_file_when_it_ends() {
+    use crate::store::{self, fixture};
+    let data = tempfile::tempdir().unwrap();
+    let writer = std::sync::Arc::new(fixture::started(data.path()));
+    let mut log = Log::to_store(writer.clone());
+    assert!(log.foreground(2.0, Some(UnrecordedWindow::SecurityPrompt)));
+    assert!(!log.foreground(5.0, None));
+    let conn = store::open(data.path(), fixture::ID).unwrap();
+    assert_eq!(
+        store::read::unrecorded(&conn).unwrap(),
+        vec![Visit {
+            window: UnrecordedWindow::SecurityPrompt,
+            start_seconds: 2.0,
+            end_seconds: 5.0
+        }]
+    );
+}

@@ -129,8 +129,22 @@ export function useRecorder() {
       rateLimit: null,
     }));
     try {
-      const { output_dir: outputDir, failed_captures: failedCaptures } =
-        await stopRecording();
+      const {
+        output_dir: outputDir,
+        failed_captures: failedCaptures,
+        recording_id: recordingId,
+      } = await stopRecording();
+      if (recordingId) {
+        // The review screen does not read the recording file yet.
+        setState((s) => ({
+          ...s,
+          status: "idle",
+          outputDir: null,
+          failedCaptures: 0,
+          statusMessage: "",
+        }));
+        return;
+      }
       setState((s) => ({
         ...s,
         status: "review",

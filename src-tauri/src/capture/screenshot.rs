@@ -241,6 +241,23 @@ pub struct HeldStep {
 }
 
 impl HeldStep {
+    /// A white monitor capture of `w`x`h` at the desktop origin.
+    #[cfg(test)]
+    pub fn blank(w: u32, h: u32) -> HeldStep {
+        HeldStep {
+            img: RgbaImage::from_pixel(w, h, image::Rgba([255, 255, 255, 255])),
+            screen: VirtualScreen {
+                origin: (0, 0),
+                scale: 1.0,
+            },
+            keep: vec![],
+            foreign: vec![],
+            scope: CaptureScope::Monitor,
+            geometry: None,
+            pixels_at: std::time::Instant::now(),
+        }
+    }
+
     /// The desktop rectangles the saved image shows: the kept window
     /// rectangles without the foreign windows over them, or the whole image.
     pub fn shown(&self) -> Vec<Rect> {
@@ -440,6 +457,22 @@ pub fn finish_and_save(
     click_position: Option<(i32, i32)>,
     masks: &[Rect],
 ) -> Result<Option<MarkerBox>, String> {
+    let (png, marker) = finish_and_encode(held, click_position, masks)?;
+    let path = output_dir.join(format!("step_{:02}.png", step_number));
+    std::fs::write(&path, png).map_err(|e| format!("Failed to save screenshot: {}", e))?;
+    log::info!("Screenshot saved: {}", path.display());
+    Ok(marker)
+}
+
+/// Phase B after the password check, for the recording file: finish the image
+/// and encode it as PNG bytes. Masks are filled before the encoding, so no
+/// unmasked image ever leaves this function. The marker box as in
+/// `finish_and_save`.
+pub fn finish_and_encode(
+    held: HeldStep,
+    click_position: Option<(i32, i32)>,
+    masks: &[Rect],
+) -> Result<(Vec<u8>, Option<MarkerBox>), String> {
     let started = std::time::Instant::now();
     let (w, h) = (held.img.width(), held.img.height());
     let all_masks: Vec<Rect> = held.foreign.iter().chain(masks).copied().collect();
@@ -451,15 +484,14 @@ pub fn finish_and_save(
         click_position,
     );
 
-    let path = output_dir.join(format!("step_{:02}.png", step_number));
     let rgb_img = image.to_rgb8();
+    let mut png = Vec::new();
     rgb_img
-        .save(&path)
-        .map_err(|e| format!("Failed to save screenshot: {}", e))?;
+        .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+        .map_err(|e| format!("Failed to encode screenshot: {}", e))?;
 
     log::info!(
-        "Screenshot saved: {} (canvas {}x{}, saved {}x{}, {} mask(s), finish {} ms)",
-        path.display(),
+        "Screenshot encoded (canvas {}x{}, saved {}x{}, {} mask(s), finish {} ms)",
         w,
         h,
         rgb_img.width(),
@@ -467,7 +499,7 @@ pub fn finish_and_save(
         masks.len(),
         started.elapsed().as_millis(),
     );
-    Ok(marker)
+    Ok((png, marker))
 }
 
 #[cfg(test)]

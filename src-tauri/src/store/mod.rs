@@ -148,4 +148,6 @@ pub fn open(data_dir: &Path, id: &str) -> Result<Connection, Error> {
 }
 
 #[cfg(test)]
+pub mod fixture;
+#[cfg(test)]
 mod tests;

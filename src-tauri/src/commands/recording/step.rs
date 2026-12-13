@@ -37,21 +37,19 @@ pub(super) fn note_capture_outcome(
     step_num: u32,
     timestamp_seconds: f64,
     click_pos: Option<(i32, i32)>,
-    trigger: &str,
+    trigger: &'static str,
     failed: &AtomicU32,
 ) -> CaptureOutcome {
     match result {
-        Ok(saved) => CaptureOutcome::Captured(Box::new(StepMeta {
-            order: step_num,
-            timestamp_seconds,
-            click_x: click_pos.map(|(x, _)| x),
-            click_y: click_pos.map(|(_, y)| y),
-            trigger: trigger.to_string(),
-            marker_box: saved.marker_box,
-            capture_scope: saved.capture_scope,
-            password_check: saved.password_check,
-            window_list_partial: saved.window_list_partial,
-        })),
+        Ok(saved) => CaptureOutcome::Captured(Box::new(sink::step_meta_of(
+            &saved,
+            &StepTrigger {
+                step_num,
+                timestamp_seconds,
+                click_pos,
+                trigger,
+            },
+        ))),
         Err(e) => {
             let total = failed.fetch_add(1, Ordering::SeqCst) + 1;
             log::error!(

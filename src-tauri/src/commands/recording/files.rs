@@ -208,28 +208,20 @@ pub async fn delete_last_screenshot(
         return Err("Keine Aufnahmen zum Rückgängigmachen.".into());
     }
 
-    // Decrement first, then delete the file. If the delete fails, roll back
+    let steps = session.steps.as_ref().ok_or("Keine aktive Aufnahme.")?;
+
+    // Decrement first, then delete the step. If the delete fails, roll back
     // the counter so the next capture lands on the correct step number.
     let new_count = counter.fetch_sub(1, Ordering::SeqCst) - 1;
-    let filename = format!("step_{:02}.png", current);
-    let path = session.screenshots_dir.join(&filename);
-
-    match fs::remove_file(&path) {
+    match super::sink::delete_step(steps, current) {
         Ok(()) => {
-            log::info!("Undo: deleted {}", path.display());
-            // Remove the matching sidecar so the upload path doesn't see a
-            // dangling JSON pointing at a missing PNG. If the sidecar write
-            // hadn't completed yet (rare race), `delete_sidecar` is a no-op.
-            if let Err(e) = step_meta::delete_sidecar(&session.screenshots_dir, current) {
-                log::warn!("Undo: failed to delete sidecar for step {}: {}", current, e);
-            }
             let _ = app.emit("recording:step_deleted", new_count);
             Ok(new_count)
         }
         Err(e) => {
             // Roll back the counter so the next capture still numbers correctly.
             counter.fetch_add(1, Ordering::SeqCst);
-            Err(format!("Failed to delete {}: {}", path.display(), e))
+            Err(e)
         }
     }
 }

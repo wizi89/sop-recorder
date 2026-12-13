@@ -17,8 +17,13 @@ pub enum RecordingStatus {
 }
 
 pub struct ActiveRecording {
+    /// The recording folder; never created when the recording goes to its
+    /// recording file.
     pub output_dir: PathBuf,
-    pub screenshots_dir: PathBuf,
+    /// Where the steps go; taken by Stop.
+    pub steps: Option<crate::commands::recording::StepSink>,
+    /// The recording file's id; `None` for a recording into a folder.
+    pub recording_id: Option<String>,
     pub guide_title: String,
     pub audio_handle: Option<AudioHandle>,
     pub input_hook: Option<InputHookHandle>,
