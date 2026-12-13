@@ -150,7 +150,7 @@ fn step(number: u32, size: usize) -> Step {
             }),
             capture_scope: CaptureScope::MonitorFallback,
             password_check: PasswordCheck::Flagged,
-            window_list_partial: number % 2 == 0,
+            window_list_partial: number.is_multiple_of(2),
         },
         screenshot: (0..size)
             .map(|i| (i as u32 ^ (number << 24)).to_le_bytes()[i % 4] ^ 0xA5)
@@ -305,7 +305,10 @@ fn a_step_whose_transaction_aborts_leaves_no_trace() {
     assert!(writer.write(Msg::Step(again.clone())).is_err());
 
     let conn = open(data.path(), ID).unwrap();
-    assert_eq!(read::steps(&conn).unwrap(), [first.meta.clone()]);
+    assert_eq!(
+        read::steps(&conn).unwrap(),
+        std::slice::from_ref(&first.meta)
+    );
     assert_eq!(
         read::screenshot(&conn, 1).unwrap().as_deref(),
         Some(&first.screenshot[..])
@@ -329,7 +332,7 @@ fn a_box_change_that_fails_keeps_the_boxes_the_step_had() {
         })
         .unwrap();
 
-    // The second box has no area, which a stored box never may (ADR 0003).
+    // The second box has no area, which `output::redactions::read` refuses too.
     let refused = writer.write(Msg::Boxes {
         step: 1,
         boxes: vec![[5, 5, 10, 10], [7, 7, 0, 3]],
