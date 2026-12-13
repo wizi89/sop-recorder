@@ -1,5 +1,5 @@
 use reqwest::multipart;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::time::Duration;
 
 use crate::output::step_meta::StepMeta;
@@ -10,14 +10,15 @@ use capture_counts::capture_counts;
 
 const UPLOAD_TIMEOUT_SECS: u64 = 300;
 
-/// One screenshot as it is sent: its step number, the file it came from (for
-/// the part's file name and the sidecar folder), and the bytes to upload, with
-/// the review screen's boxes already burned in (review-redaction D2). The
-/// upload never reads the file again.
+/// One screenshot as it is sent: its step number, the file it came from in a
+/// recording folder (for the sidecar folder; `None` for a recording file), and
+/// the bytes to upload, with the review screen's boxes already burned in
+/// (review-redaction D2). The upload never reads the file again. The part's
+/// file name is built from the step number, `step_NN.png`.
 #[derive(Debug)]
 pub struct UploadScreenshot {
     pub order: u32,
-    pub path: PathBuf,
+    pub path: Option<PathBuf>,
     pub bytes: Vec<u8>,
 }
 
@@ -32,8 +33,8 @@ pub enum Accepted {
     Stream(reqwest::Response),
 }
 
-/// Upload audio + screenshots to the generation endpoint, asking for
-/// asynchronous generation (`Prefer: respond-async`).
+/// Upload audio (the WAV file's bytes) + screenshots to the generation
+/// endpoint, asking for asynchronous generation (`Prefer: respond-async`).
 // ponytail: ten real parameters, not an abstraction waiting to happen.
 #[allow(
     clippy::too_many_arguments,
@@ -41,7 +42,7 @@ pub enum Accepted {
 )]
 pub async fn upload_multipart(
     access_token: &str,
-    audio_path: &Path,
+    audio: &[u8],
     screenshots: &[UploadScreenshot],
     guide_title: &str,
     api_url: Option<&str>,
@@ -62,9 +63,7 @@ pub async fn upload_multipart(
     let mut form = multipart::Form::new();
 
     // Audio file
-    let audio_bytes =
-        std::fs::read(audio_path).map_err(|e| format!("Failed to read audio file: {}", e))?;
-    let audio_part = multipart::Part::bytes(audio_bytes)
+    let audio_part = multipart::Part::bytes(audio.to_vec())
         .file_name("recording.wav")
         .mime_str("audio/wav")
         .map_err(|e| e.to_string())?;
@@ -74,11 +73,7 @@ pub async fn upload_multipart(
     // every attempt sends the same (redacted) bytes.
     for shot in screenshots {
         let field_name = format!("step_{:02}", shot.order);
-        let file_name = shot
-            .path
-            .file_name()
-            .map(|f| f.to_string_lossy().to_string())
-            .unwrap_or_else(|| format!("{}.png", field_name));
+        let file_name = format!("{}.png", field_name);
         let part = multipart::Part::bytes(shot.bytes.clone())
             .file_name(file_name)
             .mime_str("image/png")
@@ -192,7 +187,7 @@ fn is_retryable(error: &str) -> bool {
 )]
 pub async fn upload_with_retry(
     access_token: &str,
-    audio_path: &Path,
+    audio: &[u8],
     screenshots: &[UploadScreenshot],
     guide_title: &str,
     api_url: Option<&str>,
@@ -209,7 +204,7 @@ pub async fn upload_with_retry(
     for attempt in 0..=max_retries {
         match upload_multipart(
             access_token,
-            audio_path,
+            audio,
             screenshots,
             guide_title,
             api_url,
@@ -253,14 +248,17 @@ mod tests {
     use std::net::TcpListener;
     use std::sync::mpsc;
 
+    /// A request as the test server read it: its header lines and its body.
+    type Request = (Vec<String>, Vec<u8>);
+
     /// Answers one request with `status` and `body`, and hands back the
-    /// request's header lines. Reads the whole body first, so the client
+    /// request's header lines and its body. Reads the whole body first, so the client
     /// never sees a reset mid-upload.
     fn serve_once(
         status: &'static str,
         content_type: &'static str,
         body: &'static str,
-    ) -> (String, mpsc::Receiver<Vec<String>>) {
+    ) -> (String, mpsc::Receiver<Request>) {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let addr = listener.local_addr().unwrap();
         let (tx, rx) = mpsc::channel();
@@ -283,7 +281,7 @@ mod tests {
                 .unwrap_or(0);
             let mut sink = vec![0; length];
             reader.read_exact(&mut sink).unwrap();
-            let _ = tx.send(headers);
+            let _ = tx.send((headers, sink));
             let response = format!(
                 "HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
                 body.len()
@@ -294,17 +292,21 @@ mod tests {
     }
 
     async fn upload(url: &str) -> Result<Accepted, String> {
-        let dir = tempfile::tempdir().unwrap();
-        let audio = dir.path().join("recording.wav");
-        std::fs::write(&audio, b"RIFF").unwrap();
-        let shots = [UploadScreenshot {
-            order: 1,
-            path: dir.path().join("step_01.png"),
-            bytes: b"png".to_vec(),
-        }];
+        let shots = [
+            UploadScreenshot {
+                order: 1,
+                path: None,
+                bytes: b"png".to_vec(),
+            },
+            UploadScreenshot {
+                order: 3,
+                path: Some(PathBuf::from("elsewhere/renamed.png")),
+                bytes: b"png".to_vec(),
+            },
+        ];
         upload_multipart(
             "token",
-            &audio,
+            b"RIFF",
             &shots,
             "Rechnung buchen",
             Some(url),
@@ -331,11 +333,33 @@ mod tests {
             matches!(&accepted, Accepted::HandedOff { job_id } if job_id == "job-7"),
             "{accepted:?}"
         );
-        let headers = headers.recv().unwrap();
+        let (headers, _) = headers.recv().unwrap();
         assert!(
             headers.contains(&"prefer: respond-async".to_string()),
             "{headers:?}"
         );
+    }
+
+    /// The parts' file names come from the step numbers, never from a file on
+    /// disk, and the audio part is the bytes given.
+    #[tokio::test]
+    async fn the_parts_are_named_from_the_step_numbers() {
+        let (url, request) = serve_once("202 Accepted", "application/json", r#"{"job_id":"j"}"#);
+
+        upload(&url).await.expect("the upload is accepted");
+
+        let (_, body) = request.recv().unwrap();
+        let body = String::from_utf8_lossy(&body);
+        for part in [
+            r#"name="audio"; filename="recording.wav""#,
+            r#"name="step_01"; filename="step_01.png""#,
+            r#"name="step_03"; filename="step_03.png""#,
+            "\"step_count\":2",
+        ] {
+            assert!(body.contains(part), "{part} in {body}");
+        }
+        assert!(body.contains("\r\n\r\nRIFF\r\n"), "{body}");
+        assert!(!body.contains("renamed"), "{body}");
     }
 
     /// A server that ignores the header streams, as before.

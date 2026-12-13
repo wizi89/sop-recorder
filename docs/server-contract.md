@@ -66,8 +66,8 @@ Source: `src-tauri/src/network/upload.rs:42` (`upload_multipart`). Auth: bearer.
 Parts:
 
 - `audio`: file `recording.wav`, `audio/wav`.
-- `step_NN` (two digits, one per screenshot, `NN` is the step order): `image/png`, file name from the
-  local screenshot. `NN` may skip numbers (a failed capture, or a step deleted on the review screen);
+- `step_NN` (two digits, one per screenshot, `NN` is the step order): `image/png`, file name
+  `step_NN.png`, built from the step number. `NN` may skip numbers (a failed capture, or a step deleted on the review screen);
   the parts are paired with `metadata.steps` in ascending `NN`.
 - `metadata`: JSON text with
   - `guide_title`: string
@@ -144,8 +144,8 @@ with backoff (3 s doubling, capped at 30 s).
 - Status codes: 401 refreshes the token and retries; other non-2xx are retried on the next attempt.
 
 After a `202` the recorder polls this in the background, about an hour per job
-(`src-tauri/src/commands/generate/handoff.rs`), and keeps the job in `job.json` in the recording's
-folder. At the next start it follows every job still `queued` or `processing` there again: a job
+(`src-tauri/src/commands/generate/handoff.rs`, `file_job.rs` for a recording file), and keeps the
+job with the recording: in its recording file, or in `job.json` in a recording folder. At the next start it follows every job still `queued` or `processing` there again: a job
 `GET /generate/incomplete` lists (or every one, when that list fails) for another hour, any other
 with a single call (`src-tauri/src/commands/generate/catch_up.rs`). A job blocked by the PII check answers `failed` with its `error` text; the recorder keeps
 that text in `job.json` and does not parse it.

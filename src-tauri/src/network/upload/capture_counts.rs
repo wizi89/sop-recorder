@@ -41,7 +41,7 @@ pub(super) fn capture_counts(
             // Every screenshot of an upload lives in one `screenshots` folder.
             let dir = screenshots
                 .first()
-                .and_then(|shot| shot.path.parent())
+                .and_then(|shot| shot.path.as_deref()?.parent())
                 .unwrap_or(Path::new("."));
             let orders: Vec<u32> = screenshots.iter().map(|shot| shot.order).collect();
             step_meta::capture_records(dir, &orders)
@@ -98,7 +98,7 @@ mod tests {
             .iter()
             .map(|(order, path)| UploadScreenshot {
                 order: *order,
-                path: path.clone(),
+                path: Some(path.clone()),
                 bytes: Vec::new(),
             })
             .collect()

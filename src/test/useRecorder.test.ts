@@ -93,6 +93,7 @@ describe("useRecorder", () => {
     expect(mockInvoke).toHaveBeenCalledWith("stop_recording");
     expect(mockInvoke).toHaveBeenCalledWith("run_generation", {
       outputDir,
+      recordingId: null,
     });
   });
 

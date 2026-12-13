@@ -31,7 +31,7 @@ pub struct RecordingStep {
 
 /// The recording `id` in `data_dir`, opened only if its file is there:
 /// `store::open` would create a missing one.
-fn open_existing(data_dir: &Path, id: &str) -> Result<rusqlite::Connection, String> {
+pub(crate) fn open_existing(data_dir: &Path, id: &str) -> Result<rusqlite::Connection, String> {
     let path = store::path(data_dir, id).map_err(|e| e.to_string())?;
     if !path.is_file() {
         return Err(GONE.into());
@@ -141,7 +141,7 @@ fn delete_recording_in(data_dir: &Path, id: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn data_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+pub(crate) fn data_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     app.path()
         .app_local_data_dir()
         .map_err(|e| format!("No data folder: {e}"))

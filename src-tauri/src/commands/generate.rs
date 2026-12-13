@@ -5,20 +5,27 @@ use tauri_plugin_store::StoreExt;
 
 use crate::commands::auth::SessionCache;
 use crate::network::{auth as net_auth, export, jobs, sse, upload};
-use crate::output::{pending, step_meta};
+use crate::output::pending;
 use crate::state::{AppState, RecordingStatus};
 
 pub mod catch_up;
+mod file_job;
+mod from_file;
 mod handoff;
 mod inputs;
 mod notify;
 mod redact;
 mod save;
 
-use inputs::{collect_step_screenshots, steps_for_upload};
-
-use redact::build_upload_screenshots;
 pub use redact::REDACTION_REFUSAL;
+
+/// Where Generate reads the recording from.
+enum Source {
+    /// A recording folder in the output folder; the guide is saved into it.
+    Folder(PathBuf),
+    /// A recording file; the guide is saved into its guide folder.
+    File(file_job::FileRecording),
+}
 
 static GENERATING: AtomicBool = AtomicBool::new(false);
 
@@ -35,7 +42,8 @@ pub enum GenerationOutcome {
 
 #[tauri::command]
 pub async fn run_generation(
-    output_dir: String,
+    output_dir: Option<String>,
+    recording_id: Option<String>,
     app: tauri::AppHandle,
     session: State<'_, SessionCache>,
     state: State<'_, AppState>,
@@ -46,7 +54,7 @@ pub async fn run_generation(
     }
 
     crate::error_reports::set_phase(crate::error_reports::Phase::Processing);
-    let result = run_generation_inner(output_dir, app, session, state.clone()).await;
+    let result = run_generation_inner(output_dir, recording_id, app, session, state.clone()).await;
     GENERATING.store(false, Ordering::SeqCst);
     if result.is_err() {
         // Here rather than at each early return, so a new one cannot forget
@@ -80,13 +88,12 @@ fn web_base(app: &tauri::AppHandle) -> &'static str {
 }
 
 async fn run_generation_inner(
-    output_dir: String,
+    output_dir: Option<String>,
+    recording_id: Option<String>,
     app: tauri::AppHandle,
     session: State<'_, SessionCache>,
     state: State<'_, AppState>,
 ) -> Result<GenerationOutcome, String> {
-    let output_path = PathBuf::from(&output_dir);
-
     // Wait for any in-flight screenshot captures to finish
     let in_flight = state
         .in_flight_captures
@@ -144,54 +151,21 @@ async fn run_generation_inner(
         }
     };
 
-    // Collect audio + screenshot paths
-    let audio_path = output_path.join("recording.wav");
-    if !audio_path.exists() {
-        return Err("Audio file not found".into());
-    }
-
-    let screenshots_dir = output_path.join("screenshots");
-    let screenshot_paths = collect_step_screenshots(&screenshots_dir)?;
-
-    log::info!(
-        "generate: {} screenshot(s) from {} (steps {:?}..{:?})",
-        screenshot_paths.len(),
-        screenshots_dir.display(),
-        screenshot_paths.first().map(|(n, _)| *n),
-        screenshot_paths.last().map(|(n, _)| *n),
-    );
-
-    if screenshot_paths.is_empty() {
-        return Err("No screenshots found".into());
-    }
-
-    // Get guide title from pending.json or dirname
-    let guide_title = pending::read_pending(&output_path)
-        .and_then(|meta| {
-            meta.get("guide_title")
-                .and_then(|v| v.as_str())
-                .map(String::from)
-        })
-        .unwrap_or_else(|| {
-            output_path
-                .file_name()
-                .map(|n| n.to_string_lossy().to_string())
-                .unwrap_or_else(|| "SOP".to_string())
-        });
-
-    // Read per-step sidecar JSONs alongside the PNGs. The server pairs these to
-    // the screenshots positionally and only when the two lengths agree, so a
-    // divergence (a PNG deleted by hand, a sidecar that failed to write) has to
-    // drop the array rather than ship a misaligned one: every step after the
-    // divergence would otherwise be described against the wrong image.
-    //
-    // Both sides survive gaps now, so the ordinary failed-capture case keeps
-    // its alignment instead of losing the recording's narration.
-    let step_metas = step_meta::read_all(&screenshots_dir);
-    let steps_arg = steps_for_upload(&step_metas, screenshot_paths.len());
-
-    // The bytes to upload, boxes burned in, built once for every attempt.
-    let upload_screenshots = build_upload_screenshots(&screenshots_dir, &screenshot_paths)?;
+    let source = match &recording_id {
+        Some(id) => Source::File(file_job::FileRecording {
+            data_dir: super::review_file::data_dir(&app)?,
+            id: id.clone(),
+            output_dir: super::recording::get_output_dir(&app),
+        }),
+        None => Source::Folder(PathBuf::from(output_dir.ok_or("No recording folder")?)),
+    };
+    let inputs = match &source {
+        Source::Folder(dir) => inputs::from_folder(dir)?,
+        Source::File(rec) => from_file::inputs(&rec.data_dir, &rec.id)?,
+    };
+    let guide_title = inputs.title.clone();
+    let steps_arg = inputs.steps.as_deref();
+    let upload_screenshots = &inputs.screenshots;
 
     // Read skip_pii_check setting
     let skip_pii_check = app
@@ -236,8 +210,8 @@ async fn run_generation_inner(
     // server-side revocation, and network-blip-during-refresh scenarios.
     let accepted = match upload::upload_with_retry(
         &access_token,
-        &audio_path,
-        &upload_screenshots,
+        &inputs.audio,
+        upload_screenshots,
         &guide_title,
         api_url.as_deref(),
         3,
@@ -277,8 +251,8 @@ async fn run_generation_inner(
 
             upload::upload_with_retry(
                 &fresh_token,
-                &audio_path,
-                &upload_screenshots,
+                &inputs.audio,
+                upload_screenshots,
                 &guide_title,
                 api_url.as_deref(),
                 1, // single retry -- if this also fails, give up
@@ -308,15 +282,20 @@ async fn run_generation_inner(
 
     let response = match accepted {
         upload::Accepted::HandedOff { job_id } => {
-            handoff::hand_off(
-                &output_path,
-                job_id,
-                &guide_title,
-                access_token,
-                api_url,
-                api_base,
-                web_base(&app),
-            );
+            match source {
+                Source::Folder(dir) => handoff::hand_off(
+                    &dir,
+                    job_id,
+                    &guide_title,
+                    access_token,
+                    api_url,
+                    api_base,
+                    web_base(&app),
+                ),
+                Source::File(rec) => {
+                    file_job::hand_off(rec, job_id, access_token, api_url, api_base, web_base(&app))
+                }
+            }
             *state
                 .recording_status
                 .lock()
@@ -368,14 +347,37 @@ async fn run_generation_inner(
             message: "PDF wird heruntergeladen...".into(),
         },
     );
-    let (token, url, dir) = (&access_token, api_url.as_deref(), &output_path);
-    save::save_result(&result, &output_path, |pdf_url| async move {
-        export::download_pdf(token, &pdf_url, url, api_base, dir).await
-    })
-    .await?;
-
-    // Clear pending marker
-    pending::clear_pending(&output_path);
+    let (token, url) = (&access_token, api_url.as_deref());
+    match &source {
+        Source::Folder(dir) => {
+            save::save_result(&result, dir, |pdf_url| async move {
+                export::download_pdf(token, &pdf_url, url, api_base, dir).await
+            })
+            .await?;
+            pending::clear_pending(dir);
+        }
+        Source::File(rec) => {
+            // The stream's job, recorded and ended as a handed-off one is, so
+            // the recording counts as generated and its guide folder is kept.
+            let job_id = result
+                .job_id
+                .clone()
+                .or(captured_job_id)
+                .unwrap_or_default();
+            file_job::record_job(rec, &job_id);
+            let fetch_pdf = |pdf_url: String, folder: PathBuf| async move {
+                export::download_pdf(token, &pdf_url, url, api_base, &folder).await
+            };
+            if file_job::finish_job(rec, &job_id, Ok(result), "", fetch_pdf)
+                .await
+                .is_none()
+            {
+                return Err(
+                    "Die Anleitung ist fertig, konnte aber nicht gespeichert werden.".into(),
+                );
+            }
+        }
+    }
 
     *state
         .recording_status

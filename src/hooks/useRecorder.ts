@@ -184,68 +184,80 @@ export function useRecorder() {
    * Reads outputDir via a ref rather than via closure so the latest value
    * is visible even across the async boundary.
    */
-  // Shared generation runner: invoke the pipeline against `dir` and walk the
-  // post-generation state machine (done / error / pii_blocked / rate_limited).
+  // Shared generation runner: invoke the pipeline against `dir`, or the
+  // recording file `recordingId`, and walk the post-generation state machine
+  // (done / error / pii_blocked / rate_limited).
   // Reused by confirmGeneration (review screen) and generateFromDir (dev).
-  const runAgainst = useCallback(async (dir: string) => {
-    if (generatingRef.current) return;
-    outputDirRef.current = dir;
-    setState((s) => ({
-      ...s,
-      outputDir: dir,
-      recordingId: null,
-      status: "processing" as const,
-      statusMessage: "",
-      error: null,
-      reviewError: null,
-    }));
-    generatingRef.current = true;
-    try {
-      const outcome = await runGeneration(dir);
-      if (outcome === "handed_off") {
-        // The guide is saved into the folder when the job ends; the user
-        // goes on now. No folder is kept for retry: it is on the server.
-        outputDirRef.current = null;
-        setState((s) => ({
-          ...s,
-          status: "idle" as const,
-          outputDir: null,
-          recordingId: null,
-          statusMessage: "handed_off",
-        }));
-        return;
+  const runAgainst = useCallback(
+    async (dir: string | null, recordingId: string | null = null) => {
+      if (generatingRef.current) return;
+      outputDirRef.current = dir;
+      recordingIdRef.current = recordingId;
+      setState((s) => ({
+        ...s,
+        outputDir: dir,
+        recordingId,
+        status: "processing" as const,
+        statusMessage: "",
+        error: null,
+        reviewError: null,
+      }));
+      generatingRef.current = true;
+      try {
+        const outcome = await runGeneration(dir, recordingId);
+        if (outcome === "handed_off") {
+          // The guide is saved into the folder when the job ends; the user
+          // goes on now. No folder is kept for retry: it is on the server.
+          outputDirRef.current = null;
+          setState((s) => ({
+            ...s,
+            status: "idle" as const,
+            outputDir: null,
+            recordingId: null,
+            statusMessage: "handed_off",
+          }));
+          return;
+        }
+        setState((s) => ({ ...s, status: "done" as const, statusMessage: "" }));
+      } catch (e) {
+        const msg = String(e);
+        setState((s) => {
+          if (s.status === "pii_blocked") return s;
+          const refused = msg.indexOf(REDACTION_REFUSAL);
+          if (refused >= 0) {
+            return {
+              ...s,
+              status: "review" as const,
+              error: null,
+              reviewError: msg.slice(refused + REDACTION_REFUSAL.length),
+            };
+          }
+          const rl = parseRateLimit(msg);
+          if (rl) {
+            return {
+              ...s,
+              status: "rate_limited" as const,
+              error: null,
+              rateLimit: rl,
+            };
+          }
+          return {
+            ...s,
+            status: "error" as const,
+            error: msg,
+            errorJobId: null,
+          };
+        });
+      } finally {
+        generatingRef.current = false;
       }
-      setState((s) => ({ ...s, status: "done" as const, statusMessage: "" }));
-    } catch (e) {
-      const msg = String(e);
-      setState((s) => {
-        if (s.status === "pii_blocked") return s;
-        const refused = msg.indexOf(REDACTION_REFUSAL);
-        if (refused >= 0) {
-          return {
-            ...s,
-            status: "review" as const,
-            error: null,
-            reviewError: msg.slice(refused + REDACTION_REFUSAL.length),
-          };
-        }
-        const rl = parseRateLimit(msg);
-        if (rl) {
-          return {
-            ...s,
-            status: "rate_limited" as const,
-            error: null,
-            rateLimit: rl,
-          };
-        }
-        return { ...s, status: "error" as const, error: msg, errorJobId: null };
-      });
-    } finally {
-      generatingRef.current = false;
-    }
-  }, []);
+    },
+    [],
+  );
 
   const confirmGeneration = useCallback(async () => {
+    const recordingId = recordingIdRef.current;
+    if (recordingId) return runAgainst(null, recordingId);
     const currentOutputDir = outputDirRef.current;
     if (!currentOutputDir) return;
     await runAgainst(currentOutputDir);
