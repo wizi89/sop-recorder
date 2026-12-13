@@ -15,12 +15,14 @@ const ID = "0b8e7a52-6d1f-4c3e-9a2b-5f4d3c2b1a09";
 let steps: number[];
 let stored: Record<string, number[][]>;
 let unreadable: string | null;
+let deleteFails: boolean;
 const calls: Array<[string, unknown]> = [];
 
 beforeEach(() => {
   steps = [1, 2, 4];
   stored = {};
   unreadable = null;
+  deleteFails = false;
   calls.length = 0;
   global.URL.createObjectURL = vi.fn(() => "blob:fake");
   global.URL.revokeObjectURL = vi.fn();
@@ -58,6 +60,7 @@ beforeEach(() => {
       case "delete_recording_step":
         steps = steps.filter((n) => n !== a.step);
         delete stored[a.step];
+        if (deleteFails) throw "database is locked";
         return;
       case "reset_recording_boxes":
         unreadable = null;
@@ -136,7 +139,12 @@ describe("review screen on a recording file", () => {
     expect(
       screen.getByText(/Nicht aufgenommen: Setup Tool X/),
     ).toBeInTheDocument();
-    expect(calls).toContainEqual(["recording_steps", { recordingId: ID }]);
+    for (const cmd of [
+      "recording_steps",
+      "recording_boxes",
+      "recording_unrecorded",
+    ])
+      expect(calls).toContainEqual([cmd, { recordingId: ID }]);
     expect(calls).toContainEqual([
       "recording_screenshot",
       { recordingId: ID, step: 4 },
@@ -177,6 +185,23 @@ describe("review screen on a recording file", () => {
       "delete_recording_step",
       { recordingId: ID, step: 2 },
     ]);
+  });
+
+  it("after a failed delete, the file decides which steps are left", async () => {
+    deleteFails = true;
+    await renderReview();
+    await openStep(2);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Schritt löschen" }));
+    await user.click(screen.getByRole("button", { name: "Löschen" }));
+    await waitFor(() =>
+      expect(
+        screen.getByText(/Schritt 2 konnte nicht gelöscht werden/),
+      ).toBeInTheDocument(),
+    );
+    // The step is gone from the file, so the resync drops it from the strip.
+    await waitFor(() => expect(screen.queryByText("Schritt 2")).toBeNull());
+    expect(screen.getByText("Schritt 4")).toBeInTheDocument();
   });
 
   it("resets unreadable boxes in the file", async () => {
