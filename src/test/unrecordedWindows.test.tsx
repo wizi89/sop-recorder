@@ -131,7 +131,7 @@ function renderReview() {
   const onConfirm = vi.fn();
   render(
     <ReviewScreen
-      outputDir="/tmp"
+      recording={{ kind: "folder", path: "/tmp" }}
       captureCount={shots.length}
       elapsedSec={10}
       onConfirm={onConfirm}

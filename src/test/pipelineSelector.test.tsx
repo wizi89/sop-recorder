@@ -67,7 +67,7 @@ function mockCommands(
 }
 
 const defaults = {
-  outputDir: "/tmp/session",
+  recording: { kind: "folder", path: "/tmp/session" } as const,
   captureCount: 1,
   elapsedSec: 30,
   onConfirm: vi.fn(),

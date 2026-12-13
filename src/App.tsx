@@ -466,6 +466,7 @@ function MainApp() {
           rateLimit={recorder.rateLimit}
           quota={quotaHook.quota}
           outputDir={recorder.outputDir}
+          recordingId={recorder.recordingId}
           skipPiiCheck={skipPiiCheck}
           failedCaptures={recorder.failedCaptures}
           reviewError={recorder.reviewError}

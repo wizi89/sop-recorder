@@ -6,6 +6,7 @@ import {
   discardRecording,
   REDACTION_REFUSAL,
 } from "../lib/tauri";
+import { deleteRecording } from "../lib/recordingFile";
 import { t } from "../i18n";
 import {
   parseRateLimit,
@@ -27,6 +28,8 @@ interface RecorderState {
   status: RecorderStatus;
   statusMessage: string;
   outputDir: string | null;
+  /** The recording file on the review screen (ADR-0007); `outputDir` is then null. */
+  recordingId: string | null;
   /// Captures that failed during the recording just stopped. Surfaced on the
   /// review screen so a recording that lost steps is never presented as whole.
   failedCaptures: number;
@@ -48,6 +51,7 @@ export function useRecorder() {
     status: "idle",
     statusMessage: "",
     outputDir: null,
+    recordingId: null,
     failedCaptures: 0,
     error: null,
     errorJobId: null,
@@ -65,6 +69,10 @@ export function useRecorder() {
   useEffect(() => {
     outputDirRef.current = state.outputDir;
   }, [state.outputDir]);
+  const recordingIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    recordingIdRef.current = state.recordingId;
+  }, [state.recordingId]);
 
   const start = useCallback(async () => {
     startingRef.current = true;
@@ -74,6 +82,7 @@ export function useRecorder() {
         status: "recording",
         statusMessage: "",
         outputDir: null,
+        recordingId: null,
         failedCaptures: 0,
         error: null,
         errorJobId: null,
@@ -86,6 +95,7 @@ export function useRecorder() {
         status: "error",
         statusMessage: "",
         outputDir: null,
+        recordingId: null,
         failedCaptures: 0,
         error: String(e),
         errorJobId: null,
@@ -134,21 +144,12 @@ export function useRecorder() {
         failed_captures: failedCaptures,
         recording_id: recordingId,
       } = await stopRecording();
-      if (recordingId) {
-        // The review screen does not read the recording file yet.
-        setState((s) => ({
-          ...s,
-          status: "idle",
-          outputDir: null,
-          failedCaptures: 0,
-          statusMessage: "",
-        }));
-        return;
-      }
       setState((s) => ({
         ...s,
         status: "review",
-        outputDir,
+        // A recording file has no folder: `output_dir` was never created.
+        outputDir: recordingId ? null : outputDir,
+        recordingId: recordingId ?? null,
         failedCaptures,
         reviewError: null,
         statusMessage: "",
@@ -192,6 +193,7 @@ export function useRecorder() {
     setState((s) => ({
       ...s,
       outputDir: dir,
+      recordingId: null,
       status: "processing" as const,
       statusMessage: "",
       error: null,
@@ -208,6 +210,7 @@ export function useRecorder() {
           ...s,
           status: "idle" as const,
           outputDir: null,
+          recordingId: null,
           statusMessage: "handed_off",
         }));
         return;
@@ -264,6 +267,7 @@ export function useRecorder() {
       ...s,
       status: "review" as const,
       outputDir: dir,
+      recordingId: null,
       reviewError: null,
       // A folder from disk carries no capture failures of its own; without
       // this the previous session's count would be shown against it.
@@ -278,16 +282,20 @@ export function useRecorder() {
 
   /**
    * Cancel from the review screen: discard the captured session and return
-   * to idle. The recording dir is left on disk (future cleanup tracked in
-   * memory: future_cancel_cleanup.md), but is no longer offered at startup.
+   * to idle. A recording file is deleted for good. A recording dir is left on
+   * disk (future cleanup tracked in memory: future_cancel_cleanup.md), but is
+   * no longer offered at startup.
    */
   const cancelFromReview = useCallback(() => {
-    if (outputDirRef.current)
+    if (recordingIdRef.current)
+      void deleteRecording(recordingIdRef.current).catch(() => {});
+    else if (outputDirRef.current)
       void discardRecording(outputDirRef.current).catch(() => {});
     setState({
       status: "idle",
       statusMessage: "",
       outputDir: null,
+      recordingId: null,
       failedCaptures: 0,
       error: null,
       errorJobId: null,
@@ -311,6 +319,7 @@ export function useRecorder() {
       status: "idle",
       statusMessage: "",
       outputDir: null,
+      recordingId: null,
       failedCaptures: 0,
       error: null,
       errorJobId: null,
@@ -325,6 +334,7 @@ export function useRecorder() {
       status: "idle",
       statusMessage: "",
       outputDir: null,
+      recordingId: null,
       failedCaptures: 0,
       error: null,
       errorJobId: null,

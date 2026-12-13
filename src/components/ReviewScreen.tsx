@@ -1,14 +1,9 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { useTranslation } from "../hooks/useTranslation";
-import {
-  deleteStep,
-  listSessionScreenshots,
-  loadRedactions,
-  resetRedactions,
-  saveRedactions,
-  type RedactionBox,
-} from "../lib/tauri";
+import type { RedactionBox } from "../lib/tauri";
+import type { RecordingRef } from "../lib/recordingFile";
 import { useReviewLoad } from "./review/useReviewLoad";
+import { recordingKey, reviewSource } from "./review/reviewSource";
 import { StepEditor, boxKey, hasBox, type Thumb } from "./StepEditor";
 import { ReviewThumb } from "./ReviewThumb";
 import { LimboCard, limboApps } from "./Limbo";
@@ -17,7 +12,7 @@ import { formatElapsed } from "../hooks/useElapsedTime";
 import { PipelineSelector } from "./PipelineSelector";
 
 interface ReviewScreenProps {
-  outputDir: string;
+  recording: RecordingRef;
   /** Count captured during the recording (from the live telemetry hook). */
   captureCount: number;
   /**
@@ -49,7 +44,7 @@ function toBoxesByStep(
 }
 
 export function ReviewScreen({
-  outputDir,
+  recording,
   captureCount,
   elapsedSec,
   failedCaptures = 0,
@@ -92,7 +87,10 @@ export function ReviewScreen({
     Record<number, { w: number; h: number }>
   >({});
 
-  const { loading, error } = useReviewLoad(outputDir, (load) => {
+  const key = recordingKey(recording);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `key` is the recording
+  const source = useMemo(() => reviewSource(recording), [key]);
+  const { loading, error } = useReviewLoad(source, key, (load) => {
     const boxes = toBoxesByStep(load.loaded.steps);
     setThumbs(load.thumbs);
     setOpenedWith(load.thumbs.length);
@@ -117,7 +115,7 @@ export function ReviewScreen({
     (step: number, list: RedactionBox[]) => {
       enqueue(async () => {
         try {
-          const now = await saveRedactions(outputDir, step, list);
+          const now = await source.saveBoxes(step, list);
           setStored((s) => ({ ...s, [step]: now }));
           setFailedSaves((f) => {
             const { [step]: _, ...rest } = f;
@@ -128,7 +126,7 @@ export function ReviewScreen({
         }
       });
     },
-    [enqueue, outputDir],
+    [enqueue, source],
   );
 
   /** `change` gets the latest list, not this render's, so no change is lost. */
@@ -147,26 +145,24 @@ export function ReviewScreen({
   /** After a delete failed, the disk decides what is left (D5). */
   const resync = useCallback(async () => {
     try {
-      const present = new Set(
-        (await listSessionScreenshots(outputDir)).map((s) => s.step),
-      );
+      const present = new Set(await source.presentSteps());
       const gone = thumbsRef.current.filter((x) => !present.has(x.step)).length;
       setThumbs((ts) => ts.filter((x) => present.has(x.step)));
       setDeletedCount((n) => n + gone);
-      const loaded = await loadRedactions(outputDir);
+      const loaded = await source.boxes();
       setLeftovers(loaded.leftover_steps ?? []);
       setUnreadable(loaded.unreadable ?? null);
       setRefusalCleared(true);
     } catch (e) {
       setOpError(String(e));
     }
-  }, [outputDir]);
+  }, [source]);
 
   const removeStep = useCallback(
     (step: number) => {
       enqueue(async () => {
         try {
-          await deleteStep(outputDir, step);
+          await source.deleteStep(step);
           setOpError(null);
           setRefusalCleared(true);
           if (thumbsRef.current.some((x) => x.step === step)) {
@@ -191,30 +187,32 @@ export function ReviewScreen({
         }
       });
     },
-    [enqueue, outputDir, resync, t],
+    [enqueue, source, resync, t],
   );
 
   const reset = useCallback(() => {
     enqueue(async () => {
       try {
-        await resetRedactions(outputDir);
+        await source.resetBoxes();
         setStored({});
         setDesired({});
         setFailedSaves({});
         setOpError(null);
         setRefusalCleared(true);
-        const loaded = await loadRedactions(outputDir);
+        const loaded = await source.boxes();
         setLeftovers(loaded.leftover_steps ?? []);
         setUnreadable(loaded.unreadable ?? null);
       } catch (e) {
         setOpError(t("review.reset_failed", { error: String(e) }));
       }
     });
-  }, [enqueue, outputDir, t]);
+  }, [enqueue, source, t]);
 
   const markedCount = thumbs.filter((thumb) => thumb.marked).length;
   const failedSteps = Object.keys(failedSaves).map(Number);
   const blocked =
+    // Generate from a recording file comes with its own ticket (#179).
+    recording.kind === "file" ||
     loading ||
     error !== null ||
     thumbs.length === 0 ||

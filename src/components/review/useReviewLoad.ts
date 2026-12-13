@@ -1,13 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import {
-  listCaptureRecords,
-  listSessionScreenshots,
-  loadRedactions,
-  loadUnrecorded,
-  readScreenshotBytes,
-  type LoadedRedactions,
-  type StepCaptureRecord,
-} from "../../lib/tauri";
+import type { LoadedRedactions } from "../../lib/tauri";
+import type { RecordingStep } from "../../lib/recordingFile";
+import type { ReviewSource } from "./reviewSource";
 import type { UnrecordedVisit } from "../../lib/limbos";
 import type { Thumb } from "../StepEditor";
 
@@ -26,7 +20,7 @@ export interface ReviewLoad {
  * determined, the window list was partial (masking on or off), or the step
  * carries no record of how it was captured.
  */
-export function needsReview(record: StepCaptureRecord | undefined): boolean {
+export function needsReview(record: RecordingStep | undefined): boolean {
   if (!record) return true;
   return (
     record.password_check === "flagged" ||
@@ -37,9 +31,13 @@ export function needsReview(record: StepCaptureRecord | undefined): boolean {
   );
 }
 
-/** Reads the recording once per `outputDir` and hands it to `onLoaded`. */
+/**
+ * Reads the recording once per `recordingKey` and hands it to `onLoaded`.
+ * `source` must be the source of that recording.
+ */
 export function useReviewLoad(
-  outputDir: string,
+  source: ReviewSource,
+  recordingKey: string,
   onLoaded: (load: ReviewLoad) => void,
 ) {
   const [loading, setLoading] = useState(true);
@@ -53,36 +51,20 @@ export function useReviewLoad(
 
     (async () => {
       try {
-        // The records list every screenshot, so they are also the list of
-        // paths. Only if they cannot be read is the folder listed on its own,
-        // and then every step is marked: no record is never read as safe.
-        let shots: Array<{
-          step: number;
-          path: string;
-          record?: StepCaptureRecord;
-        }>;
-        try {
-          shots = (await listCaptureRecords(outputDir)).map((record) => ({
-            step: record.step,
-            path: record.path,
-            record,
-          }));
-        } catch {
-          shots = await listSessionScreenshots(outputDir);
-        }
-        const loaded = await loadRedactions(outputDir);
+        const shots = await source.shots();
+        const loaded = await source.boxes();
         // Informational only: a file that cannot be read shows no limbos
         // rather than keeping the user from their steps.
-        const unrecorded =
-          (await loadUnrecorded(outputDir).catch(() => [])) ?? [];
+        const unrecorded = (await source.unrecorded().catch(() => [])) ?? [];
         // Read each file's bytes and wrap in a Blob URL for display.
         const entries = await Promise.all(
-          shots.map(async ({ step, path, record }) => {
-            const bytes = await readScreenshotBytes(path);
+          shots.map(async (shot) => {
+            const { step, key, record } = shot;
+            const bytes = await source.screenshot(shot);
             const blob = new Blob([bytes], { type: "image/png" });
             const url = URL.createObjectURL(blob);
             createdUrls.push(url);
-            return { step, path, url, marked: needsReview(record) };
+            return { step, path: key, url, marked: needsReview(record) };
           }),
         );
         if (cancelled) {
@@ -110,7 +92,9 @@ export function useReviewLoad(
       // Revoke blob URLs to free memory on unmount.
       createdUrls.forEach((u) => URL.revokeObjectURL(u));
     };
-  }, [outputDir]);
+    // `source` is rebuilt every render; the recording it reads is the key.
+    // biome-ignore lint/correctness/useExhaustiveDependencies: see above
+  }, [recordingKey]);
 
   return { loading, error };
 }
