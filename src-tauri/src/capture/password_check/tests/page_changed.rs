@@ -260,3 +260,25 @@ fn a_result_filed_late_sorts_before_a_later_completion() {
     );
     assert_eq!(entry.fields_at(now), vec![NEW]);
 }
+
+/// Deep review of #188: a result filed late, older than every kept
+/// completion, is not evicted on arrival. A step triggered after it but
+/// before the newer (empty) queries still masks the field it found.
+#[test]
+fn a_result_filed_late_is_not_evicted_on_arrival() {
+    let now = Instant::now();
+    let found_at = now - Duration::from_millis(500);
+    let trigger = now - Duration::from_millis(400);
+    let mut entry = Entry::default();
+    for i in 0..KEPT_COMPLETIONS as u64 {
+        entry.record(
+            now - Duration::from_millis(300 - i),
+            vec![],
+            KEPT_COMPLETIONS,
+        );
+    }
+    entry.record(found_at, vec![FIELD], KEPT_COMPLETIONS);
+    assert_eq!(entry.completions.len(), KEPT_COMPLETIONS);
+    assert_eq!(entry.completions[0], (found_at, vec![FIELD]));
+    assert_eq!(entry.fields_at(trigger), vec![FIELD]);
+}
