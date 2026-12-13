@@ -114,7 +114,7 @@ Source: `src-tauri/src/network/sse.rs:88-149` (`consume_sse_stream`). Events are
 |-------------------|------------------------------------------------------------|---------------|
 | `status`          | `{"message": string}` or plain text; `{"type": "heartbeat", ...}` | Shows the message; heartbeats are skipped. |
 | `job_id`          | `{"job_id": string}`                                       | Remembered, so a dropped stream can be resumed by polling `GET /generate/{job_id}/result`. |
-| `result`          | `{"enriched": [object], "markdown": string, "job_id"?: string, "pdf_url"?: string}` | The final result. |
+| `result`          | `{"enriched": [object], "markdown": string, "job_id"?: string, "pdf_url"?: string}` | The final result. For a recording file, every link in `markdown` whose file name is `step_NN.png` (any directory or host) is rewritten to `bilder/step_NN.png` in the guide folder; other links stay. |
 | `pii_blocked`     | `{"findings": any}`                                        | Passed to the UI; ends the stream. |
 | `error`           | `{"message": string, "job_id"?: string}` or plain text     | Ends the stream with that message. |
 | `resume_resubmit` | `{"job_id": string, "message": string}`                    | Passed to the UI. |
