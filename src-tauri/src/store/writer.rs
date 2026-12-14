@@ -49,6 +49,8 @@ pub enum Msg {
         generated: bool,
     },
     GuideFolder(String),
+    /// The upload key of a new send, written before its first request.
+    UploadKey(String),
 }
 
 type Reply = mpsc::Sender<Result<(), Error>>;
@@ -111,8 +113,8 @@ fn apply(conn: &mut Connection, msg: Msg) -> Result<(), Error> {
         Msg::Start(r) => {
             tx.execute(
                 "INSERT INTO recording (one, id, title, started_at, stopped_at, capture_settings,
-                                        state, generated, guide_folder)
-                 VALUES (1, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                                        state, generated, guide_folder, upload_key)
+                 VALUES (1, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
                 params![
                     r.id,
                     r.title,
@@ -121,7 +123,8 @@ fn apply(conn: &mut Connection, msg: Msg) -> Result<(), Error> {
                     r.capture_settings,
                     to_text(&r.state),
                     r.generated,
-                    r.guide_folder
+                    r.guide_folder,
+                    r.upload_key
                 ],
             )?;
         }
@@ -194,14 +197,17 @@ fn apply(conn: &mut Connection, msg: Msg) -> Result<(), Error> {
                     params![step, x, y, w, h],
                 )?;
             }
+            clear_upload_key(&tx)?;
         }
         Msg::ResetBoxes => {
             tx.execute("DELETE FROM redaction", [])?;
+            clear_upload_key(&tx)?;
         }
         Msg::DeleteStep(number) => {
             if tx.execute("DELETE FROM step WHERE number = ?1", params![number])? == 0 {
                 return Err(Error::NoStep);
             }
+            clear_upload_key(&tx)?;
         }
         Msg::Job(job) => {
             tx.execute(
@@ -238,14 +244,29 @@ fn apply(conn: &mut Connection, msg: Msg) -> Result<(), Error> {
             if generated {
                 update_recording(&tx, "UPDATE recording SET generated = 1", [])?;
             }
+            // The send's job completed or failed: a send after this one is a
+            // new one. A job that ends still processing keeps the key.
+            if state != JobState::Processing {
+                update_recording(&tx, "UPDATE recording SET upload_key = NULL", [])?;
+            }
         }
         Msg::GuideFolder(folder) => update_recording(
             &tx,
             "UPDATE recording SET guide_folder = ?1",
             params![folder],
         )?,
+        Msg::UploadKey(key) => {
+            update_recording(&tx, "UPDATE recording SET upload_key = ?1", params![key])?
+        }
     }
     tx.commit()?;
+    Ok(())
+}
+
+/// What is sent changed (a redaction, a deleted step): the next send is a new
+/// one, so the server cannot answer it with a job made from the old content.
+fn clear_upload_key(tx: &Transaction) -> Result<(), Error> {
+    tx.execute("UPDATE recording SET upload_key = NULL", [])?;
     Ok(())
 }
 

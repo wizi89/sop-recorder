@@ -13,7 +13,7 @@ pub fn recording(conn: &Connection) -> Result<Option<Recording>, Error> {
     let row = conn
         .query_row(
             "SELECT id, title, started_at, stopped_at, capture_settings, state, generated,
-                    guide_folder
+                    guide_folder, upload_key
              FROM recording",
             [],
             |r| {
@@ -26,6 +26,7 @@ pub fn recording(conn: &Connection) -> Result<Option<Recording>, Error> {
                     state: from_text(5, r.get(5)?)?,
                     generated: r.get(6)?,
                     guide_folder: r.get(7)?,
+                    upload_key: r.get(8)?,
                 })
             },
         )
