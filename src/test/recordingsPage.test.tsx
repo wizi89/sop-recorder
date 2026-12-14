@@ -408,6 +408,10 @@ describe("the Aufnahmen page", () => {
 
         const alert = await within(dialog).findByRole("alert");
         expect(alert.textContent).toBe(shown);
+        // The user can cancel again, or try once more.
+        expect(
+          within(dialog).getByRole("button", { name: "Abbrechen" }),
+        ).toBeEnabled();
         expect(warn).toHaveBeenCalledWith("Aufnahme nicht gelöscht:", raw);
       } finally {
         warn.mockRestore();
