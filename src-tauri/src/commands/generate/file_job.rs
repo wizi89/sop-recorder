@@ -235,14 +235,14 @@ where
     Fut: Future<Output = Result<export::PdfOutcome, String>>,
 {
     let title = markdown::title(&result.markdown).unwrap_or_else(|| recording.title.clone());
-    let (folder, new) = guide_folder::resolve(
+    let (folder, changed) = guide_folder::resolve(
         &rec.output_dir,
         recording.guide_folder.as_deref(),
         &recording.started_at,
         &title,
     )
     .map_err(|e| format!("no guide folder in {}: {e}", rec.output_dir.display()))?;
-    if new {
+    if changed {
         write(rec, Msg::GuideFolder(folder.to_string_lossy().into_owned()))?;
     }
     bilder::write(

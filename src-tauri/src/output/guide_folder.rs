@@ -104,7 +104,7 @@ fn renamed(
     match rename(&folder, &to) {
         Ok(()) => (to, true),
         Err(e) => {
-            log::warn!("guide folder {} not renamed: {e}", folder.display());
+            log::warn!("guide folder not renamed, keeping the old name: {e}");
             (folder, false)
         }
     }
