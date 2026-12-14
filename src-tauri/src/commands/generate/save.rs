@@ -1,4 +1,5 @@
-//! Saving a finished guide into its recording folder.
+//! Saving a finished guide into its guide folder, or into an old recording
+//! folder whose job was handed off before the update.
 
 use std::future::Future;
 use std::path::Path;

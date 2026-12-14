@@ -45,8 +45,8 @@ pub(super) fn follow(
 
 /// Save what a job ended in. `completed`: the guide's files go into `dir`
 /// and the job is `completed`. `failed`: the server's text is kept. Nothing
-/// else in the folder is touched. A job that may still be running is left as it is. Gives the
-/// notification for a job that ended here.
+/// else in the folder is touched. A job that may still be running is left as
+/// it is. Gives the notification for a job that ended here.
 pub(super) async fn finish_job<F, Fut>(
     dir: &Path,
     job_id: &str,
