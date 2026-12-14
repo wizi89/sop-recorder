@@ -69,6 +69,14 @@ export async function deleteRecording(id: string): Promise<void> {
   return invoke("delete_recording", { recordingId: id });
 }
 
+/** The recording file on the main window's review screen, or null once it
+ *  closed; the backend then refuses its deletion. */
+export async function setRecordingUnderReview(
+  id: string | null,
+): Promise<void> {
+  return invoke("set_recording_under_review", { recordingId: id });
+}
+
 /** Where a recording stands on the recordings screen; shown through `t()`. */
 export type RecordingListState = "not_sent" | "processing" | "failed" | "done";
 

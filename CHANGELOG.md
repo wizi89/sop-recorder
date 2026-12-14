@@ -22,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Einstellungen is one larger window with a sidebar and four pages: "Aufnahme" (Aufnahmebereich, Passwortfelder schwärzen, In Screenshots ausblenden), "Datenschutz" (PII-Prüfung, Fehlerberichte), "Allgemein" (Anleitungsverzeichnis, Dunkler Modus, Beta-Versionen, Protokollverzeichnis) and, where these settings were shown before, "Erweitert". "Speichern" saves the changes from every page at once. The sidebar works with the arrow keys too.
 - The title bars of the recorder windows follow the light or dark look.
 - The review screen now says "(eventuell auch der Klick danach)" after the names of programs that could not be recorded: the step after such a program may be missing, but when you leave it with Alt+Tab, that step is recorded.
+- A recording that is open on the review screen, or being sent from it, can no longer be deleted from another window; "Verwerfen" on the review screen still deletes it.
 
 ### Fixed
 

@@ -268,7 +268,11 @@ function MainApp() {
     await recorder.stop();
   }, [recorder]);
 
-  useWindowEvents({ stop: handleStop, cancel: recorder.cancel });
+  useWindowEvents({
+    onStop: handleStop,
+    onCancel: recorder.cancel,
+    openRecording: recorder.openRecording,
+  });
 
   // The error state carries a button, not a modal: the user is already looking
   // at an error and choosing what to do next, and a modal on top of it would be

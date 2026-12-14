@@ -27,6 +27,9 @@ pub(crate) const STILL_RECORDING: &str = "Die Aufnahme läuft noch.";
 /// A review, an edit or a deletion while the recording's job runs.
 pub(crate) const JOB_RUNS: &str = "Die Anleitung wird gerade erzeugt.";
 
+/// A deletion while the recording is open on the review screen.
+pub(crate) const UNDER_REVIEW: &str = "Die Aufnahme ist gerade zur Prüfung geöffnet.";
+
 /// How far ahead of `now` a hand-off may lie and still count as fresh: a
 /// clock moved back must never lock a recording.
 const CLOCK_SKEW: Duration = Duration::from_secs(60 * 60);
@@ -295,15 +298,49 @@ fn refuse_while_recording_or_job_runs(
     refuse_while_job_runs(data_dir, recording_id)
 }
 
+/// The main window says which recording file its review screen shows:
+/// `Some` when it opens on one, `None` when it closes.
+#[tauri::command]
+pub fn set_recording_under_review(state: State<'_, AppState>, recording_id: Option<String>) {
+    set_under_review(&state, recording_id);
+}
+
+fn set_under_review(state: &AppState, recording_id: Option<String>) {
+    *state.under_review.lock().unwrap_or_else(|e| e.into_inner()) = recording_id;
+}
+
+/// Refused while the recording is open on the review screen. Only deletion
+/// asks this: the review screen reads and edits its own recording. Compared
+/// as UUIDs, like the session check.
+fn refuse_while_under_review(state: &AppState, recording_id: &str) -> Result<(), String> {
+    let wanted = uuid::Uuid::parse_str(recording_id).ok();
+    let open = state
+        .under_review
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .as_deref()
+        .is_some_and(|id| wanted.is_some() && uuid::Uuid::parse_str(id).ok() == wanted);
+    if open {
+        return Err(UNDER_REVIEW.into());
+    }
+    Ok(())
+}
+
+/// Refused while it is recorded, while its job runs, and while it is under
+/// review; otherwise deleted.
+fn delete_checked(state: &AppState, data_dir: &Path, recording_id: &str) -> Result<(), String> {
+    refuse_while_recording_or_job_runs(state, data_dir, recording_id)?;
+    refuse_while_under_review(state, recording_id)?;
+    delete_recording_in(data_dir, recording_id)
+}
+
 #[tauri::command]
 pub async fn delete_recording(
     app: tauri::AppHandle,
     state: State<'_, AppState>,
     recording_id: String,
 ) -> Result<(), String> {
-    let dir = data_dir(&app)?;
-    refuse_while_recording_or_job_runs(&state, &dir, &recording_id)?;
-    delete_recording_in(&dir, &recording_id)
+    delete_checked(&state, &data_dir(&app)?, &recording_id)
 }
 
 #[cfg(test)]
