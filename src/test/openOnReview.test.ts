@@ -323,21 +323,81 @@ describe("recordings:open, the open-on-review event", () => {
     refusedWith(ID, t("recordings.open_refused_recording"));
   });
 
-  it("is refused with its own reason while the main window shows an outcome", async () => {
+  /** The main window shows `outcome` for OTHER, after its send. */
+  async function outcomeFor(
+    outcome: "done" | "error" | "pii_blocked" | "rate_limited",
+  ) {
     mockCommands({
       recording_steps: () => [],
-      start_recording: () => {
-        throw "no microphone";
+      run_generation: () => {
+        if (outcome === "done") return "done";
+        if (outcome === "rate_limited") throw '{"error":"rate_limit"}';
+        throw "offline";
       },
     });
-    const { result } = mainWindow();
+    const view = mainWindow();
+    await openFromAnotherWindow(OTHER);
     await act(async () => {
-      await result.current.start();
+      await view.result.current.confirmGeneration();
+    });
+    if (outcome === "pii_blocked")
+      act(() => view.result.current.setPiiBlocked([{ kind: "email" }]));
+    expect(view.result.current.status).toBe(outcome);
+    vi.mocked(invoke).mockClear();
+    vi.mocked(emit).mockClear();
+    show.mockClear();
+    return view;
+  }
+
+  it.each(["done", "error", "pii_blocked", "rate_limited"] as const)(
+    "opens from the outcome %s and closes it",
+    async (outcome) => {
+      const { result } = await outcomeFor(outcome);
+      await openFromAnotherWindow(ID);
+
+      expect(result.current.status).toBe("review");
+      expect(result.current.recordingId).toBe(ID);
+      expect(result.current.error).toBeNull();
+      expect(result.current.piiFindings).toBeNull();
+      expect(result.current.rateLimit).toBeNull();
+      expect(show).toHaveBeenCalled();
+      expect(invoke).toHaveBeenCalledWith("recording_steps", {
+        recordingId: ID,
+      });
+      expect(emit).not.toHaveBeenCalledWith(
+        "recordings:open_refused",
+        expect.anything(),
+      );
+    },
+  );
+
+  it("opens the recording whose send just failed", async () => {
+    const { result } = await outcomeFor("error");
+    await openFromAnotherWindow(OTHER);
+
+    expect(result.current.status).toBe("review");
+    expect(result.current.recordingId).toBe(OTHER);
+    expect(result.current.error).toBeNull();
+    expect(invoke).toHaveBeenCalledWith("recording_steps", {
+      recordingId: OTHER,
+    });
+  });
+
+  it("keeps the failed send's recording held when the open is refused", async () => {
+    const { result } = await outcomeFor("error");
+    mockCommands({
+      recording_steps: () => {
+        throw "newer app";
+      },
     });
     await openFromAnotherWindow(ID);
 
     expect(result.current.status).toBe("error");
-    refusedWith(ID, t("recordings.open_refused_busy"));
+    expect(result.current.recordingId).toBe(OTHER);
+    refusedWith(ID, "newer app");
+    expect(invoke).toHaveBeenLastCalledWith("set_recording_under_review", {
+      recordingId: OTHER,
+    });
   });
 
   it("holds the id under review before it reads the file", async () => {
