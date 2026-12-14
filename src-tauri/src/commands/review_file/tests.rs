@@ -304,21 +304,30 @@ fn a_job_handed_off_more_than_an_hour_ahead_of_the_clock_refuses_nothing() {
 }
 
 #[test]
-fn verwerfen_is_refused_while_under_review_and_allowed_once_the_review_closed() {
+fn verwerfen_of_the_recording_under_review_deletes_it_and_releases_the_hold() {
     let data = recording();
     let dir = data.path();
     let file = crate::store::path(dir, ID).unwrap();
     let state = AppState::default();
     // The same id written another way names the same file.
     set_under_review(&state, Some(ID.to_uppercase()));
-    assert_eq!(delete_checked(&state, dir, ID).unwrap_err(), UNDER_REVIEW);
+    delete_checked(&state, dir, ID, false).unwrap();
+    assert!(!file.exists());
+    assert!(!under_review(&state, ID));
+}
+
+#[test]
+fn verwerfen_of_the_recording_under_review_is_refused_while_it_is_sent() {
+    let data = recording();
+    let dir = data.path();
+    let file = crate::store::path(dir, ID).unwrap();
+    let state = AppState::default();
+    set_under_review(&state, Some(ID.into()));
+    assert_eq!(delete_checked(&state, dir, ID, true).unwrap_err(), SENDING);
     assert!(file.exists());
+    assert!(under_review(&state, ID));
     // The review screen still reads and edits its own recording.
     assert!(refuse_while_recording_or_job_runs(&state, dir, ID).is_ok());
-
-    set_under_review(&state, None);
-    delete_checked(&state, dir, ID).unwrap();
-    assert!(!file.exists());
 }
 
 #[test]
@@ -326,5 +335,5 @@ fn another_recording_under_review_refuses_nothing() {
     let data = recording();
     let state = AppState::default();
     set_under_review(&state, Some(uuid::Uuid::new_v4().to_string()));
-    delete_checked(&state, data.path(), ID).unwrap();
+    delete_checked(&state, data.path(), ID, false).unwrap();
 }

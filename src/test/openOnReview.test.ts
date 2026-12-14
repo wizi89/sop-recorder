@@ -19,6 +19,7 @@ function mainWindow() {
       onStop: recorder.stop,
       onCancel: recorder.cancel,
       openRecording: recorder.openRecording,
+      closeDeleted: recorder.closeDeleted,
     });
     return recorder;
   });
@@ -31,6 +32,19 @@ async function openFromAnotherWindow(id: string) {
     .mock.calls.filter((c) => c[0] === "recordings:open");
   const call = calls[calls.length - 1];
   if (!call) throw new Error("nobody listens to recordings:open");
+  const handler = call[1] as (e: { payload: { id: string } }) => unknown;
+  await act(async () => {
+    await handler({ payload: { id } });
+  });
+}
+
+/** Another window deleted the recording `id` (`recordings:deleted`). */
+async function deletedInAnotherWindow(id: string) {
+  const calls = vi
+    .mocked(listen)
+    .mock.calls.filter((c) => c[0] === "recordings:deleted");
+  const call = calls[calls.length - 1];
+  if (!call) throw new Error("nobody listens to recordings:deleted");
   const handler = call[1] as (e: { payload: { id: string } }) => unknown;
   await act(async () => {
     await handler({ payload: { id } });
@@ -81,26 +95,101 @@ describe("recordings:open, the open-on-review event", () => {
     refusedWith(ID, t("recordings.open_refused_recording"));
   });
 
-  it("is refused while another recording is under review", async () => {
+  /** The main window shows OTHER on review, from a stopped recording. */
+  async function reviewingOther(
+    steps: (args?: Record<string, unknown>) => unknown = () => [],
+  ) {
     mockCommands({
-      recording_steps: () => [],
+      recording_steps: steps,
       stop_recording: () => ({
         output_dir: "",
         failed_captures: 0,
         recording_id: OTHER,
       }),
     });
-    const { result } = mainWindow();
+    const view = mainWindow();
     await act(async () => {
-      await result.current.start();
+      await view.result.current.start();
     });
     await act(async () => {
-      await result.current.stop();
+      await view.result.current.stop();
+    });
+    vi.mocked(invoke).mockClear();
+    return view;
+  }
+
+  it("switches the review screen to the recording while another is under review", async () => {
+    const { result } = await reviewingOther();
+    await openFromAnotherWindow(ID);
+
+    expect(result.current.status).toBe("review");
+    expect(result.current.recordingId).toBe(ID);
+    expect(show).toHaveBeenCalled();
+    expect(emit).not.toHaveBeenCalledWith(
+      "recordings:open_refused",
+      expect.anything(),
+    );
+    // The hold moves to ID; nothing edits or deletes OTHER.
+    const held = vi
+      .mocked(invoke)
+      .mock.calls.filter((c) => c[0] === "set_recording_under_review")
+      .map((c) => (c[1] as { recordingId: string | null }).recordingId);
+    expect(held).toEqual([ID]);
+    const touchedOther = vi
+      .mocked(invoke)
+      .mock.calls.filter(
+        (c) =>
+          c[0] !== "recording_steps" &&
+          JSON.stringify(c[1] ?? {}).includes(OTHER),
+      );
+    expect(touchedOther).toEqual([]);
+  });
+
+  it("keeps the recording on screen, and held, when the switch is refused", async () => {
+    const { result } = await reviewingOther((args) => {
+      if (args?.recordingId === ID) throw "newer app";
+      return [];
     });
     await openFromAnotherWindow(ID);
 
+    expect(result.current.status).toBe("review");
     expect(result.current.recordingId).toBe(OTHER);
-    refusedWith(ID, t("recordings.open_refused_reviewing"));
+    refusedWith(ID, "newer app");
+    expect(invoke).toHaveBeenLastCalledWith("set_recording_under_review", {
+      recordingId: OTHER,
+    });
+  });
+
+  it("does nothing but show the window for the recording already on review", async () => {
+    const { result } = await reviewingOther();
+    await openFromAnotherWindow(OTHER);
+
+    expect(result.current.recordingId).toBe(OTHER);
+    expect(show).toHaveBeenCalled();
+    expect(invoke).not.toHaveBeenCalledWith(
+      "set_recording_under_review",
+      expect.anything(),
+    );
+  });
+
+  it("returns to the start screen when the recording on review was deleted", async () => {
+    const { result } = await reviewingOther();
+    await deletedInAnotherWindow(OTHER);
+
+    expect(result.current.status).toBe("idle");
+    expect(result.current.recordingId).toBeNull();
+    expect(invoke).not.toHaveBeenCalledWith(
+      "delete_recording",
+      expect.anything(),
+    );
+  });
+
+  it("stays on review when another recording was deleted", async () => {
+    const { result } = await reviewingOther();
+    await deletedInAnotherWindow(ID);
+
+    expect(result.current.status).toBe("review");
+    expect(result.current.recordingId).toBe(OTHER);
   });
 
   it("is refused while another recording is being sent", async () => {
@@ -162,7 +251,7 @@ describe("recordings:open, the open-on-review event", () => {
     });
 
     expect(result.current.recordingId).toBe(OTHER);
-    refusedWith(ID, t("recordings.open_refused_reviewing"));
+    refusedWith(ID, t("recordings.open_refused_opening"));
   });
 
   it("subscribes once, however often the main window re-renders", async () => {
@@ -174,6 +263,7 @@ describe("recordings:open, the open-on-review event", () => {
         onStop: async () => recorder.stop(),
         onCancel: async () => recorder.cancel(),
         openRecording: (id) => recorder.openRecording(id),
+        closeDeleted: (id) => recorder.closeDeleted(id),
       });
     });
     rerender();

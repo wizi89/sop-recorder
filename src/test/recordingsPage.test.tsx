@@ -375,8 +375,8 @@ describe("the Aufnahmen page", () => {
       "Die Anleitung wird gerade erzeugt.",
     ],
     [
-      "Die Aufnahme ist gerade zur Prüfung geöffnet.",
-      "Die Aufnahme ist gerade zur Prüfung geöffnet.",
+      "Die Aufnahme wird gerade gesendet.",
+      "Die Aufnahme wird gerade gesendet.",
     ],
     [
       "No data folder: unknown path",

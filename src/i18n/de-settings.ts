@@ -105,8 +105,7 @@ const settings = {
   "recordings.deleting": "Wird gelöscht...",
   "recordings.refused_recording": "Die Aufnahme läuft noch.",
   "recordings.refused_job_runs": "Die Anleitung wird gerade erzeugt.",
-  "recordings.refused_under_review":
-    "Die Aufnahme ist gerade zur Prüfung geöffnet.",
+  "recordings.refused_sending": "Die Aufnahme wird gerade gesendet.",
   "recordings.delete_failed": "Die Aufnahme konnte nicht gelöscht werden.",
   "recordings.deleted": "„{title}“ wurde gelöscht.",
   "recordings.close_notice": "Meldung schließen",

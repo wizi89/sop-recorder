@@ -50,19 +50,21 @@ interface RecorderState {
   reviewError: string | null;
 }
 
+const IDLE: RecorderState = {
+  status: "idle",
+  statusMessage: "",
+  outputDir: null,
+  recordingId: null,
+  failedCaptures: 0,
+  error: null,
+  errorJobId: null,
+  piiFindings: null,
+  rateLimit: null,
+  reviewError: null,
+};
+
 export function useRecorder() {
-  const [state, setState] = useState<RecorderState>({
-    status: "idle",
-    statusMessage: "",
-    outputDir: null,
-    recordingId: null,
-    failedCaptures: 0,
-    error: null,
-    errorJobId: null,
-    piiFindings: null,
-    rateLimit: null,
-    reviewError: null,
-  });
+  const [state, setState] = useState<RecorderState>(IDLE);
   const generatingRef = useRef(false);
   // A stop or cancel sent while `startRecording` is pending would wait in Rust
   // and end the recording the moment it started, with no steps (#155).
@@ -351,9 +353,10 @@ export function useRecorder() {
 
   /**
    * Open a recording file on the review screen, for another window's
-   * `recordings:open`. Only from idle; resolves to why not otherwise. A file
-   * from a newer app, one still recorded or one whose job runs is refused
-   * with `recording_steps`' own message.
+   * `recordings:open`. From idle, or from review: then it replaces the
+   * recording on screen, whose edits are already on disk. Resolves to why
+   * not otherwise. A file from a newer app, one still recorded or one whose
+   * job runs is refused with `recording_steps`' own message.
    */
   const openRecording = useCallback(
     async (id: string): Promise<string | null> => {
@@ -366,20 +369,22 @@ export function useRecorder() {
       )
         return t("recordings.open_refused_recording");
       if (busy === "processing") return t("recordings.open_refused_sending");
-      if (busy === "review") return t("recordings.open_refused_reviewing");
-      if (busy !== "idle") return t("recordings.open_refused_busy");
+      if (busy !== "idle" && busy !== "review")
+        return t("recordings.open_refused_busy");
       // Taken before the await, so a second open meanwhile is refused.
-      if (openingRef.current) return t("recordings.open_refused_reviewing");
+      if (openingRef.current) return t("recordings.open_refused_opening");
+      const prev = busy === "review" ? recordingIdRef.current : null;
+      if (id === prev) return null;
       openingRef.current = true;
       // Held before the file is read, so no other window deletes it between
-      // the read and the review screen.
+      // the read and the review screen. A refusal holds the previous one again.
       underReviewSent.current = id;
       try {
         await setRecordingUnderReview(id);
         await recordingSteps(id);
       } catch (e) {
-        underReviewSent.current = null;
-        void setRecordingUnderReview(null).catch(() => {});
+        underReviewSent.current = prev;
+        void setRecordingUnderReview(prev).catch(() => {});
         return String(e);
       } finally {
         openingRef.current = false;
@@ -387,22 +392,28 @@ export function useRecorder() {
       statusRef.current = "review";
       outputDirRef.current = null;
       recordingIdRef.current = id;
-      setState({
-        status: "review",
-        statusMessage: "",
-        outputDir: null,
-        recordingId: id,
-        failedCaptures: 0,
-        error: null,
-        errorJobId: null,
-        piiFindings: null,
-        rateLimit: null,
-        reviewError: null,
-      });
+      setState({ ...IDLE, status: "review", recordingId: id });
       return null;
     },
     [],
   );
+
+  /**
+   * The recording `id` was deleted (`recordings:deleted`): if this window
+   * holds it (review, or a failed send to retry), back to the start screen.
+   * Nothing to delete here. The backend refuses a deletion while it is sent.
+   */
+  const closeDeleted = useCallback((id: string) => {
+    const busy = statusRef.current;
+    if (busy === "idle" || busy === "recording" || busy === "processing")
+      return;
+    if (recordingIdRef.current !== id) return;
+    // The backend already released it.
+    underReviewSent.current = null;
+    statusRef.current = "idle";
+    recordingIdRef.current = null;
+    setState(IDLE);
+  }, []);
 
   const cancel = useCallback(async () => {
     if (startingRef.current) return;
@@ -541,6 +552,7 @@ export function useRecorder() {
     generateFromDir,
     cancelFromReview,
     openRecording,
+    closeDeleted,
     cancel,
     reset,
     setStatusMessage,

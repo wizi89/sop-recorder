@@ -290,8 +290,8 @@ const de = {
   // Open a recording on the review screen, asked from another window
   "recordings.open_refused_recording":
     "Die Aufnahme kann nicht geöffnet werden, solange eine Aufnahme läuft.",
-  "recordings.open_refused_reviewing":
-    "Die Aufnahme kann nicht geöffnet werden, solange eine andere Aufnahme geöffnet ist.",
+  "recordings.open_refused_opening":
+    "Eine andere Aufnahme wird gerade geöffnet.",
   "recordings.open_refused_sending":
     "Die Aufnahme kann nicht geöffnet werden, solange eine andere Aufnahme gesendet wird.",
   "recordings.open_refused_busy":

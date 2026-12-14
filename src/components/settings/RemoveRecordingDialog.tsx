@@ -14,8 +14,7 @@ import { type Removal, useEntryTitle } from "./RecordingRow";
 const REFUSALS: Record<string, TranslationKey> = {
   "Die Aufnahme läuft noch.": "recordings.refused_recording",
   "Die Anleitung wird gerade erzeugt.": "recordings.refused_job_runs",
-  "Die Aufnahme ist gerade zur Prüfung geöffnet.":
-    "recordings.refused_under_review",
+  "Die Aufnahme wird gerade gesendet.": "recordings.refused_sending",
 };
 
 /**
