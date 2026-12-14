@@ -72,7 +72,7 @@ describe("the start screen's hint", () => {
     render(<RecorderScreen {...props} />);
 
     expect(
-      await screen.findByText("„Rechnung buchen“ ist noch unfertig."),
+      await screen.findByText("„Rechnung buchen“ wurde noch nicht gesendet."),
     ).toBeInTheDocument();
     await userEvent
       .setup({ advanceTimers: vi.advanceTimersByTime })
@@ -86,7 +86,7 @@ describe("the start screen's hint", () => {
 
     recordings = [];
     await nextPoll();
-    expect(screen.queryByText(/ist noch unfertig/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/noch nicht gesendet/)).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "Anzeigen" }),
     ).not.toBeInTheDocument();
@@ -130,7 +130,9 @@ describe("the start screen's hint", () => {
     ];
     render(<RecorderScreen {...props} />);
     expect(
-      await screen.findByText("2 Aufnahmen sind unfertig oder fehlgeschlagen."),
+      await screen.findByText(
+        "2 Aufnahmen wurden nicht gesendet oder sind fehlgeschlagen.",
+      ),
     ).toBeInTheDocument();
   });
 

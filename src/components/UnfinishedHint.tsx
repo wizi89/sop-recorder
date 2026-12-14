@@ -11,6 +11,9 @@ const waits = (e: RecordingEntry) =>
 
 /**
  * The start screen's hint, shown as long as a recording waits for the user.
+ * It renders into a status region the start screen always keeps, so it is
+ * announced when it appears. On light, the link takes the darker teal: Ink
+ * Teal on the red tint stays under 4.5:1.
  * "Anzeigen" opens the Aufnahmen page. The list is read every few seconds, so
  * a job that failed while the app was closed shows once the catch-up at start
  * has saved its failure.
@@ -31,8 +34,7 @@ export function UnfinishedHint({ active }: { active: boolean }) {
 
   return (
     <div
-      role="status"
-      className={`flex items-center gap-2.5 rounded-control px-3 py-2 text-xs leading-snug text-ink ${
+      className={`mt-2 flex items-center gap-2.5 rounded-control px-3 py-2 text-xs leading-snug text-ink ${
         failed ? "bg-danger/10" : "bg-warning-soft"
       }`}
     >
@@ -54,7 +56,7 @@ export function UnfinishedHint({ active }: { active: boolean }) {
       <button
         type="button"
         onClick={() => void openSettingsWindow("recordings")}
-        className="-my-1 shrink-0 cursor-pointer rounded-chip border-none bg-transparent px-1.5 py-1 font-semibold text-accent-ink hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink"
+        className="-my-1 shrink-0 cursor-pointer rounded-chip border-none bg-transparent px-1.5 py-1 font-semibold text-accent-ink-hover hover:underline dark:text-accent-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink"
       >
         {t("hint.show")}
       </button>

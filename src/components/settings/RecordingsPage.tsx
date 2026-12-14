@@ -1,9 +1,15 @@
-import { useRef, useState } from "react";
+import {
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { useRecordings } from "../../hooks/useRecordings";
 import { useTranslation } from "../../hooks/useTranslation";
 import { formatBytes } from "../../lib/format";
 import type { RecordingEntry } from "../../lib/recordingFile";
-import { FOCUS, Status } from "./controls";
+import { FOCUS, Icon, Status } from "./controls";
 import {
   JobRow,
   RecordingRow,
@@ -25,6 +31,51 @@ const isJob = (e: RecordingEntry) =>
   !e.broken && !e.too_new && (e.state === "processing" || e.state === "failed");
 
 /**
+ * After a change on the list, one line at the bottom says what happened and
+ * stays until closed or replaced (DESIGN: Notice). The region is always there,
+ * so a screen reader announces each new line.
+ */
+function Notice({
+  notice,
+  onClose,
+  closeRef,
+}: {
+  notice: { text: string; n: number } | null;
+  onClose: () => void;
+  closeRef: RefObject<HTMLButtonElement | null>;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div
+      role="status"
+      className="pointer-events-none fixed inset-x-0 bottom-4 z-10 flex justify-center px-4"
+    >
+      {notice && (
+        <div
+          key={notice.n}
+          className="pop-in pointer-events-auto flex max-w-[560px] items-center gap-2 rounded-pane bg-ink py-1.5 pr-1.5 pl-4 text-sm text-pane shadow-float"
+        >
+          <span className="min-w-0 [overflow-wrap:anywhere]">
+            {notice.text}
+          </span>
+          <button
+            ref={closeRef}
+            type="button"
+            aria-label={t("recordings.close_notice")}
+            onClick={onClose}
+            className={`flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-row border-none bg-transparent text-pane/70 hover:bg-pane/15 hover:text-pane ${FOCUS}`}
+          >
+            <Icon size={16}>
+              <path d="M18 6 6 18M6 6l12 12" />
+            </Icon>
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
  * "Aufnahmen", the recordings screen: the running and failed generation jobs
  * on top, then every recording on this machine, newest first, with what the
  * app keeps in total. Read again every few seconds while it is shown.
@@ -37,14 +88,74 @@ export function RecordingsPage() {
     entry: RecordingEntry;
     removal: Removal;
   } | null>(null);
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useState<{ text: string; n: number } | null>(
+    null,
+  );
   // Deleted here: gone from the page at once, before the next read confirms it.
   const [removed, setRemoved] = useState<string[]>([]);
   const allHeading = useRef<HTMLHeadingElement>(null);
+  const allList = useRef<HTMLUListElement>(null);
+  const noticeClose = useRef<HTMLButtonElement>(null);
+  // Where the focus goes once the dialog is gone and the page is no longer
+  // inert behind it.
+  const focusNext = useRef<(() => void) | null>(null);
 
+  useEffect(() => {
+    if (removing || !focusNext.current) return;
+    focusNext.current();
+    focusNext.current = null;
+  });
+
+  const shown = list?.recordings.filter((e) => !removed.includes(e.id)) ?? [];
+
+  const opener = useRef<HTMLElement | null>(null);
+  const remove = (
+    entry: RecordingEntry,
+    removal: Removal,
+    from: HTMLElement,
+  ) => {
+    opener.current = from;
+    setRemoving({ entry, removal });
+  };
+  const cancel = () => {
+    const from = opener.current;
+    focusNext.current = () => from?.focus();
+    setRemoving(null);
+  };
+  const removedOne = (gone: RecordingEntry) => {
+    const at = shown.findIndex((e) => e.id === gone.id);
+    // The row that took its place, else the one above, else the list.
+    focusNext.current = () => {
+      const rows = allList.current?.querySelectorAll("li");
+      const row = rows?.length ? rows[Math.min(at, rows.length - 1)] : null;
+      const target =
+        row?.querySelector("button") ??
+        allHeading.current ??
+        noticeClose.current;
+      target?.focus();
+    };
+    setRemoving(null);
+    setRemoved((ids) => [...ids, gone.id]);
+    setNotice((n) => ({
+      text: t("recordings.deleted", { title: titleOf(gone) }),
+      n: (n?.n ?? 0) + 1,
+    }));
+    reload();
+  };
+
+  const notices = (
+    <Notice
+      notice={notice}
+      onClose={() => setNotice(null)}
+      closeRef={noticeClose}
+    />
+  );
+
+  let body: ReactNode;
   if (!list && failed) {
-    return (
+    body = (
       <Status
+        alert
         icon={ALERT}
         title={t("recordings.failed_title")}
         body={t("recordings.failed")}
@@ -59,11 +170,9 @@ export function RecordingsPage() {
         }
       />
     );
-  }
-
-  if (!list) {
-    return (
-      <div aria-busy="true">
+  } else if (!list) {
+    body = (
+      <>
         <span className="sr-only" role="status">
           {t("recordings.loading")}
         </span>
@@ -78,86 +187,71 @@ export function RecordingsPage() {
             </div>
           ))}
         </div>
-      </div>
+      </>
     );
-  }
-
-  const live = (
-    <span className="sr-only" role="status">
-      {notice}
-    </span>
-  );
-
-  const shown = list.recordings.filter((e) => !removed.includes(e.id));
-  if (shown.length === 0) {
-    return (
+  } else if (shown.length === 0) {
+    body = (
+      <Status
+        icon={RECORDINGS}
+        title={t("recordings.empty_title")}
+        body={t("recordings.empty")}
+      />
+    );
+  } else {
+    const jobs = shown.filter(isJob);
+    const size = formatBytes(shown.reduce((sum, e) => sum + e.bytes, 0));
+    body = (
       <>
-        {live}
-        <Status
-          icon={RECORDINGS}
-          title={t("recordings.empty_title")}
-          body={t("recordings.empty")}
-        />
+        <p className="mb-5 text-sm text-ink-secondary tabular-nums">
+          {shown.length === 1
+            ? t("recordings.summary_one", { size })
+            : t("recordings.summary", { count: shown.length, size })}
+        </p>
+
+        {jobs.length > 0 && (
+          <section aria-labelledby="recordings-sent" className="mb-6">
+            <h2 id="recordings-sent" className={LABEL}>
+              {t("recordings.sent")}
+            </h2>
+            <ul className={LIST}>
+              {jobs.map((entry) => (
+                <JobRow key={entry.id} entry={entry} />
+              ))}
+            </ul>
+          </section>
+        )}
+
+        <section aria-labelledby="recordings-all">
+          <h2
+            id="recordings-all"
+            ref={allHeading}
+            tabIndex={-1}
+            className={`${LABEL} rounded-chip ${FOCUS}`}
+          >
+            {t("recordings.all")}
+          </h2>
+          <ul ref={allList} className={LIST}>
+            {shown.map((entry) => (
+              <RecordingRow key={entry.id} entry={entry} onRemove={remove} />
+            ))}
+          </ul>
+        </section>
       </>
     );
   }
 
-  const jobs = shown.filter(isJob);
-  const size = formatBytes(shown.reduce((sum, e) => sum + e.bytes, 0));
   return (
-    <div>
-      {live}
-      <p className="mb-5 text-sm text-ink-secondary tabular-nums">
-        {shown.length === 1
-          ? t("recordings.summary_one", { size })
-          : t("recordings.summary", { count: shown.length, size })}
-      </p>
-
-      {jobs.length > 0 && (
-        <section aria-labelledby="recordings-sent" className="mb-6">
-          <h2 id="recordings-sent" className={LABEL}>
-            {t("recordings.sent")}
-          </h2>
-          <ul className={LIST}>
-            {jobs.map((entry) => (
-              <JobRow key={entry.id} entry={entry} />
-            ))}
-          </ul>
-        </section>
-      )}
-
-      <section aria-labelledby="recordings-all">
-        <h2
-          id="recordings-all"
-          ref={allHeading}
-          tabIndex={-1}
-          className={`${LABEL} outline-none`}
-        >
-          {t("recordings.all")}
-        </h2>
-        <ul className={LIST}>
-          {shown.map((entry) => (
-            <RecordingRow
-              key={entry.id}
-              entry={entry}
-              onRemove={(e, removal) => setRemoving({ entry: e, removal })}
-            />
-          ))}
-        </ul>
-      </section>
-
+    // Room under the list, so the notice never covers the last row.
+    <div className={notice ? "pb-12" : undefined}>
+      {body}
+      {notices}
       {removing && (
         <RemoveRecordingDialog
+          key={removing.entry.id}
           entry={removing.entry}
           removal={removing.removal}
-          fallbackFocus={allHeading}
-          onCancel={() => setRemoving(null)}
-          onRemoved={(entry) => {
-            setRemoving(null);
-            setRemoved((ids) => [...ids, entry.id]);
-            setNotice(t("recordings.deleted", { title: titleOf(entry) }));
-            reload();
-          }}
+          onCancel={cancel}
+          onRemoved={removedOne}
         />
       )}
     </div>

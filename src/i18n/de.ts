@@ -210,10 +210,11 @@ const de = {
   "recovery.later": "Später",
 
   // Start-screen hint: an unfinished or failed recording, until none is left
-  "hint.not_sent_one": "„{title}“ ist noch unfertig.",
+  "hint.not_sent_one": "„{title}“ wurde noch nicht gesendet.",
   "hint.failed_one": "Die Anleitung zu „{title}“ konnte nicht erstellt werden.",
-  "hint.many": "{count} Aufnahmen sind noch unfertig.",
-  "hint.many_failed": "{count} Aufnahmen sind unfertig oder fehlgeschlagen.",
+  "hint.many": "{count} Aufnahmen wurden noch nicht gesendet.",
+  "hint.many_failed":
+    "{count} Aufnahmen wurden nicht gesendet oder sind fehlgeschlagen.",
   "hint.show": "Anzeigen",
 
   // Network errors

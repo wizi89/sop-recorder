@@ -179,21 +179,24 @@ export function Icon({
   );
 }
 
-/** A neutral, centred message for a page without a list. */
+/** A neutral, centred message for a page without a list; `alert` for a
+ *  failure, so it is announced at once. */
 export function Status({
   icon,
   title,
   body,
   action,
+  alert,
 }: {
   icon: ReactNode;
   title: string;
   body: string;
   action?: ReactNode;
+  alert?: boolean;
 }) {
   return (
     <div
-      role="status"
+      role={alert ? "alert" : "status"}
       className="flex flex-col items-center rounded-pane bg-inset px-6 py-8 text-center"
     >
       <span className="mb-3 flex size-10 items-center justify-center rounded-full bg-pane text-ink-muted shadow-pane">

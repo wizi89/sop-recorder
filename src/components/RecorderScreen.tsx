@@ -388,7 +388,7 @@ export function RecorderScreen({
       </div>
 
       {/* An unfinished or failed recording leads to the Aufnahmen page. */}
-      <div className="px-4 pt-2 empty:hidden">
+      <div role="status" className="px-4">
         <UnfinishedHint
           active={status === "idle" || status === "done" || status === "error"}
         />

@@ -111,6 +111,24 @@ describe("the Aufnahmen page", () => {
     expect(emitTo).toHaveBeenCalledWith("main", "recordings:open", failed.id);
   });
 
+  it("cuts a long server text to three lines until Mehr anzeigen", async () => {
+    const trace = `Fehler beim Erstellen: ${"x".repeat(400)}`;
+    recordings = () =>
+      listOf([
+        recording({ state: "failed", job_state: "failed", server_text: trace }),
+      ]);
+    showPage();
+    const text = await screen.findByText(trace);
+    expect(text).toHaveClass("line-clamp-3");
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: "Mehr anzeigen" }));
+    expect(text).not.toHaveClass("line-clamp-3");
+    expect(
+      screen.getByRole("button", { name: "Weniger anzeigen" }),
+    ).toHaveAttribute("aria-expanded", "true");
+  });
+
   it("says so when the server gave no reason for a failed job", async () => {
     recordings = () =>
       listOf([recording({ state: "failed", job_state: "failed" })]);
@@ -161,8 +179,8 @@ describe("the Aufnahmen page", () => {
     expect(rows.map(buttonNames)).toEqual([
       ["Öffnen", "Verwerfen"],
       [],
-      ["Öffnen", "Verwerfen"],
-      ["Öffnen", "Löschen"],
+      ["Erneut senden", "Verwerfen"],
+      ["Erneut senden", "Löschen"],
       ["Öffnen", "Anleitungsordner anzeigen", "Löschen"],
       ["Löschen"],
       [],
@@ -171,7 +189,7 @@ describe("the Aufnahmen page", () => {
       rows.map(
         (r) =>
           within(r).queryByText(
-            /^(unfertig|in Bearbeitung|fehlgeschlagen|fertig|beschädigt)$/,
+            /^(unfertig|in Bearbeitung|fehlgeschlagen|fertig|beschädigt|neuere Version)$/,
           )?.textContent ?? null,
       ),
     ).toEqual([
@@ -181,10 +199,10 @@ describe("the Aufnahmen page", () => {
       "fehlgeschlagen",
       "fertig",
       "beschädigt",
-      null,
+      "neuere Version",
     ]);
-    expect(rows[5]).toHaveTextContent("Aufnahme nicht lesbar");
-    expect(rows[6]).toHaveTextContent("Aufnahme aus einer neueren Version");
+    expect(rows[5]).toHaveTextContent("Unbekannte Aufnahme");
+    expect(rows[6]).toHaveTextContent("Unbekannte Aufnahme");
     expect(rows[6]).toHaveTextContent("Zum Öffnen CogniClone aktualisieren");
 
     const user = userEvent.setup();
@@ -252,8 +270,10 @@ describe("the Aufnahmen page", () => {
     );
     expect(screen.queryByText("Fertig")).not.toBeInTheDocument();
     expect(screen.getByText("Bleibt")).toBeInTheDocument();
+    expect(screen.getByText("„Fertig“ wurde gelöscht.")).toBeVisible();
+    // The focus goes to the row that took the deleted one's place.
     expect(
-      screen.getByRole("heading", { name: "Alle Aufnahmen" }),
+      screen.getByRole("button", { name: "Öffnen: Bleibt" }),
     ).toHaveFocus();
   });
 
@@ -291,7 +311,7 @@ describe("the Aufnahmen page", () => {
     await user.click(within(dialog).getByRole("button", { name: "Verwerfen" }));
 
     expect(await within(dialog).findByRole("alert")).toHaveTextContent(
-      "Nicht gelöscht: Die Aufnahme läuft noch.",
+      "Die Aufnahme läuft noch.",
     );
     expect(screen.getByRole("dialog")).toBeInTheDocument();
   });
