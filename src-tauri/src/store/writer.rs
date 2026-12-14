@@ -37,7 +37,8 @@ pub enum Msg {
     DeleteStep(u32),
     /// The handed-off job, replacing the one before.
     Job(Job),
-    /// How the job `job_id` ended, if it is still the recording's job; a
+    /// How the job `job_id` ended (it is marked `ended`), if it is still the
+    /// recording's job; a
     /// newer hand-off is left alone and the message fails with
     /// `Error::Superseded`. `generated`: the server finished it, whether or
     /// not the guide was saved (ADR-0007 point 3).
@@ -204,16 +205,17 @@ fn apply(conn: &mut Connection, msg: Msg) -> Result<(), Error> {
         }
         Msg::Job(job) => {
             tx.execute(
-                "INSERT INTO job (one, job_id, created_at, state, server_text)
-                 VALUES (1, ?1, ?2, ?3, ?4)
+                "INSERT INTO job (one, job_id, created_at, state, server_text, ended)
+                 VALUES (1, ?1, ?2, ?3, ?4, ?5)
                  ON CONFLICT (one) DO UPDATE SET job_id = excluded.job_id,
                      created_at = excluded.created_at, state = excluded.state,
-                     server_text = excluded.server_text",
+                     server_text = excluded.server_text, ended = excluded.ended",
                 params![
                     job.job_id,
                     job.created_at,
                     to_text(&job.state),
-                    job.server_text
+                    job.server_text,
+                    job.ended
                 ],
             )?;
             if job.state == JobState::Completed {
@@ -227,7 +229,7 @@ fn apply(conn: &mut Connection, msg: Msg) -> Result<(), Error> {
             generated,
         } => {
             let changed = tx.execute(
-                "UPDATE job SET state = ?1, server_text = ?2 WHERE job_id = ?3",
+                "UPDATE job SET state = ?1, server_text = ?2, ended = 1 WHERE job_id = ?3",
                 params![to_text(&state), server_text, job_id],
             )?;
             if changed == 0 {

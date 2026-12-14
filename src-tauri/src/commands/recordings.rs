@@ -4,7 +4,9 @@
 //! app is left untouched, and one that cannot be read is listed as broken.
 
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
+use crate::commands::review_file::job_runs;
 use crate::output::job::JobState;
 use crate::store::{self, read};
 
@@ -17,7 +19,7 @@ pub enum ListState {
     /// Not the glossary's unfinished recording, which also covers `Processing`
     /// and a never-generated `Failed`.
     NotSent,
-    /// Its latest job is queued or processing.
+    /// Its latest job runs (`review_file::job_runs`).
     Processing,
     /// Its latest job failed, even when an earlier one generated it.
     Failed,
@@ -67,9 +69,11 @@ fn size_on_disk(file: &Path) -> u64 {
         .sum()
 }
 
-fn state_of(job: Option<JobState>, generated: bool) -> ListState {
-    match job {
-        Some(JobState::Queued | JobState::Processing) => ListState::Processing,
+fn state_of(job: Option<&store::Job>, generated: bool, now: SystemTime) -> ListState {
+    if job_runs(job, now) {
+        return ListState::Processing;
+    }
+    match job.map(|j| j.state) {
         Some(JobState::Failed) => ListState::Failed,
         _ if generated => ListState::Done,
         _ => ListState::NotSent,
@@ -126,7 +130,7 @@ fn entry(data_dir: &Path, id: String, file: &Path) -> Result<Option<RecordingEnt
             .and_then(|s| plus_seconds(&recording.started_at, s.timestamp_seconds)),
         step_count: steps.len(),
         bytes,
-        state: state_of(job_state, recording.generated),
+        state: state_of(job.as_ref(), recording.generated, SystemTime::now()),
         job_state,
         server_text: job.and_then(|j| j.server_text),
         generated: recording.generated,

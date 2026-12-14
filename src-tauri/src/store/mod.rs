@@ -103,6 +103,9 @@ pub struct Job {
     pub state: JobState,
     /// The server's text about the job (a failed job's `error`), kept as is.
     pub server_text: Option<String>,
+    /// The server finished the job, whether or not its guide was saved: a
+    /// job kept `processing` after an unsaved guide no longer runs.
+    pub ended: bool,
 }
 
 /// An enum's serde name, the text it is stored as.

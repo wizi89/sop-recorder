@@ -213,3 +213,61 @@ async fn a_deleted_recording_file_is_not_made_again() {
     assert_eq!(notice, None);
     assert!(!store::path(&rec.data_dir, &rec.id).unwrap().exists());
 }
+
+const WEEK: std::time::Duration = std::time::Duration::from_secs(7 * 24 * 3600);
+
+#[test]
+fn the_listing_names_a_recording_whose_job_runs() {
+    let (_tmp, rec) = handed_off();
+
+    let listed = list_jobs(&rec.data_dir, std::time::SystemTime::now());
+
+    assert_eq!(listed.len(), 1);
+    assert_eq!(
+        (listed[0].0.as_str(), listed[0].1.as_str()),
+        (fixture::ID, "job-1")
+    );
+}
+
+#[tokio::test]
+async fn the_listing_skips_ended_old_unnamed_and_too_new_files() {
+    let (_tmp, rec) = handed_off();
+    let later = std::time::SystemTime::now() + WEEK + WEEK;
+    assert!(list_jobs(&rec.data_dir, later).is_empty());
+
+    finish_job(
+        &rec,
+        "job-1",
+        Err(JobError::Failed("x".into())),
+        WEB,
+        no_pdf,
+    )
+    .await;
+    assert!(list_jobs(&rec.data_dir, std::time::SystemTime::now()).is_empty());
+
+    let dir = rec.data_dir.join(store::DIR);
+    fs::write(dir.join("notes.sqlite"), b"").unwrap();
+    fs::write(dir.join("readme.txt"), b"").unwrap();
+    let newer = "1b8e7a52-6d1f-4c3e-9a2b-5f4d3c2b1a09";
+    let conn = store::open(&rec.data_dir, newer).unwrap();
+    conn.pragma_update(None, "user_version", 99).unwrap();
+    drop(conn);
+    let none = "2b8e7a52-6d1f-4c3e-9a2b-5f4d3c2b1a09";
+    drop(store::open(&rec.data_dir, none).unwrap());
+
+    assert!(list_jobs(&rec.data_dir, std::time::SystemTime::now()).is_empty());
+    // No data folder at all is no error either.
+    assert!(list_jobs(&rec.output_dir, std::time::SystemTime::now()).is_empty());
+}
+
+#[tokio::test]
+async fn the_listing_names_a_generated_recording_sent_again() {
+    let (_tmp, rec) = handed_off();
+    finish_job(&rec, "job-1", Ok(completed()), WEB, pdf_saved).await;
+    assert!(list_jobs(&rec.data_dir, std::time::SystemTime::now()).is_empty());
+
+    record_job(&rec, "job-2");
+
+    let listed = list_jobs(&rec.data_dir, std::time::SystemTime::now());
+    assert_eq!(listed, vec![(fixture::ID.to_string(), "job-2".to_string())]);
+}
