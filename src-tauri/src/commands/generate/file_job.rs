@@ -12,7 +12,7 @@ use crate::network::{export, sse};
 use crate::output::{guide_folder, job};
 use crate::store::{self, read, Msg, Writer};
 
-use super::{handoff, notify, save};
+use super::{bilder, handoff, notify, save};
 
 /// A recording file `id` in `data_dir`, whose guide goes into `output_dir`.
 #[derive(Clone)]
@@ -198,7 +198,8 @@ fn current(rec: &FileRecording) -> Result<(store::Recording, Option<store::Job>)
     Ok((recording, read::job(&conn).map_err(text)?))
 }
 
-/// Save the guide into the recording's guide folder, storing a new one.
+/// Save the guide into the recording's guide folder, storing a new one, with
+/// the steps' images in `bilder/` and the guide's image links pointing there.
 async fn save_guide<F, Fut>(
     rec: &FileRecording,
     recording: &store::Recording,
@@ -219,8 +220,16 @@ where
     if new {
         write(rec, Msg::GuideFolder(folder.to_string_lossy().into_owned()))?;
     }
+    bilder::write(
+        &open_existing(&rec.data_dir, &rec.id)?,
+        &folder.join(bilder::DIR),
+    )?;
+    let result = sse::SSEResultPayload {
+        markdown: bilder::relink(&result.markdown),
+        ..result.clone()
+    };
     let for_pdf = folder.clone();
-    save::save_result(result, &folder, |pdf_url| fetch_pdf(pdf_url, for_pdf)).await
+    save::save_result(&result, &folder, |pdf_url| fetch_pdf(pdf_url, for_pdf)).await
 }
 
 #[cfg(test)]

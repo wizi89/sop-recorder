@@ -146,6 +146,9 @@ pub fn run() {
                 );
             }
             error_reports::set_app_handle(app.handle().clone());
+            if let Ok(dir) = commands::review_file::data_dir(app.handle()) {
+                error_reports::set_data_dir(dir);
+            }
             network::auth::migrate_keyring();
             settings::AppSettings::initialize(app.handle());
             // The settings subset a report carries, and the output directory

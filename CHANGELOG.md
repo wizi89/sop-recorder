@@ -27,6 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- An error report no longer carries the part of a guide title after its first space when a log line names the recording's folder, nor the internal id of a recording.
 - More security updates for the libraries the app is built on, among them its network, JSON and async runtime libraries.
 - Security updates for the libraries the app is built on: one app window can no longer read data meant for another window, links and files are opened without the risk of injected commands, and secure connections no longer trust a revoked certificate authority.
 - On Windows, after a login page reloads (for example with an error message above the form), the next screenshot blacks out the password field where it is now, no longer also the spot where it was before, which could cover the user name field.

@@ -38,8 +38,8 @@ pub use panic_hook::{install_panic_hook, TRAIL_FILE};
 pub use queue::{reports_dir, Queue, Sent, MAX_REPORT_AGE_DAYS, REPORT_CREATED_EVENT};
 pub use scrub::Scrubber;
 pub use state::{
-    context, mode, phase, resolve_mode, set_active_reports_dir, set_app_handle, set_context,
-    set_mode, set_phase, ReportContext, ReportMode,
+    context, data_dir, mode, phase, resolve_mode, set_active_reports_dir, set_app_handle,
+    set_context, set_data_dir, set_mode, set_phase, ReportContext, ReportMode,
 };
 
 /// Bumped only when a field changes meaning. The server pins this value.
