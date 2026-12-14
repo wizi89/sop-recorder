@@ -1,6 +1,7 @@
 /** The settings window's texts, kept apart so `de.ts` stays under the token cap. */
 const settings = {
   "settings.title": "Einstellungen",
+  "settings.page_recordings": "Aufnahmen",
   "settings.page_glossary": "Wörterbuch",
   "settings.page_capture": "Aufnahme",
   "settings.page_privacy": "Datenschutz",
@@ -67,6 +68,55 @@ const settings = {
   "settings.glossary_failed":
     "Prüfe deine Internetverbindung und versuche es erneut.",
   "settings.glossary_retry": "Erneut versuchen",
+  // The Aufnahmen page (the recordings screen)
+  "recordings.summary_one": "1 Aufnahme auf diesem PC · {size}",
+  "recordings.summary": "{count} Aufnahmen auf diesem PC · {size}",
+  "recordings.sent": "An den Server gesendet",
+  "recordings.all": "Alle Aufnahmen",
+  "recordings.loading": "Aufnahmen werden geladen...",
+  "recordings.state_not_sent": "unfertig",
+  "recordings.state_processing": "in Bearbeitung",
+  "recordings.state_failed": "fehlgeschlagen",
+  "recordings.state_done": "fertig",
+  "recordings.state_broken": "beschädigt",
+  "recordings.state_too_new": "neuere Version",
+  "recordings.untitled": "Ohne Titel",
+  "recordings.unknown_title": "Unbekannte Aufnahme",
+  "recordings.too_new": "Zum Öffnen CogniClone aktualisieren",
+  "recordings.no_server_text": "Der Server hat keinen Grund genannt.",
+  "recordings.open": "Öffnen",
+  "recordings.open_hint": "Auf dem Prüfbildschirm öffnen",
+  "recordings.more": "Mehr anzeigen",
+  "recordings.less": "Weniger anzeigen",
+  "recordings.resend": "Erneut senden",
+  "recordings.delete": "Löschen",
+  "recordings.discard": "Verwerfen",
+  "recordings.guide_folder": "Anleitungsordner anzeigen",
+  "recordings.confirm_delete": "„{title}“ löschen?",
+  "recordings.confirm_discard": "„{title}“ verwerfen?",
+  "recordings.confirm_gone":
+    "Die Aufnahme wird endgültig von diesem PC gelöscht. Aus den Originaldaten lässt sich die Anleitung danach nicht mehr neu erstellen.",
+  "recordings.confirm_gone_unfinished":
+    "Die Aufnahme wird endgültig von diesem PC gelöscht. Aus den Originaldaten lässt sich danach keine Anleitung mehr erstellen.",
+  "recordings.confirm_guide_stays":
+    "Die Anleitung im Ausgabeordner und auf dem Server bleibt erhalten.",
+  "recordings.confirm_guide_stays_if_any":
+    "Gibt es schon eine Anleitung im Ausgabeordner oder auf dem Server, bleibt sie erhalten.",
+  "recordings.deleting": "Wird gelöscht...",
+  "recordings.refused_recording": "Die Aufnahme läuft noch.",
+  "recordings.refused_job_runs": "Die Anleitung wird gerade erzeugt.",
+  "recordings.refused_under_review":
+    "Die Aufnahme ist gerade zur Prüfung geöffnet.",
+  "recordings.delete_failed": "Die Aufnahme konnte nicht gelöscht werden.",
+  "recordings.deleted": "„{title}“ wurde gelöscht.",
+  "recordings.close_notice": "Meldung schließen",
+  "recordings.empty_title": "Noch keine Aufnahmen",
+  "recordings.empty":
+    "Jede Aufnahme, die du startest, erscheint hier. Von hier aus erstellst du ihre Anleitung neu oder löschst sie.",
+  "recordings.failed_title": "Aufnahmen nicht geladen",
+  "recordings.failed":
+    "Die Liste konnte nicht gelesen werden. Versuche es erneut.",
+  "recordings.retry": "Erneut versuchen",
 } as const;
 
 export default settings;

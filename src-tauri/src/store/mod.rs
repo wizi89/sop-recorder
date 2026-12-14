@@ -103,6 +103,9 @@ pub struct Job {
     pub state: JobState,
     /// The server's text about the job (a failed job's `error`), kept as is.
     pub server_text: Option<String>,
+    /// The server finished the job, whether or not its guide was saved: a
+    /// job kept `processing` after an unsaved guide no longer runs.
+    pub ended: bool,
 }
 
 /// An enum's serde name, the text it is stored as.
@@ -149,6 +152,30 @@ pub fn open(data_dir: &Path, id: &str) -> Result<Connection, Error> {
     conn.pragma_update_and_check(None, "journal_mode", "DELETE", |_| Ok(()))?;
     schema::migrate(&conn, version)?;
     Ok(conn)
+}
+
+/// The file of recording `id` is definitely not a recording any more: not a
+/// SQLite database, or one SQLite finds corrupt. Opened read-only, with no
+/// busy wait and no migration, so a lock, an I/O error or a file that is fine
+/// but unreadable to this app gives `false` (retention keeps it).
+pub fn is_corrupt(data_dir: &Path, id: &str) -> bool {
+    let Ok(path) = path(data_dir, id) else {
+        return false;
+    };
+    let flags = rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY;
+    let Ok(conn) = Connection::open_with_flags(path, flags) else {
+        return false;
+    };
+    if conn.busy_timeout(std::time::Duration::ZERO).is_err() {
+        return false;
+    }
+    match conn.query_row("PRAGMA quick_check", [], |row| row.get::<_, String>(0)) {
+        Ok(result) => result != "ok",
+        Err(e) => matches!(
+            e.sqlite_error_code(),
+            Some(rusqlite::ErrorCode::NotADatabase | rusqlite::ErrorCode::DatabaseCorrupt)
+        ),
+    }
 }
 
 #[cfg(test)]

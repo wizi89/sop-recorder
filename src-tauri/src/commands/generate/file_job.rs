@@ -3,9 +3,10 @@
 //! the recording's guide folder in the output folder.
 
 use std::future::Future;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
-use crate::commands::review_file::open_existing;
+use crate::commands::review_file::{job_runs, open_existing};
 use crate::network::jobs::{self, JobError};
 use crate::network::{export, sse};
 use crate::output::{guide_folder, job};
@@ -28,6 +29,7 @@ pub(super) fn record_job(rec: &FileRecording, job_id: &str) {
         created_at: chrono::Utc::now().to_rfc3339(),
         state: job::JobState::Processing,
         server_text: None,
+        ended: false,
     };
     // The server has the job either way; following it is still worth it.
     if let Err(e) = write(rec, Msg::Job(job)) {
@@ -56,15 +58,54 @@ pub(super) fn hand_off(
     web_base: &'static str,
 ) {
     record_job(&rec, &job_id);
+    follow(
+        rec,
+        job_id,
+        token,
+        api_url,
+        api_base,
+        web_base,
+        handoff::POLL_ATTEMPTS,
+    );
+}
+
+/// Every recording file in `data_dir` whose job runs (`job_runs`), as its id
+/// and job id. A file not named by a UUID, one from a newer app, or one
+/// without a job is skipped; a missing folder lists nothing.
+pub(super) fn list_jobs(data_dir: &Path, now: SystemTime) -> Vec<(String, String)> {
+    let Ok(entries) = std::fs::read_dir(data_dir.join(store::DIR)) else {
+        return Vec::new();
+    };
+    entries
+        .filter_map(|e| e.ok())
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|ext| ext == "sqlite"))
+        .filter_map(|p| p.file_stem()?.to_str().map(String::from))
+        .filter(|id| uuid::Uuid::parse_str(id).is_ok())
+        .filter_map(|id| {
+            let conn = open_existing(data_dir, &id)
+                .inspect_err(|e| log::warn!("catch-up: recording {id} skipped: {e}"))
+                .ok()?;
+            let job = read::job(&conn).ok()??;
+            job_runs(Some(&job), now).then_some((id, job.job_id))
+        })
+        .collect()
+}
+
+/// Poll the file's job for up to `attempts` in the background, save what it
+/// ended in (`finish_job`) and notify the user.
+pub(super) fn follow(
+    rec: FileRecording,
+    job_id: String,
+    token: String,
+    api_url: Option<String>,
+    api_base: &'static str,
+    web_base: &'static str,
+    attempts: u32,
+) {
     tauri::async_runtime::spawn(async move {
-        let outcome = jobs::poll_job_result(
-            &token,
-            &job_id,
-            api_url.as_deref(),
-            api_base,
-            handoff::POLL_ATTEMPTS,
-        )
-        .await;
+        let outcome =
+            jobs::poll_job_result(&token, &job_id, api_url.as_deref(), api_base, attempts).await;
         let fetch_pdf = |pdf_url: String, folder: PathBuf| async move {
             export::download_pdf(&token, &pdf_url, api_url.as_deref(), api_base, &folder).await
         };

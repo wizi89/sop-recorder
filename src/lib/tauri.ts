@@ -1,5 +1,6 @@
 import type { UnrecordedVisit } from "./limbos";
 import { invoke } from "@tauri-apps/api/core";
+import { emit } from "@tauri-apps/api/event";
 import type { Phase } from "./errorPhase";
 
 export interface SessionState {
@@ -117,21 +118,21 @@ export async function catchUpJobs(): Promise<void> {
   return invoke("catch_up_jobs");
 }
 
-/** A handed-off generation job, as `list_jobs` returns it. */
-export interface JobEntry {
-  output_dir: string;
-  job_id: string;
-  guide_title: string;
-  /** ISO 8601, when the upload was handed off. */
-  created_at: string;
-  state: "queued" | "processing" | "completed" | "failed";
-  /** The server's text of a failed job, as is. */
-  error?: string;
+/**
+ * Ask the main window to open recording `id` on its review screen: "Öffnen"
+ * and "Erneut senden" on the recordings screen. The main window opens it, or
+ * refuses while it records, reviews or sends and says why with
+ * `OPEN_REFUSED_EVENT` (`useWindowEvents`).
+ */
+export async function openRecordingOnReview(id: string): Promise<void> {
+  await emit("recordings:open", { id });
 }
 
-/** Every handed-off job from the last week, newest first. */
-export async function listJobs(): Promise<JobEntry[]> {
-  return invoke("list_jobs");
+/** The main window's answer when it will not open a recording. */
+export const OPEN_REFUSED_EVENT = "recordings:open_refused";
+export interface OpenRefused {
+  id: string;
+  reason: string;
 }
 
 /** Stop offering a recording at startup. Its files stay on disk. */

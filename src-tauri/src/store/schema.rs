@@ -62,7 +62,8 @@ CREATE TABLE job (
     job_id TEXT NOT NULL,
     created_at TEXT NOT NULL,
     state TEXT NOT NULL,
-    server_text TEXT
+    server_text TEXT,
+    ended INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE narration_chunk (
     sample_offset INTEGER PRIMARY KEY,

@@ -3,6 +3,7 @@
 //! number.
 
 use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime};
 
 use tauri::{Manager, State};
 
@@ -10,6 +11,7 @@ use crate::capture::screenshot::PixelBox;
 use crate::capture::unrecorded::Visit;
 use crate::output::step_meta::{CaptureScope, PasswordCheck};
 
+use crate::output::job::JobState;
 use crate::output::redactions::Boxes;
 use crate::state::{AppState, RecordingStatus};
 use crate::store::{self, read, Msg, Writer};
@@ -18,6 +20,54 @@ use super::review::LoadedRedactions;
 
 /// A read or an edit of a recording that is no longer there.
 pub(crate) const GONE: &str = "Diese Aufnahme gibt es nicht mehr.";
+
+/// A review, an edit or a deletion while the recording is recorded or stopped.
+pub(crate) const STILL_RECORDING: &str = "Die Aufnahme läuft noch.";
+
+/// A review, an edit or a deletion while the recording's job runs.
+pub(crate) const JOB_RUNS: &str = "Die Anleitung wird gerade erzeugt.";
+
+/// A deletion while the recording is open on the review screen.
+pub(crate) const UNDER_REVIEW: &str = "Die Aufnahme ist gerade zur Prüfung geöffnet.";
+
+/// How far ahead of `now` a hand-off may lie and still count as fresh: a
+/// clock moved back must never lock a recording.
+const CLOCK_SKEW: Duration = Duration::from_secs(60 * 60);
+
+/// The job runs as far as the app knows: `queued` or `processing`, not
+/// `ended`, and handed off within `UNFINISHED_MAX_AGE` before `now` (or at
+/// most `CLOCK_SKEW` after it). The same set the catch-up follows, so a job
+/// the server forgot, or one whose guide was generated but not saved, never
+/// locks the recording for good. `generated` is sticky and plays no part: a
+/// recording sent again runs while its new job does.
+pub(crate) fn job_runs(job: Option<&store::Job>, now: SystemTime) -> bool {
+    let Some(job) = job else { return false };
+    let Ok(created) = chrono::DateTime::parse_from_rfc3339(&job.created_at) else {
+        return false;
+    };
+    let fresh = match now.duration_since(created.into()) {
+        Ok(age) => age <= crate::commands::recording::UNFINISHED_MAX_AGE,
+        Err(ahead) => ahead.duration() <= CLOCK_SKEW,
+    };
+    matches!(job.state, JobState::Queued | JobState::Processing) && !job.ended && fresh
+}
+
+/// Whether the recording's job runs; `None` when its file cannot be opened
+/// or its job cannot be read (gone, a lock, an I/O error).
+fn job_runs_in(data_dir: &Path, id: &str) -> Option<bool> {
+    let conn = open_existing(data_dir, id).ok()?;
+    let job = read::job(&conn).ok()?;
+    Some(job_runs(job.as_ref(), SystemTime::now()))
+}
+
+/// Refused while the recording's job runs. A file that is gone or cannot be
+/// read refuses nothing here; the read or edit itself says why it fails.
+fn refuse_while_job_runs(data_dir: &Path, id: &str) -> Result<(), String> {
+    if job_runs_in(data_dir, id) == Some(true) {
+        return Err(JOB_RUNS.into());
+    }
+    Ok(())
+}
 
 /// One step, as the review screen marks it (privacy-capture D7).
 #[derive(serde::Serialize, Debug)]
@@ -125,7 +175,8 @@ fn delete_step_in(data_dir: &Path, id: &str, step: u32) -> Result<(), String> {
     Ok(())
 }
 
-/// "Verwerfen": the file goes for good. Already gone counts as deleted.
+/// "Verwerfen": the file and its `-journal` go for good. Already gone counts
+/// as deleted. Logs nothing: retention logs only its count.
 fn delete_recording_in(data_dir: &Path, id: &str) -> Result<(), String> {
     let path = store::path(data_dir, id).map_err(|e| e.to_string())?;
     let mut journal = path.clone().into_os_string();
@@ -137,7 +188,6 @@ fn delete_recording_in(data_dir: &Path, id: &str) -> Result<(), String> {
             Err(e) => return Err(format!("Die Aufnahme konnte nicht gelöscht werden: {e}")),
         }
     }
-    log::info!("review: recording {id} deleted");
     Ok(())
 }
 
@@ -150,9 +200,12 @@ pub(crate) fn data_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
 #[tauri::command]
 pub async fn recording_steps(
     app: tauri::AppHandle,
+    state: State<'_, AppState>,
     recording_id: String,
 ) -> Result<Vec<RecordingStep>, String> {
-    steps_in(&data_dir(&app)?, &recording_id)
+    let dir = data_dir(&app)?;
+    refuse_while_recording_or_job_runs(&state, &dir, &recording_id)?;
+    steps_in(&dir, &recording_id)
 }
 
 #[tauri::command]
@@ -184,34 +237,56 @@ pub async fn recording_boxes(
 #[tauri::command]
 pub async fn save_recording_boxes(
     app: tauri::AppHandle,
+    state: State<'_, AppState>,
     recording_id: String,
     step: u32,
     boxes: Vec<PixelBox>,
 ) -> Result<Vec<PixelBox>, String> {
-    save_boxes_in(&data_dir(&app)?, &recording_id, step, boxes)
+    let dir = data_dir(&app)?;
+    refuse_while_recording_or_job_runs(&state, &dir, &recording_id)?;
+    save_boxes_in(&dir, &recording_id, step, boxes)
 }
 
 #[tauri::command]
 pub async fn reset_recording_boxes(
     app: tauri::AppHandle,
+    state: State<'_, AppState>,
     recording_id: String,
 ) -> Result<(), String> {
-    reset_boxes_in(&data_dir(&app)?, &recording_id)
+    let dir = data_dir(&app)?;
+    refuse_while_recording_or_job_runs(&state, &dir, &recording_id)?;
+    reset_boxes_in(&dir, &recording_id)
 }
 
 #[tauri::command]
 pub async fn delete_recording_step(
     app: tauri::AppHandle,
+    state: State<'_, AppState>,
     recording_id: String,
     step: u32,
 ) -> Result<(), String> {
-    delete_step_in(&data_dir(&app)?, &recording_id, step)
+    let dir = data_dir(&app)?;
+    refuse_while_recording_or_job_runs(&state, &dir, &recording_id)?;
+    delete_step_in(&dir, &recording_id, step)
 }
 
 /// Refused while that recording is still being recorded or stopped: the
 /// session names it until its Stop has finished (`stop.rs` clears it). The
-/// ids are compared as UUIDs, the way `store::path` names the file.
-fn refuse_while_recording(state: &AppState, recording_id: &str) -> Result<(), String> {
+/// ids are compared as UUIDs, the way `store::path` names the file. Also
+/// refused while its job runs (`job_runs`).
+fn refuse_while_recording_or_job_runs(
+    state: &AppState,
+    data_dir: &Path,
+    recording_id: &str,
+) -> Result<(), String> {
+    if being_recorded(state, recording_id) {
+        return Err(STILL_RECORDING.into());
+    }
+    refuse_while_job_runs(data_dir, recording_id)
+}
+
+/// The session names that recording and it is recorded or stopped.
+pub(crate) fn being_recorded(state: &AppState, recording_id: &str) -> bool {
     let wanted = uuid::Uuid::parse_str(recording_id).ok();
     let active = state
         .current_session
@@ -227,9 +302,66 @@ fn refuse_while_recording(state: &AppState, recording_id: &str) -> Result<(), St
             .unwrap_or_else(|e| e.into_inner()),
         RecordingStatus::Recording | RecordingStatus::Processing
     );
-    if active && busy {
-        return Err("Die Aufnahme läuft noch.".into());
+    active && busy
+}
+
+/// The main window says which recording file its review screen shows:
+/// `Some` when it opens on one, `None` when it closes.
+#[tauri::command]
+pub fn set_recording_under_review(state: State<'_, AppState>, recording_id: Option<String>) {
+    set_under_review(&state, recording_id);
+}
+
+fn set_under_review(state: &AppState, recording_id: Option<String>) {
+    *state.under_review.lock().unwrap_or_else(|e| e.into_inner()) = recording_id;
+}
+
+/// Refused while the recording is open on the review screen. Only deletion
+/// asks this: the review screen reads and edits its own recording. Compared
+/// as UUIDs, like the session check.
+fn refuse_while_under_review(state: &AppState, recording_id: &str) -> Result<(), String> {
+    if under_review(state, recording_id) {
+        return Err(UNDER_REVIEW.into());
     }
+    Ok(())
+}
+
+/// The review screen shows that recording.
+pub(crate) fn under_review(state: &AppState, recording_id: &str) -> bool {
+    let wanted = uuid::Uuid::parse_str(recording_id).ok();
+    state
+        .under_review
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .as_deref()
+        .is_some_and(|id| wanted.is_some() && uuid::Uuid::parse_str(id).ok() == wanted)
+}
+
+/// Retention's deletion fails safe (ADR-0007 point 3): the recording goes only
+/// when its job is read and does not run. A file whose job cannot be read (a
+/// lock, an I/O error) stays for the next sweep, unless it is `corrupt`, which
+/// has no job left to read.
+pub(crate) fn delete_unless_job_may_run(
+    data_dir: &Path,
+    recording_id: &str,
+    corrupt: bool,
+) -> Result<(), String> {
+    match job_runs_in(data_dir, recording_id) {
+        Some(false) => {}
+        None if corrupt => {}
+        Some(true) => return Err(JOB_RUNS.into()),
+        None => return Err("retention: job cannot be read".into()),
+    }
+    delete_recording_in(data_dir, recording_id)
+}
+
+/// Refused while it is recorded, while its job runs, and while it is under
+/// review; otherwise deleted.
+fn delete_checked(state: &AppState, data_dir: &Path, recording_id: &str) -> Result<(), String> {
+    refuse_while_recording_or_job_runs(state, data_dir, recording_id)?;
+    refuse_while_under_review(state, recording_id)?;
+    delete_recording_in(data_dir, recording_id)?;
+    log::info!("review: recording {recording_id} deleted");
     Ok(())
 }
 
@@ -239,8 +371,7 @@ pub async fn delete_recording(
     state: State<'_, AppState>,
     recording_id: String,
 ) -> Result<(), String> {
-    refuse_while_recording(&state, &recording_id)?;
-    delete_recording_in(&data_dir(&app)?, &recording_id)
+    delete_checked(&state, &data_dir(&app)?, &recording_id)
 }
 
 #[cfg(test)]

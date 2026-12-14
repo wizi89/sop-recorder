@@ -54,11 +54,6 @@ const de = {
   "status.stopping": "Aufnahmen werden verarbeitet...",
   "status.handed_off":
     "Deine Aufnahme wird verarbeitet. Du kannst weiterarbeiten.",
-  "jobs.title": "In Bearbeitung",
-  "jobs.processing": "wird verarbeitet",
-  "jobs.completed": "fertig",
-  "jobs.failed": "fehlgeschlagen",
-  "jobs.resend": "erneut senden",
   "status.unrecorded_window": "Nicht aufgenommen",
   "status.unrecorded_window_hint":
     "Klicks in diesem Fenster werden nicht aufgenommen – das Programm läuft mit Administratorrechten.",
@@ -214,6 +209,14 @@ const de = {
   "recovery.review": "Aufnahme prüfen",
   "recovery.later": "Später",
 
+  // Start-screen hint: an unfinished or failed recording, until none is left
+  "hint.not_sent_one": "„{title}“ wurde noch nicht gesendet.",
+  "hint.failed_one": "Die Anleitung zu „{title}“ konnte nicht erstellt werden.",
+  "hint.many": "{count} Aufnahmen wurden noch nicht gesendet.",
+  "hint.many_failed":
+    "{count} Aufnahmen wurden nicht gesendet oder sind fehlgeschlagen.",
+  "hint.show": "Anzeigen",
+
   // Network errors
   "network.pii_blocked":
     "Personenbezogene Daten erkannt. Erzeugung abgebrochen.",
@@ -284,6 +287,15 @@ const de = {
   "report.send_button": "Fehlerbericht senden",
   "report.auto_sent": "Fehlerbericht gesendet -- Nummer {number}",
 
+  // Open a recording on the review screen, asked from another window
+  "recordings.open_refused_recording":
+    "Die Aufnahme kann nicht geöffnet werden, solange eine Aufnahme läuft.",
+  "recordings.open_refused_reviewing":
+    "Die Aufnahme kann nicht geöffnet werden, solange eine andere Aufnahme geöffnet ist.",
+  "recordings.open_refused_sending":
+    "Die Aufnahme kann nicht geöffnet werden, solange eine andere Aufnahme gesendet wird.",
+  "recordings.open_refused_busy":
+    "Die Aufnahme kann nicht geöffnet werden, solange das Hauptfenster eine Meldung zeigt.",
   // Tray
   "tray.show": "Anzeigen",
   "tray.hide": "Ausblenden",

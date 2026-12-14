@@ -10,7 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Einstellungen has a new "Wörterbuch" page: the names and terms of your organisation that CogniClone spells right in your guides. If you may change the list, a link takes you to the web app, where terms are added.
-- The recorder screen lists your recordings that were handed off for processing under "In Bearbeitung", each as "wird verarbeitet", "fertig" or "fehlgeschlagen", and updates the list every few seconds. A failed one shows the server's message and an "erneut senden" button that opens the recording on the review screen, so you can send it again.
+- Einstellungen has a new first page, "Aufnahmen": every recording the app keeps on this PC, newest first, with its date and time, size and state ("unfertig", "in Bearbeitung", "fehlgeschlagen", "fertig"), and how many recordings there are and how much space they take. Recordings sent for processing that are still running or failed are shown on top; a failed one shows the server's message and "Erneut senden". From the list you open a recording on the review screen, open its guide folder, or delete it ("Löschen", or "Verwerfen" for an unfinished one) after a question that says the guide in the output folder and on the server stays, and that the guide can no longer be made again from the recording. The page updates every few seconds while it is open.
+- While a recording is unfinished or its guide could not be made, the start screen shows a hint with "Anzeigen", which opens the "Aufnahmen" page. A guide that failed while the app was closed shows there at the first start.
 - On Windows, a notification says "Anleitung fertig: <Titel>" when a guide made in the background is ready; a click opens it in the web app, also from the notification center and after the recorder has closed. If the server could not make the guide, the notification "Anleitung fehlgeschlagen: <Titel>" shows the server's reason. This also works for a guide that finishes after the app was restarted.
 
 ### Changed
@@ -22,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Einstellungen is one larger window with a sidebar and four pages: "Aufnahme" (Aufnahmebereich, Passwortfelder schwärzen, In Screenshots ausblenden), "Datenschutz" (PII-Prüfung, Fehlerberichte), "Allgemein" (Anleitungsverzeichnis, Dunkler Modus, Beta-Versionen, Protokollverzeichnis) and, where these settings were shown before, "Erweitert". "Speichern" saves the changes from every page at once. The sidebar works with the arrow keys too.
 - The title bars of the recorder windows follow the light or dark look.
 - The review screen now says "(eventuell auch der Klick danach)" after the names of programs that could not be recorded: the step after such a program may be missing, but when you leave it with Alt+Tab, that step is recorded.
+- A recording that is open on the review screen, or being sent from it, can no longer be deleted from another window; "Verwerfen" on the review screen still deletes it.
 
 ### Fixed
 
