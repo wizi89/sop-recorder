@@ -173,8 +173,9 @@ fn delete_step_in(data_dir: &Path, id: &str, step: u32) -> Result<(), String> {
     Ok(())
 }
 
-/// "Verwerfen": the file goes for good. Already gone counts as deleted.
-fn delete_recording_in(data_dir: &Path, id: &str) -> Result<(), String> {
+/// "Verwerfen": the file and its `-journal` go for good. Already gone counts
+/// as deleted. Logs nothing: retention logs only its count.
+pub(crate) fn delete_recording_in(data_dir: &Path, id: &str) -> Result<(), String> {
     let path = store::path(data_dir, id).map_err(|e| e.to_string())?;
     let mut journal = path.clone().into_os_string();
     journal.push("-journal");
@@ -185,7 +186,6 @@ fn delete_recording_in(data_dir: &Path, id: &str) -> Result<(), String> {
             Err(e) => return Err(format!("Die Aufnahme konnte nicht gelöscht werden: {e}")),
         }
     }
-    log::info!("review: recording {id} deleted");
     Ok(())
 }
 
@@ -277,6 +277,14 @@ fn refuse_while_recording_or_job_runs(
     data_dir: &Path,
     recording_id: &str,
 ) -> Result<(), String> {
+    if being_recorded(state, recording_id) {
+        return Err(STILL_RECORDING.into());
+    }
+    refuse_while_job_runs(data_dir, recording_id)
+}
+
+/// The session names that recording and it is recorded or stopped.
+pub(crate) fn being_recorded(state: &AppState, recording_id: &str) -> bool {
     let wanted = uuid::Uuid::parse_str(recording_id).ok();
     let active = state
         .current_session
@@ -292,10 +300,7 @@ fn refuse_while_recording_or_job_runs(
             .unwrap_or_else(|e| e.into_inner()),
         RecordingStatus::Recording | RecordingStatus::Processing
     );
-    if active && busy {
-        return Err(STILL_RECORDING.into());
-    }
-    refuse_while_job_runs(data_dir, recording_id)
+    active && busy
 }
 
 /// The main window says which recording file its review screen shows:
@@ -313,17 +318,21 @@ fn set_under_review(state: &AppState, recording_id: Option<String>) {
 /// asks this: the review screen reads and edits its own recording. Compared
 /// as UUIDs, like the session check.
 fn refuse_while_under_review(state: &AppState, recording_id: &str) -> Result<(), String> {
+    if under_review(state, recording_id) {
+        return Err(UNDER_REVIEW.into());
+    }
+    Ok(())
+}
+
+/// The review screen shows that recording.
+pub(crate) fn under_review(state: &AppState, recording_id: &str) -> bool {
     let wanted = uuid::Uuid::parse_str(recording_id).ok();
-    let open = state
+    state
         .under_review
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .as_deref()
-        .is_some_and(|id| wanted.is_some() && uuid::Uuid::parse_str(id).ok() == wanted);
-    if open {
-        return Err(UNDER_REVIEW.into());
-    }
-    Ok(())
+        .is_some_and(|id| wanted.is_some() && uuid::Uuid::parse_str(id).ok() == wanted)
 }
 
 /// Refused while it is recorded, while its job runs, and while it is under
@@ -331,7 +340,9 @@ fn refuse_while_under_review(state: &AppState, recording_id: &str) -> Result<(),
 fn delete_checked(state: &AppState, data_dir: &Path, recording_id: &str) -> Result<(), String> {
     refuse_while_recording_or_job_runs(state, data_dir, recording_id)?;
     refuse_while_under_review(state, recording_id)?;
-    delete_recording_in(data_dir, recording_id)
+    delete_recording_in(data_dir, recording_id)?;
+    log::info!("review: recording {recording_id} deleted");
+    Ok(())
 }
 
 #[tauri::command]

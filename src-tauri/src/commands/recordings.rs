@@ -208,5 +208,7 @@ pub async fn list_recordings(app: tauri::AppHandle) -> Result<RecordingList, Str
     list_in(&super::review_file::data_dir(&app)?)
 }
 
+pub(crate) mod retention;
+
 #[cfg(test)]
 mod tests;
