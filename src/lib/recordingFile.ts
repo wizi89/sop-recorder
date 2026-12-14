@@ -68,6 +68,14 @@ export async function deleteRecording(id: string): Promise<void> {
   return invoke("delete_recording", { recordingId: id });
 }
 
+/** The recording file on the main window's review screen, or null once it
+ *  closed; the backend then refuses its deletion. */
+export async function setRecordingUnderReview(
+  id: string | null,
+): Promise<void> {
+  return invoke("set_recording_under_review", { recordingId: id });
+}
+
 /** A recording's latest generation job. */
 export type JobState = "queued" | "processing" | "completed" | "failed";
 

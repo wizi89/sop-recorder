@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { invoke } from "@tauri-apps/api/core";
-import { emitTo, listen } from "@tauri-apps/api/event";
+import { emit, listen } from "@tauri-apps/api/event";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { SettingsPage } from "../components/SettingsPage";
 import type { RecordingEntry, RecordingList } from "../lib/recordingFile";
@@ -108,7 +108,7 @@ describe("the Aufnahmen page", () => {
     await userEvent
       .setup()
       .click(within(failedRow).getByRole("button", { name: /Erneut senden/ }));
-    expect(emitTo).toHaveBeenCalledWith("main", "recordings:open", {
+    expect(emit).toHaveBeenCalledWith("recordings:open", {
       id: failed.id,
     });
   });
@@ -226,7 +226,7 @@ describe("the Aufnahmen page", () => {
 
     const user = userEvent.setup();
     await user.click(within(rows[0]).getByRole("button", { name: /Öffnen/ }));
-    expect(emitTo).toHaveBeenCalledWith("main", "recordings:open", { id: "a" });
+    expect(emit).toHaveBeenCalledWith("recordings:open", { id: "a" });
     await user.click(
       within(rows[4]).getByRole("button", {
         name: /Anleitungsordner anzeigen/,

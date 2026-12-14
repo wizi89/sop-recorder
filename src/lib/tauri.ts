@@ -1,6 +1,6 @@
 import type { UnrecordedVisit } from "./limbos";
 import { invoke } from "@tauri-apps/api/core";
-import { emitTo } from "@tauri-apps/api/event";
+import { emit } from "@tauri-apps/api/event";
 import type { Phase } from "./errorPhase";
 
 export interface SessionState {
@@ -122,13 +122,10 @@ export async function catchUpJobs(): Promise<void> {
  * Ask the main window to open recording `id` on its review screen: "Öffnen"
  * and "Erneut senden" on the recordings screen. The main window opens it, or
  * refuses while it records, reviews or sends and says why with
- * `OPEN_REFUSED_EVENT`.
- *
- * TODO(#197): the main window's listener for this event comes with #197;
- * until then nothing answers it.
+ * `OPEN_REFUSED_EVENT` (`useWindowEvents`).
  */
 export async function openRecordingOnReview(id: string): Promise<void> {
-  await emitTo("main", "recordings:open", { id });
+  await emit("recordings:open", { id });
 }
 
 /** The main window's answer when it will not open a recording. */

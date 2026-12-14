@@ -52,6 +52,9 @@ pub struct AppState {
     /// Shared stop flag -- lives outside the session mutex so it can be set
     /// immediately in stop_recording without waiting for the session lock.
     pub capture_stop_flag: Arc<AtomicBool>,
+    /// The recording file open on the main window's review screen, set by
+    /// that window (`set_recording_under_review`); its deletion is refused.
+    pub under_review: Mutex<Option<String>>,
 }
 
 impl Default for AppState {
@@ -61,6 +64,7 @@ impl Default for AppState {
             current_session: Mutex::new(None),
             in_flight_captures: Mutex::new(None),
             capture_stop_flag: Arc::new(AtomicBool::new(false)),
+            under_review: Mutex::new(None),
         }
     }
 }
