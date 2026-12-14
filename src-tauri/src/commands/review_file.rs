@@ -318,13 +318,14 @@ fn set_under_review(state: &AppState, recording_id: Option<String>) {
 
 /// The review screen shows that recording.
 pub(crate) fn under_review(state: &AppState, recording_id: &str) -> bool {
+    let held = state.under_review.lock().unwrap_or_else(|e| e.into_inner());
+    names(held.as_deref(), recording_id)
+}
+
+/// `held` names `recording_id`, compared as UUIDs.
+fn names(held: Option<&str>, recording_id: &str) -> bool {
     let wanted = uuid::Uuid::parse_str(recording_id).ok();
-    state
-        .under_review
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .as_deref()
-        .is_some_and(|id| wanted.is_some() && uuid::Uuid::parse_str(id).ok() == wanted)
+    held.is_some_and(|id| wanted.is_some() && uuid::Uuid::parse_str(id).ok() == wanted)
 }
 
 /// Retention's deletion fails safe (ADR-0007 point 3): the recording goes only
@@ -356,13 +357,18 @@ fn delete_checked(
     generating: bool,
 ) -> Result<(), String> {
     refuse_while_recording_or_job_runs(state, data_dir, recording_id)?;
-    if under_review(state, recording_id) {
-        if generating {
-            return Err(SENDING.into());
-        }
-        set_under_review(state, None);
+    // Checked, deleted and released under one lock: a switch to another
+    // recording meanwhile keeps its hold, and a failed deletion keeps this one.
+    let mut held = state.under_review.lock().unwrap_or_else(|e| e.into_inner());
+    let is_held = names(held.as_deref(), recording_id);
+    if is_held && generating {
+        return Err(SENDING.into());
     }
     delete_recording_in(data_dir, recording_id)?;
+    if is_held {
+        *held = None;
+    }
+    drop(held);
     log::info!("review: recording {recording_id} deleted");
     Ok(())
 }

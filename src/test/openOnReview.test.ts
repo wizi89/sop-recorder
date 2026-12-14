@@ -160,6 +160,30 @@ describe("recordings:open, the open-on-review event", () => {
     });
   });
 
+  it("ignores Generate on the recording on screen while the switch reads the next one", async () => {
+    let answer: (steps: never[]) => void = () => {};
+    const { result } = await reviewingOther((args) =>
+      args?.recordingId === ID
+        ? new Promise((resolve) => {
+            answer = resolve;
+          })
+        : [],
+    );
+    await act(async () => {
+      const opening = openFromAnotherWindow(ID);
+      await vi.waitFor(() =>
+        expect(commandsCalled()).toContain("recording_steps"),
+      );
+      void result.current.confirmGeneration();
+      answer([]);
+      await opening;
+    });
+
+    expect(result.current.status).toBe("review");
+    expect(result.current.recordingId).toBe(ID);
+    expect(commandsCalled()).not.toContain("run_generation");
+  });
+
   it("does nothing but show the window for the recording already on review", async () => {
     const { result } = await reviewingOther();
     await openFromAnotherWindow(OTHER);

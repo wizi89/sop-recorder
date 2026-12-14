@@ -317,6 +317,20 @@ fn verwerfen_of_the_recording_under_review_deletes_it_and_releases_the_hold() {
 }
 
 #[test]
+fn verwerfen_that_fails_keeps_the_recording_under_review_held() {
+    let data = recording();
+    let dir = data.path();
+    let file = crate::store::path(dir, ID).unwrap();
+    // A file that cannot be removed: a directory where the recording was.
+    std::fs::remove_file(&file).unwrap();
+    std::fs::create_dir(&file).unwrap();
+    let state = AppState::default();
+    set_under_review(&state, Some(ID.into()));
+    assert!(delete_checked(&state, dir, ID, false).is_err());
+    assert!(under_review(&state, ID));
+}
+
+#[test]
 fn verwerfen_of_the_recording_under_review_is_refused_while_it_is_sent() {
     let data = recording();
     let dir = data.path();

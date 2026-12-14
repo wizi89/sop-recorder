@@ -211,7 +211,9 @@ export function useRecorder() {
   // Reused by confirmGeneration (review screen) and generateFromDir (dev).
   const runAgainst = useCallback(
     async (dir: string | null, recordingId: string | null = null) => {
-      if (generatingRef.current) return;
+      // While `openRecording` reads the next recording, the one on screen is
+      // about to be replaced: no Generate for it.
+      if (generatingRef.current || openingRef.current) return;
       outputDirRef.current = dir;
       recordingIdRef.current = recordingId;
       setState((s) => ({
