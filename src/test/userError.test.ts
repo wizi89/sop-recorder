@@ -62,7 +62,9 @@ describe("userErrorText", () => {
 
   it("shows only the message of a server refusal", () => {
     expect(
-      userErrorText("(413) Die Aufnahme ist zu groß für den Server."),
+      userErrorText(
+        "(413 Payload Too Large) Die Aufnahme ist zu groß für den Server.",
+      ),
     ).toBe("Die Aufnahme ist zu groß für den Server.");
   });
 
@@ -71,6 +73,8 @@ describe("userErrorText", () => {
     "Die Anleitung ist fertig, konnte aber nicht gespeichert werden.",
     "Personenbezogene Daten erkannt.",
     "Keine aktive Aufnahme",
+    "Kein Ergebnis vom Server erhalten.",
+    "Dein Konto fehlt.",
     "Deine Aufnahme konnte nicht verarbeitet werden.",
   ])("passes German text through unchanged: %s", (raw) => {
     expect(userErrorText(raw)).toBe(raw);
