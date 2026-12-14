@@ -429,7 +429,7 @@ fn a_recording_stays_generated_once_a_job_completed() {
 /// The upload key stays while its send has no ended job (a 202 without a job
 /// id, a job still running) and goes once that job completes or fails.
 #[test]
-fn the_upload_key_goes_when_its_job_ends() {
+fn the_upload_key_goes_when_its_job_completes_or_fails() {
     let data = tempfile::tempdir().unwrap();
     let writer = writer(&data);
     writer.write(Msg::Start(started())).unwrap();

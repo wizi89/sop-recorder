@@ -244,7 +244,8 @@ fn apply(conn: &mut Connection, msg: Msg) -> Result<(), Error> {
             if generated {
                 update_recording(&tx, "UPDATE recording SET generated = 1", [])?;
             }
-            // The send's job ended: a send after this one is a new one.
+            // The send's job completed or failed: a send after this one is a
+            // new one. A job that ends still processing keeps the key.
             if state != JobState::Processing {
                 update_recording(&tx, "UPDATE recording SET upload_key = NULL", [])?;
             }
