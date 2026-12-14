@@ -60,7 +60,7 @@ Source: `src-tauri/src/network/auth.rs:408` (`refresh_session`). Auth: none.
 
 ### `POST /generate`
 
-Source: `src-tauri/src/network/upload.rs:56` (`upload_multipart`). Auth: bearer.
+Source: `src-tauri/src/network/upload.rs:52` (`upload_multipart`). Auth: bearer.
 `multipart/form-data`, 300 s timeout.
 
 Parts:

@@ -149,6 +149,10 @@ async fn run_generation_inner(
         id: recording_id,
         output_dir: super::recording::get_output_dir(&app),
     };
+    // The key before the inputs: an edit that lands in between clears the
+    // key this send holds, so the edited inputs get a new key on the next
+    // send, never this one.
+    let upload_key = file_job::upload_key(&rec)?;
     let inputs = from_file::inputs(&rec.data_dir, &rec.id)?;
     let guide_title = inputs.title.clone();
 
@@ -193,7 +197,6 @@ async fn run_generation_inner(
     // If the first attempt fails with 401 (token invalid despite refresh),
     // refresh the token once more and retry.  This covers clock-skew,
     // server-side revocation, and network-blip-during-refresh scenarios.
-    let upload_key = file_job::upload_key(&rec)?;
     let upload = upload::Upload {
         audio: &inputs.audio,
         screenshots: &inputs.screenshots,
