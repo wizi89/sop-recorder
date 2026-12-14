@@ -99,7 +99,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-async function renderReview(onCancel = () => {}) {
+async function renderReview(onCancel = () => {}, onLater = () => {}) {
   render(
     <ReviewScreen
       recording={{ kind: "file", id: ID }}
@@ -107,6 +107,7 @@ async function renderReview(onCancel = () => {}) {
       elapsedSec={10}
       onConfirm={() => {}}
       onCancel={onCancel}
+      onLater={onLater}
     />,
   );
   await waitFor(() =>
@@ -240,5 +241,18 @@ describe("review screen on a recording file", () => {
     await user.click(screen.getByRole("button", { name: "Verwerfen" }));
     await user.click(screen.getByRole("button", { name: "Löschen" }));
     expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+
+  it("Später keeps the recording: it calls onLater, never onCancel", async () => {
+    const onCancel = vi.fn();
+    const onLater = vi.fn();
+    await renderReview(onCancel, onLater);
+
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: "Später" }));
+    expect(onLater).toHaveBeenCalledTimes(1);
+    expect(onCancel).not.toHaveBeenCalled();
+    expect(calls.map(([cmd]) => cmd)).not.toContain("delete_recording");
   });
 });

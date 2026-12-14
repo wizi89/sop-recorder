@@ -186,6 +186,7 @@ describe("RecorderScreen", () => {
     onDismissRateLimit: vi.fn(),
     onConfirmGeneration: vi.fn(),
     onCancelFromReview: vi.fn(),
+    onLaterFromReview: vi.fn(),
     version: APP_VERSION,
   };
 

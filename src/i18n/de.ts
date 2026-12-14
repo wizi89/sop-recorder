@@ -75,6 +75,7 @@ const de = {
   "review.upload_notice":
     "Deine Aufnahme wird verschlüsselt übertragen und nach der Verarbeitung vom Server gelöscht.",
   "review.cancel": "Verwerfen",
+  "review.later": "Später",
   "review.pipeline_label": "Art der Anleitung",
   "review.pipeline_default": "Standard",
   "review.pipeline_default_description":
