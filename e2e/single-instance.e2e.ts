@@ -64,30 +64,45 @@ test("a second launch exits and brings the running window back", async () => {
   }
 });
 
-test("closing the main window quits, and the next launch opens normally", async () => {
+test("closing the main window keeps the app in the tray, and the next launch shows it", async () => {
   const stubs = await startStubs();
+  const first = await launchApp(stubs);
   try {
-    const first = await launchApp(stubs);
     await expect(first.page.getByRole("button").first()).toBeVisible();
-    // The page goes away with the window, so the call never answers.
     await invoke(first.page, "plugin:window|close", { label: "main" }).catch(
       () => {},
     );
+    await expect
+      .poll(() => mainVisible(first.page), {
+        message: "closing did not hide the main window",
+      })
+      .toBe(false);
     const code = await Promise.race([
       first.exited,
-      new Promise<string>((r) => setTimeout(() => r("still running"), 10_000)),
+      new Promise<string>((r) => setTimeout(() => r("still running"), 3_000)),
     ]);
-    if (code === "still running") await first.quit();
-    expect(code, "the app kept running with no window").toBe(0);
+    expect(code, "closing the main window quit the app").toBe("still running");
 
-    // Had it kept running, this launch would hand over to it and exit.
-    const second = await launchApp(stubs);
-    try {
-      await expect(second.page.getByRole("button").first()).toBeVisible();
-    } finally {
-      await second.quit();
-    }
+    // The copy in the tray takes the launch over and shows its window.
+    const second = spawn(BINARY, [], { env: appEnv(stubs), stdio: "ignore" });
+    const exitCode = await new Promise<number | null>((resolve) => {
+      const timer = setTimeout(() => resolve(-1), 15_000);
+      second.on("exit", (c) => {
+        clearTimeout(timer);
+        resolve(c);
+      });
+    });
+    if (exitCode === -1) second.kill();
+    expect(exitCode, "the second launch kept running alongside the first").toBe(
+      0,
+    );
+    await expect
+      .poll(() => mainVisible(first.page), {
+        message: "the window stayed in the tray",
+      })
+      .toBe(true);
   } finally {
+    await first.quit();
     await stubs.close();
   }
 });
