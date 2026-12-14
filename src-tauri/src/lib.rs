@@ -216,6 +216,7 @@ pub fn run() {
             review_file::reset_recording_boxes,
             review_file::delete_recording_step,
             review_file::delete_recording,
+            review_file::set_recording_under_review,
             recordings::list_recordings,
             generate::run_generation,
             generate::catch_up::catch_up_jobs,
