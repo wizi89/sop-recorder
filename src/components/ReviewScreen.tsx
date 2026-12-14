@@ -441,7 +441,7 @@ export function ReviewScreen({
 
         {/* Action buttons */}
         <div className="flex gap-2 px-4 pb-3 pt-2">
-          {recording.kind === "file" && onLater && (
+          {onLater && (
             <button
               onClick={onLater}
               className="btn-secondary flex-1 py-2 text-xs"
@@ -456,11 +456,7 @@ export function ReviewScreen({
             </button>
           )}
           <button
-            onClick={
-              recording.kind === "file"
-                ? () => setConfirmDiscard(true)
-                : onCancel
-            }
+            onClick={() => setConfirmDiscard(true)}
             className="btn-secondary flex-1 py-2 text-xs"
           >
             {t("review.cancel")}
