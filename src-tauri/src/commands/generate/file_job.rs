@@ -9,7 +9,7 @@ use std::time::SystemTime;
 use crate::commands::review_file::{job_runs, open_existing};
 use crate::network::jobs::{self, JobError};
 use crate::network::{export, sse};
-use crate::output::{guide_folder, job};
+use crate::output::{guide_folder, job, markdown};
 use crate::store::{self, read, Msg, Writer};
 
 use super::{bilder, handoff, notify, save};
@@ -164,10 +164,12 @@ where
         return None;
     }
     let mut guide_id = None;
+    let mut title = recording.title.clone();
     let (state, server_text) = match outcome {
         Ok(result) => match save_guide(rec, &recording, &result, fetch_pdf).await {
-            Ok(()) => {
+            Ok(saved) => {
                 guide_id = result.guide_id;
+                title = saved;
                 (job::JobState::Completed, None)
             }
             Err(e) => {
@@ -199,7 +201,7 @@ where
     }
     let ended = job::Job {
         job_id: job_id.to_string(),
-        guide_title: recording.title,
+        guide_title: title,
         created_at: String::new(),
         state,
         error: server_text,
@@ -217,23 +219,27 @@ fn current(rec: &FileRecording) -> Result<(store::Recording, Option<store::Job>)
     Ok((recording, read::job(&conn).map_err(text)?))
 }
 
-/// Save the guide into the recording's guide folder, storing a new one, with
-/// the steps' images in `bilder/` and the guide's image links pointing there.
+/// Save the guide into the recording's guide folder, named from the guide's
+/// title (storing a new or renamed one), with the steps' images in `bilder/`
+/// and the guide's image links pointing there. The recording takes the
+/// guide's title, which is returned; a guide without one keeps the
+/// recording's.
 async fn save_guide<F, Fut>(
     rec: &FileRecording,
     recording: &store::Recording,
     result: &sse::SSEResultPayload,
     fetch_pdf: F,
-) -> Result<(), String>
+) -> Result<String, String>
 where
     F: FnOnce(String, PathBuf) -> Fut,
     Fut: Future<Output = Result<export::PdfOutcome, String>>,
 {
+    let title = markdown::title(&result.markdown).unwrap_or_else(|| recording.title.clone());
     let (folder, new) = guide_folder::resolve(
         &rec.output_dir,
         recording.guide_folder.as_deref(),
         &recording.started_at,
-        &recording.title,
+        &title,
     )
     .map_err(|e| format!("no guide folder in {}: {e}", rec.output_dir.display()))?;
     if new {
@@ -248,7 +254,11 @@ where
         ..result.clone()
     };
     let for_pdf = folder.clone();
-    save::save_result(&result, &folder, |pdf_url| fetch_pdf(pdf_url, for_pdf)).await
+    save::save_result(&result, &folder, |pdf_url| fetch_pdf(pdf_url, for_pdf)).await?;
+    if title != recording.title {
+        write(rec, Msg::Title(title.clone()))?;
+    }
+    Ok(title)
 }
 
 #[cfg(test)]

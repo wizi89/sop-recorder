@@ -27,7 +27,7 @@ fn started(data: &Path, id: &str, started_at: &str) -> Writer {
     writer
         .write(Msg::Start(Recording {
             id: id.to_string(),
-            title: format!("SOP {id}"),
+            title: format!("Aufnahme {id}"),
             started_at: started_at.to_string(),
             stopped_at: None,
             capture_settings: "{}".to_string(),

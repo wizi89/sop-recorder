@@ -14,7 +14,7 @@ fn started(data: &Path, id: &str, started_at: &str) -> Writer {
     writer
         .write(Msg::Start(Recording {
             id: id.to_string(),
-            title: format!("SOP {id}"),
+            title: format!("Aufnahme {id}"),
             started_at: started_at.to_string(),
             stopped_at: None,
             capture_settings: "{}".to_string(),
@@ -94,7 +94,10 @@ fn list_recordings_returns_every_file_newest_first_with_count_and_size() {
     assert_eq!(ids, [NEW, OLD]);
     assert_eq!(list.count, 2);
     let old = &list.recordings[1];
-    assert_eq!(old.title.as_deref(), Some(format!("SOP {OLD}").as_str()));
+    assert_eq!(
+        old.title.as_deref(),
+        Some(format!("Aufnahme {OLD}").as_str())
+    );
     assert_eq!(old.started_at.as_deref(), Some("2026-12-13T10:00:00+01:00"));
     assert_eq!(old.stopped_at.as_deref(), Some("2026-12-13T10:05:00+01:00"));
     assert_eq!(

@@ -59,8 +59,8 @@ pub async fn start_recording(
         return Err("Eine Aufnahme läuft bereits.".into());
     }
 
-    let timestamp = Local::now().format("%Y-%m-%d %H-%M-%S").to_string();
-    let guide_title = format!("SOP {}", timestamp);
+    // Until a guide is saved; then the recording takes the guide's title.
+    let guide_title = "Neue Aufnahme";
 
     let store = app.store("settings.json").ok();
     // Apply hide-from-screenshots setting
@@ -80,7 +80,7 @@ pub async fn start_recording(
         .path()
         .app_local_data_dir()
         .map_err(|e| format!("No data folder: {e}"))?;
-    let (recording_id, writer) = sink::start_file(&data_dir, &guide_title, capture_settings)?;
+    let (recording_id, writer) = sink::start_file(&data_dir, guide_title, capture_settings)?;
 
     if let Err(e) = crate::recording_bar::hide_from_capture(&app, hide) {
         log::warn!("Failed to set display affinity: {}", e);

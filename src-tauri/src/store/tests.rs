@@ -505,3 +505,20 @@ fn an_unrecorded_window_of_an_unknown_kind_is_refused_on_read() {
     .unwrap();
     assert!(read::unrecorded(&conn).is_err());
 }
+
+#[test]
+fn a_saved_guide_names_the_recording() {
+    let data = tempfile::tempdir().unwrap();
+    let writer = writer(&data);
+    writer.write(Msg::Start(started())).unwrap();
+
+    writer
+        .write(Msg::Title("Rechnung buchen".to_string()))
+        .unwrap();
+
+    let conn = open(data.path(), ID).unwrap();
+    assert_eq!(
+        read::recording(&conn).unwrap().unwrap().title,
+        "Rechnung buchen"
+    );
+}

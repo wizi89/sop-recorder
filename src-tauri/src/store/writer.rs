@@ -49,6 +49,8 @@ pub enum Msg {
         generated: bool,
     },
     GuideFolder(String),
+    /// The recording's title: the saved guide's.
+    Title(String),
     /// The upload key of a new send, written before its first request.
     UploadKey(String),
 }
@@ -255,6 +257,9 @@ fn apply(conn: &mut Connection, msg: Msg) -> Result<(), Error> {
             "UPDATE recording SET guide_folder = ?1",
             params![folder],
         )?,
+        Msg::Title(title) => {
+            update_recording(&tx, "UPDATE recording SET title = ?1", params![title])?
+        }
         Msg::UploadKey(key) => {
             update_recording(&tx, "UPDATE recording SET upload_key = ?1", params![key])?
         }

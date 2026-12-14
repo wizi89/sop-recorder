@@ -36,6 +36,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A guide's folder is named after the guide's own title, for example "2026-12-14 17-25 Zwischen Desktop und Downloads im Explorer", instead of "SOP" and the date and time a second time. Long titles are shortened to 50 characters at a whole word. If you make the guide again and it gets another title, its folder is renamed (unless the folder is open somewhere; then it keeps its name). In "Aufnahmen" a recording is called "Neue Aufnahme" until its guide is ready, then it takes the guide's title, and the notification says "Anleitung fertig: <title of the guide>".
 - When the server's answer to "Generieren" got lost or came back unreadable, the app now tries again instead of giving up, and tells the server it is the same recording, so the server can hand back the guide already being made instead of starting a second one.
 - When a guide cannot be sent or made (no internet, a timeout, a server error), the start screen now says so in German, for example "Server nicht erreichbar. Prüfe die Verbindung und versuche es erneut." instead of an English message.
 - An error report no longer carries the part of a guide title after its first space when a log line names the recording's folder, nor the internal id of a recording.
