@@ -255,4 +255,19 @@ describe("review screen on a recording file", () => {
     expect(onCancel).not.toHaveBeenCalled();
     expect(calls.map(([cmd]) => cmd)).not.toContain("delete_recording");
   });
+
+  it("a recording folder offers no Später: the Aufnahmen page does not list it", () => {
+    render(
+      <ReviewScreen
+        recording={{ kind: "folder", path: "C:\\out\\SOP" }}
+        captureCount={3}
+        elapsedSec={10}
+        onConfirm={() => {}}
+        onCancel={() => {}}
+        onLater={() => {}}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Verwerfen" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Später" })).toBeNull();
+  });
 });
