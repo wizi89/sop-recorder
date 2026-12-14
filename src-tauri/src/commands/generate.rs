@@ -57,6 +57,10 @@ pub async fn run_generation(
     crate::error_reports::set_phase(crate::error_reports::Phase::Processing);
     let result = run_generation_inner(output_dir, recording_id, app, session, state.clone()).await;
     GENERATING.store(false, Ordering::SeqCst);
+    if let Err(e) = &result {
+        // The UI shows a German text for this; the English detail stays here.
+        log::error!("run_generation failed: {e}");
+    }
     if result.is_err() {
         // Here rather than at each early return, so a new one cannot forget
         // it and leave the app showing "Processing" with nothing processing.
