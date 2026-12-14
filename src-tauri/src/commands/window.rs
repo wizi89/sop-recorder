@@ -1,3 +1,5 @@
+use crate::state::RecordingStatus;
+
 /// Relaunch the app.
 ///
 /// macOS applies a newly granted Screen Recording or Accessibility permission
@@ -31,21 +33,88 @@ pub fn bring_to_front(app: &tauri::AppHandle, label: &str) {
 /// settings writes, keyring migration and, worst, a second recorder able to
 /// record the same session in parallel.
 pub fn focus_running_instance(app: &tauri::AppHandle) {
-    let bar_visible = crate::recording_bar::is_visible(app);
     log::info!("Second launch; raising the running instance");
+    raise_app(app);
+}
+
+/// Show the app's window: the main window, or the bar while recording.
+pub fn raise_app(app: &tauri::AppHandle) {
+    let bar_visible = crate::recording_bar::is_visible(app);
     bring_to_front(app, window_to_raise(bar_visible));
 }
 
-/// Closing the main window quits the app. Tauri only exits once every window
-/// is gone, and the recording bar lives hidden for the app's whole life, so
-/// without this the process kept running with nothing on screen -- and the
-/// next launch handed over to it and showed nothing either. A recording never
-/// closes the main window, only hides it.
-pub fn quit_when_main_closes(window: &tauri::Window, event: &tauri::WindowEvent) {
+/// What closing a window does.
+#[derive(Debug, PartialEq)]
+pub enum CloseAction {
+    /// Let the window close.
+    Pass,
+    /// Keep the app running in the tray: hide the window instead.
+    Hide { show_hint: bool },
+}
+
+/// Only the main window goes to the tray; the hint about it comes once.
+pub fn close_action(label: &str, hint_shown: bool) -> CloseAction {
+    if label == "main" {
+        CloseAction::Hide {
+            show_hint: !hint_shown,
+        }
+    } else {
+        CloseAction::Pass
+    }
+}
+
+/// How "Beenden" in the tray menu quits.
+#[derive(Debug, PartialEq)]
+pub enum QuitPlan {
+    /// Stop the running recording the way the Stop button does, then exit, so
+    /// the recording file holds its Stop and stays an unfinished recording.
+    StopThenExit,
+    Exit,
+}
+
+pub fn quit_plan(status: &RecordingStatus) -> QuitPlan {
+    if *status == RecordingStatus::Recording {
+        QuitPlan::StopThenExit
+    } else {
+        QuitPlan::Exit
+    }
+}
+
+/// The settings store key that remembers the close-to-tray hint was shown.
+const HINT_SHOWN_KEY: &str = "close_to_tray_hint_shown";
+
+/// Closing the main window hides it; the app keeps running in the tray, and
+/// "Beenden" in the tray menu quits. Tauri only exits once every window is
+/// gone, and the recording bar lives hidden for the app's whole life, so the
+/// process stays alive anyway -- the tray icon is what keeps it from running
+/// with nothing on screen, and a second launch shows the hidden window again.
+pub fn hide_main_on_close(window: &tauri::Window, event: &tauri::WindowEvent) {
     use tauri::Manager;
-    if window.label() == "main" && matches!(event, tauri::WindowEvent::Destroyed) {
-        log::info!("Main window closed; quitting");
-        window.app_handle().exit(0);
+    use tauri_plugin_store::StoreExt;
+    let tauri::WindowEvent::CloseRequested { api, .. } = event else {
+        return;
+    };
+    let store = window.app_handle().store("settings.json").ok();
+    let hint_shown = store
+        .as_ref()
+        .and_then(|s| s.get(HINT_SHOWN_KEY))
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+    let CloseAction::Hide { show_hint } = close_action(window.label(), hint_shown) else {
+        return;
+    };
+    api.prevent_close();
+    let _ = window.hide();
+    log::info!("Main window closed; running on in the tray");
+    if show_hint {
+        if let Some(store) = store {
+            store.set(HINT_SHOWN_KEY, serde_json::json!(true));
+        }
+        crate::commands::generate::notify::show(crate::commands::generate::notify::Notice {
+            title: "CogniClone läuft im Hintergrund weiter.".into(),
+            body: Some("Beenden über das Symbol im Infobereich.".into()),
+            url: None,
+        });
     }
 }
 
@@ -67,5 +136,41 @@ mod tests {
     fn second_launch_raises_the_bar_while_recording_and_the_main_window_otherwise() {
         assert_eq!(window_to_raise(true), crate::recording_bar::LABEL);
         assert_eq!(window_to_raise(false), "main");
+    }
+
+    #[test]
+    fn closing_the_main_window_hides_it_with_the_hint_only_the_first_time() {
+        assert_eq!(
+            close_action("main", false),
+            CloseAction::Hide { show_hint: true }
+        );
+        assert_eq!(
+            close_action("main", true),
+            CloseAction::Hide { show_hint: false }
+        );
+    }
+
+    #[test]
+    fn closing_any_other_window_passes_through() {
+        for label in ["settings", crate::recording_bar::LABEL] {
+            assert_eq!(close_action(label, false), CloseAction::Pass);
+            assert_eq!(close_action(label, true), CloseAction::Pass);
+        }
+    }
+
+    #[test]
+    fn quitting_stops_a_running_recording_first() {
+        assert_eq!(
+            quit_plan(&RecordingStatus::Recording),
+            QuitPlan::StopThenExit
+        );
+        for status in [
+            RecordingStatus::Idle,
+            RecordingStatus::Processing,
+            RecordingStatus::Done,
+            RecordingStatus::Error("x".into()),
+        ] {
+            assert_eq!(quit_plan(&status), QuitPlan::Exit);
+        }
     }
 }

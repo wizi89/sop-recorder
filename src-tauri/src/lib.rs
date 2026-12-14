@@ -8,6 +8,7 @@ pub mod recording_bar;
 pub mod runtime_config;
 pub mod state;
 pub mod store;
+pub mod tray;
 use commands::{
     auth, generate, glossary, permissions, pipelines, quota, recording, recordings, review,
     review_file, settings, window,
@@ -170,9 +171,12 @@ pub fn run() {
             if let Err(e) = recording_bar::create(app.handle()) {
                 log::error!("Could not build the recording bar: {}", e);
             }
+            if let Err(e) = tray::build(app.handle()) {
+                log::error!("Could not build the tray icon: {}", e);
+            }
             Ok(())
         })
-        .on_window_event(window::quit_when_main_closes)
+        .on_window_event(window::hide_main_on_close)
         .manage(state::AppState::default())
         .manage(auth::SessionCache::default())
         .manage(auth::PendingBrowserLogin::default())
@@ -238,6 +242,14 @@ pub fn run() {
             recording_bar::show_recording_bar,
             recording_bar::hide_recording_bar,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application")
+        .run(|_app, _event| {
+            // With every window hidden, a click on the Dock icon is where a
+            // macOS user looks for the app first.
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Reopen { .. } = _event {
+                window::raise_app(_app);
+            }
+        });
 }

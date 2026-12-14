@@ -14,7 +14,7 @@ mod file_job;
 mod from_file;
 mod handoff;
 mod inputs;
-mod notify;
+pub(crate) mod notify;
 mod redact;
 mod save;
 
