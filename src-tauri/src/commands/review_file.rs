@@ -1,6 +1,6 @@
-//! The review screen on a recording file (ADR-0007): the same reads and edits
-//! as `review.rs` does on a folder, addressed by the recording's id and a step
-//! number.
+//! The review screen on a recording file (ADR-0007): the reads and edits
+//! before upload (review-redaction D5), addressed by the recording's id and a
+//! step number.
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
@@ -12,11 +12,18 @@ use crate::capture::unrecorded::Visit;
 use crate::output::step_meta::{CaptureScope, PasswordCheck};
 
 use crate::output::job::JobState;
-use crate::output::redactions::Boxes;
 use crate::state::{AppState, RecordingStatus};
-use crate::store::{self, read, Msg, Writer};
+use crate::store::{self, read, Boxes, Msg, Writer};
 
-use super::review::LoadedRedactions;
+#[derive(serde::Serialize, Debug)]
+pub struct LoadedRedactions {
+    /// Boxes per step number (JSON object keys are the numbers as strings).
+    pub steps: Boxes,
+    pub leftover_steps: Vec<u32>,
+    /// Set when the boxes cannot be read; `steps` is then empty and the
+    /// review screen offers only the reset.
+    pub unreadable: Option<String>,
+}
 
 /// A read or an edit of a recording that is no longer there.
 pub(crate) const GONE: &str = "Diese Aufnahme gibt es nicht mehr.";
@@ -35,7 +42,7 @@ pub(crate) const UNDER_REVIEW: &str = "Die Aufnahme ist gerade zur Prüfung geö
 const CLOCK_SKEW: Duration = Duration::from_secs(60 * 60);
 
 /// The job runs as far as the app knows: `queued` or `processing`, not
-/// `ended`, and handed off within `UNFINISHED_MAX_AGE` before `now` (or at
+/// `ended`, and handed off within `JOB_MAX_AGE` before `now` (or at
 /// most `CLOCK_SKEW` after it). The same set the catch-up follows, so a job
 /// the server forgot, or one whose guide was generated but not saved, never
 /// locks the recording for good. `generated` is sticky and plays no part: a
@@ -46,7 +53,7 @@ pub(crate) fn job_runs(job: Option<&store::Job>, now: SystemTime) -> bool {
         return false;
     };
     let fresh = match now.duration_since(created.into()) {
-        Ok(age) => age <= crate::commands::recording::UNFINISHED_MAX_AGE,
+        Ok(age) => age <= crate::commands::recording::JOB_MAX_AGE,
         Err(ahead) => ahead.duration() <= CLOCK_SKEW,
     };
     matches!(job.state, JobState::Queued | JobState::Processing) && !job.ended && fresh

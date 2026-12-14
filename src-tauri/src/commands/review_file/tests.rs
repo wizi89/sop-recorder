@@ -168,10 +168,8 @@ fn session(id: &str, status: RecordingStatus) -> AppState {
         .current_session
         .lock()
         .unwrap_or_else(|e| e.into_inner()) = Some(crate::state::ActiveRecording {
-        output_dir: PathBuf::new(),
         steps: None,
         recording_id: Some(id.to_string()),
-        guide_title: String::new(),
         audio_handle: None,
         input_hook: None,
         stop_flag: None,

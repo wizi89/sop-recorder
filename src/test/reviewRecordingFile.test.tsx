@@ -7,8 +7,8 @@ import { ReviewScreen } from "../components/ReviewScreen";
 /**
  * The review screen on a recording file (ADR-0007): every read and edit goes
  * to the file's commands, addressed by the recording's id and a step number.
- * The folder side is covered by reviewRedaction, reviewMarks and
- * unrecordedWindows.
+ * reviewRedaction, reviewMarks and unrecordedWindows cover the same screen
+ * in more depth.
  */
 
 const ID = "0b8e7a52-6d1f-4c3e-9a2b-5f4d3c2b1a09";
@@ -119,6 +119,7 @@ async function openStep(n: number) {
   fireEvent.load(screen.getByAltText(`Schritt ${n}, vergrößert`));
 }
 
+// The commands of the old recording folder, which are gone.
 const folderCommands = [
   "list_capture_records",
   "list_session_screenshots",
@@ -219,10 +220,10 @@ describe("review screen on a recording file", () => {
     ]);
   });
 
-  it("keeps Generate closed until Generate reads the recording file", async () => {
+  it("opens Generate on a recording file with nothing left to check", async () => {
     steps = [2];
     await renderReview();
-    expect(screen.getByRole("button", { name: "Generieren" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Generieren" })).toBeEnabled();
   });
 
   it("Verwerfen deletes the file only after a confirmation", async () => {

@@ -3,7 +3,6 @@ import {
   startRecording,
   stopRecording,
   runGeneration,
-  discardRecording,
   REDACTION_REFUSAL,
 } from "../lib/tauri";
 import {
@@ -31,8 +30,7 @@ export type RecorderStatus =
 interface RecorderState {
   status: RecorderStatus;
   statusMessage: string;
-  outputDir: string | null;
-  /** The recording file on the review screen (ADR-0007); `outputDir` is then null. */
+  /** The recording file on the review screen, or kept for a retry (ADR-0007). */
   recordingId: string | null;
   /// Captures that failed during the recording just stopped. Surfaced on the
   /// review screen so a recording that lost steps is never presented as whole.
@@ -54,7 +52,6 @@ export function useRecorder() {
   const [state, setState] = useState<RecorderState>({
     status: "idle",
     statusMessage: "",
-    outputDir: null,
     recordingId: null,
     failedCaptures: 0,
     error: null,
@@ -67,12 +64,8 @@ export function useRecorder() {
   // A stop or cancel sent while `startRecording` is pending would wait in Rust
   // and end the recording the moment it started, with no steps (#155).
   const startingRef = useRef(false);
-  // Keep the latest outputDir in a ref so async actions can read it without
+  // Keep the latest recordingId in a ref so async actions can read it without
   // falling back into stale-closure bugs across act() boundaries in tests.
-  const outputDirRef = useRef<string | null>(null);
-  useEffect(() => {
-    outputDirRef.current = state.outputDir;
-  }, [state.outputDir]);
   const recordingIdRef = useRef<string | null>(null);
   useEffect(() => {
     recordingIdRef.current = state.recordingId;
@@ -83,8 +76,7 @@ export function useRecorder() {
   const openingRef = useRef(false);
 
   // The backend refuses to delete the recording file this window holds
-  // (review, sending, a failed send to retry). Sent only on a change, so a
-  // recording folder never sends it.
+  // (review, sending, a failed send to retry). Sent only on a change.
   const underReview = state.status !== "idle" ? state.recordingId : null;
   const underReviewSent = useRef<string | null>(null);
   useEffect(() => {
@@ -100,7 +92,6 @@ export function useRecorder() {
       setState({
         status: "recording",
         statusMessage: "",
-        outputDir: null,
         recordingId: null,
         failedCaptures: 0,
         error: null,
@@ -113,7 +104,6 @@ export function useRecorder() {
       setState({
         status: "error",
         statusMessage: "",
-        outputDir: null,
         recordingId: null,
         failedCaptures: 0,
         error: String(e),
@@ -158,17 +148,12 @@ export function useRecorder() {
       rateLimit: null,
     }));
     try {
-      const {
-        output_dir: outputDir,
-        failed_captures: failedCaptures,
-        recording_id: recordingId,
-      } = await stopRecording();
+      const { failed_captures: failedCaptures, recording_id: recordingId } =
+        await stopRecording();
       setState((s) => ({
         ...s,
         status: "review",
-        // A recording file has no folder: `output_dir` was never created.
-        outputDir: recordingId ? null : outputDir,
-        recordingId: recordingId ?? null,
+        recordingId,
         failedCaptures,
         reviewError: null,
         statusMessage: "",
@@ -194,128 +179,82 @@ export function useRecorder() {
     }
   }, []);
 
-  /**
-   * Confirm from the review screen: invoke the generation pipeline against
-   * the recording directory and handle the post-generation outcomes
-   * (done, error, pii_blocked, rate_limited) via the same logic the old
-   * `stop()` used to run inline.
-   *
-   * Reads outputDir via a ref rather than via closure so the latest value
-   * is visible even across the async boundary.
-   */
-  // Shared generation runner: invoke the pipeline against `dir`, or the
-  // recording file `recordingId`, and walk the post-generation state machine
+  // Shared generation runner: invoke the pipeline against the recording file
+  // `recordingId` and walk the post-generation state machine
   // (done / error / pii_blocked / rate_limited).
-  // Reused by confirmGeneration (review screen) and generateFromDir (dev).
-  const runAgainst = useCallback(
-    async (dir: string | null, recordingId: string | null = null) => {
-      if (generatingRef.current) return;
-      outputDirRef.current = dir;
-      recordingIdRef.current = recordingId;
-      setState((s) => ({
-        ...s,
-        outputDir: dir,
-        recordingId,
-        status: "processing" as const,
-        statusMessage: "",
-        error: null,
-        reviewError: null,
-      }));
-      generatingRef.current = true;
-      try {
-        const outcome = await runGeneration(dir, recordingId);
-        if (outcome === "handed_off") {
-          // The guide is saved into the folder when the job ends; the user
-          // goes on now. No folder is kept for retry: it is on the server.
-          outputDirRef.current = null;
-          setState((s) => ({
-            ...s,
-            status: "idle" as const,
-            outputDir: null,
-            recordingId: null,
-            statusMessage: "handed_off",
-          }));
-          return;
-        }
-        setState((s) => ({ ...s, status: "done" as const, statusMessage: "" }));
-      } catch (e) {
-        const msg = String(e);
-        setState((s) => {
-          if (s.status === "pii_blocked") return s;
-          const refused = msg.indexOf(REDACTION_REFUSAL);
-          if (refused >= 0) {
-            return {
-              ...s,
-              status: "review" as const,
-              error: null,
-              reviewError: msg.slice(refused + REDACTION_REFUSAL.length),
-            };
-          }
-          const rl = parseRateLimit(msg);
-          if (rl) {
-            return {
-              ...s,
-              status: "rate_limited" as const,
-              error: null,
-              rateLimit: rl,
-            };
-          }
-          return {
-            ...s,
-            status: "error" as const,
-            error: msg,
-            errorJobId: null,
-          };
-        });
-      } finally {
-        generatingRef.current = false;
-      }
-    },
-    [],
-  );
-
-  const confirmGeneration = useCallback(async () => {
-    const recordingId = recordingIdRef.current;
-    if (recordingId) return runAgainst(null, recordingId);
-    const currentOutputDir = outputDirRef.current;
-    if (!currentOutputDir) return;
-    await runAgainst(currentOutputDir);
-  }, [runAgainst]);
-
-  /**
-   * Open an arbitrary recording folder picked from disk (must contain
-   * recording.wav and a screenshots/ dir) for review, so a previously captured
-   * recording can be regenerated without re-recording.
-   *
-   * It goes to `review` rather than straight to generation because that screen
-   * carries the pipeline selector, and a folder has no record-time moment at
-   * which a choice could otherwise be expressed. Confirming from there runs the
-   * exact live flow: current model/pipeline settings, upload, SSE, persistence.
-   */
-  const generateFromDir = useCallback(async (dir: string) => {
-    outputDirRef.current = dir;
+  const runAgainst = useCallback(async (recordingId: string) => {
+    if (generatingRef.current) return;
+    recordingIdRef.current = recordingId;
     setState((s) => ({
       ...s,
-      status: "review" as const,
-      outputDir: dir,
-      recordingId: null,
-      reviewError: null,
-      // A folder from disk carries no capture failures of its own; without
-      // this the previous session's count would be shown against it.
-      failedCaptures: 0,
+      recordingId,
+      status: "processing" as const,
       statusMessage: "",
       error: null,
-      errorJobId: null,
-      piiFindings: null,
-      rateLimit: null,
+      reviewError: null,
     }));
+    generatingRef.current = true;
+    try {
+      const outcome = await runGeneration(recordingId);
+      if (outcome === "handed_off") {
+        // The guide is saved into its guide folder when the job ends; the
+        // user goes on now. Nothing is kept for retry: it is on the server.
+        setState((s) => ({
+          ...s,
+          status: "idle" as const,
+          recordingId: null,
+          statusMessage: "handed_off",
+        }));
+        return;
+      }
+      setState((s) => ({ ...s, status: "done" as const, statusMessage: "" }));
+    } catch (e) {
+      const msg = String(e);
+      setState((s) => {
+        if (s.status === "pii_blocked") return s;
+        const refused = msg.indexOf(REDACTION_REFUSAL);
+        if (refused >= 0) {
+          return {
+            ...s,
+            status: "review" as const,
+            error: null,
+            reviewError: msg.slice(refused + REDACTION_REFUSAL.length),
+          };
+        }
+        const rl = parseRateLimit(msg);
+        if (rl) {
+          return {
+            ...s,
+            status: "rate_limited" as const,
+            error: null,
+            rateLimit: rl,
+          };
+        }
+        return {
+          ...s,
+          status: "error" as const,
+          error: msg,
+          errorJobId: null,
+        };
+      });
+    } finally {
+      generatingRef.current = false;
+    }
   }, []);
 
   /**
-   * Cancel from the review screen: discard the captured session and return
-   * to idle. A recording file is deleted for good. A recording dir is left on
-   * disk (future cleanup tracked in memory: future_cancel_cleanup.md), but is
-   * no longer offered at startup.
+   * Confirm from the review screen, or Retry after a failed send: generate
+   * from the recording file. Reads the id via a ref rather than via closure
+   * so the latest value is visible even across the async boundary.
+   */
+  const confirmGeneration = useCallback(async () => {
+    const recordingId = recordingIdRef.current;
+    if (recordingId) await runAgainst(recordingId);
+  }, [runAgainst]);
+
+  /**
+   * "Verwerfen" on the review screen: the recording file is deleted for good
+   * and the app returns to idle.
    */
   const cancelFromReview = useCallback(() => {
     const id = recordingIdRef.current;
@@ -333,12 +272,10 @@ export function useRecorder() {
               : s,
           ),
         );
-    } else if (outputDirRef.current)
-      void discardRecording(outputDirRef.current).catch(() => {});
+    }
     setState({
       status: "idle",
       statusMessage: "",
-      outputDir: null,
       recordingId: null,
       failedCaptures: 0,
       error: null,
@@ -385,12 +322,10 @@ export function useRecorder() {
         openingRef.current = false;
       }
       statusRef.current = "review";
-      outputDirRef.current = null;
       recordingIdRef.current = id;
       setState({
         status: "review",
         statusMessage: "",
-        outputDir: null,
         recordingId: id,
         failedCaptures: 0,
         error: null,
@@ -404,20 +339,29 @@ export function useRecorder() {
     [],
   );
 
+  /**
+   * "Abbrechen" on the recording bar: the bar says the recording is
+   * discarded, so its recording file is deleted for good, as "Verwerfen"
+   * does. A failed deletion keeps the file: say so rather than let the user
+   * believe it is gone.
+   */
   const cancel = useCallback(async () => {
     if (startingRef.current) return;
+    let deleted: Promise<void> = Promise.resolve();
     try {
-      // Stop writes the marker that offers a recording at startup; a cancelled
-      // one is not to be offered.
       const stopped = await stopRecording();
-      void discardRecording(stopped.output_dir).catch(() => {});
+      deleted = deleteRecording(stopped.recording_id);
     } catch {
-      // ignore -- best effort cleanup
+      // Nothing was recording, or the stop failed: nothing to delete.
     }
+    void deleted.catch((e) =>
+      setState((s) =>
+        s.status === "idle" ? { ...s, status: "error", error: String(e) } : s,
+      ),
+    );
     setState({
       status: "idle",
       statusMessage: "",
-      outputDir: null,
       recordingId: null,
       failedCaptures: 0,
       error: null,
@@ -432,7 +376,6 @@ export function useRecorder() {
     setState({
       status: "idle",
       statusMessage: "",
-      outputDir: null,
       recordingId: null,
       failedCaptures: 0,
       error: null,
@@ -500,9 +443,9 @@ export function useRecorder() {
   }, []);
 
   /**
-   * Dismiss the rate-limit modal while preserving the recording
-   * directory so the user can still retry-from-disk after topping up quota.
-   * Transitions to idle + clears rateLimit but keeps outputDir intact.
+   * Dismiss the rate-limit modal while keeping the recording id, so the user
+   * can still retry after topping up quota. Transitions to idle and clears
+   * rateLimit.
    */
   const dismissRateLimit = useCallback(() => {
     setState((s) => ({
@@ -510,7 +453,7 @@ export function useRecorder() {
       status: "idle" as const,
       error: null,
       rateLimit: null,
-      // deliberately keep outputDir so the retry-from-disk action can reuse it
+      // deliberately keep recordingId so Retry can reuse it
     }));
   }, []);
 
@@ -538,7 +481,6 @@ export function useRecorder() {
     start,
     stop,
     confirmGeneration,
-    generateFromDir,
     cancelFromReview,
     openRecording,
     cancel,

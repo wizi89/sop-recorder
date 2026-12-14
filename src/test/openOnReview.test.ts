@@ -59,7 +59,6 @@ describe("recordings:open, the open-on-review event", () => {
 
     expect(result.current.status).toBe("review");
     expect(result.current.recordingId).toBe(ID);
-    expect(result.current.outputDir).toBeNull();
     expect(show).toHaveBeenCalled();
     expect(setFocus).toHaveBeenCalled();
     expect(emit).not.toHaveBeenCalledWith(
@@ -85,7 +84,6 @@ describe("recordings:open, the open-on-review event", () => {
     mockCommands({
       recording_steps: () => [],
       stop_recording: () => ({
-        output_dir: "",
         failed_captures: 0,
         recording_id: OTHER,
       }),

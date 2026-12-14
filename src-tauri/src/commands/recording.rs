@@ -1,5 +1,4 @@
 use chrono::Local;
-use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
@@ -14,7 +13,6 @@ use crate::capture::permits::{self, CapturePermits};
 use crate::capture::screenshot;
 use crate::capture::window_area::{self, Rect};
 use crate::commands::settings::{read_capture_settings, CaptureSettings};
-use crate::output::pending;
 use crate::output::step_meta::{self, StepMeta};
 use crate::state::{ActiveRecording, AppState, RecordingStatus};
 
@@ -25,7 +23,7 @@ mod step;
 mod stop;
 
 pub use files::*;
-pub use sink::{StepSink, StepTrigger};
+pub use sink::StepTrigger;
 pub use step::*;
 pub use stop::*;
 
@@ -63,19 +61,8 @@ pub async fn start_recording(
 
     let timestamp = Local::now().format("%Y-%m-%d %H-%M-%S").to_string();
     let guide_title = format!("SOP {}", timestamp);
-    let base_dir = get_output_dir(&app);
-    let output_dir = base_dir.join(&guide_title);
-    let screenshots_dir = output_dir.join("screenshots");
 
     let store = app.store("settings.json").ok();
-    // Hidden, off by default, and not in the settings window (ADR-0007): with
-    // it on, the recording goes to its recording file in the data folder and
-    // nothing to the output folder. The switch-on ticket removes it.
-    let to_file = store
-        .as_ref()
-        .and_then(|store| store.get("record_to_file"))
-        .and_then(|v| v.as_bool())
-        .unwrap_or(false);
     // Apply hide-from-screenshots setting
     let hide = store
         .as_ref()
@@ -87,22 +74,13 @@ pub async fn start_recording(
     let capture_settings = recording_capture_settings(read_capture_settings(|key| {
         store.as_ref().and_then(|store| store.get(key))
     }));
-    let file = if to_file {
-        let data_dir = app
-            .path()
-            .app_local_data_dir()
-            .map_err(|e| format!("No data folder: {e}"))?;
-        Some(sink::start_file(&data_dir, &guide_title, capture_settings)?)
-    } else {
-        fs::create_dir_all(&screenshots_dir)
-            .map_err(|e| format!("Failed to create output dir: {}", e))?;
-        None
-    };
-    let writer = file.as_ref().map(|(_, writer)| writer.clone());
-    let steps = match &writer {
-        Some(writer) => StepSink::Store(writer.clone()),
-        None => StepSink::Folder(screenshots_dir),
-    };
+    // The recording goes to its recording file in the data folder; nothing
+    // goes to the output folder until a guide is generated (ADR-0007).
+    let data_dir = app
+        .path()
+        .app_local_data_dir()
+        .map_err(|e| format!("No data folder: {e}"))?;
+    let (recording_id, writer) = sink::start_file(&data_dir, &guide_title, capture_settings)?;
 
     if let Err(e) = crate::recording_bar::hide_from_capture(&app, hide) {
         log::warn!("Failed to set display affinity: {}", e);
@@ -115,25 +93,16 @@ pub async fn start_recording(
     let recording_start = Instant::now();
 
     // Start audio recording
-    let audio_path = output_dir.join("recording.wav");
-    let audio_sink = match &writer {
-        Some(writer) => AudioSink::Store(writer.clone()),
-        None => AudioSink::Wav(audio_path.clone()),
-    };
-    let audio_handle = match AudioHandle::start(audio_sink) {
+    let audio_handle = match AudioHandle::start(AudioSink::Store(writer.clone())) {
         Ok(handle) => Some(handle),
         Err(e) => {
             // No microphone, or one that will not open: the steps are still
-            // worth recording. The server requires an audio file and builds
-            // the guide from the screenshots alone when it is silent, so a
-            // silent one keeps everything downstream unchanged; the level
-            // poller below raises the usual no-sound warning after a few
-            // seconds, since the level stays at exactly zero.
-            // The recording file stores no narration chunks instead.
+            // worth recording. The recording file stores no narration chunks,
+            // and Generate sends one second of silence, from which the server
+            // builds the guide from the screenshots alone; the level poller
+            // below raises the usual no-sound warning after a few seconds,
+            // since the level stays at exactly zero.
             log::warn!("Audio start failed, recording without narration: {e}");
-            if writer.is_none() {
-                crate::capture::audio::write_silent_wav(&audio_path)?;
-            }
             None
         }
     };
@@ -196,10 +165,7 @@ pub async fn start_recording(
     #[cfg(windows)]
     let unrecorded_watch = {
         let app = app.clone();
-        let log = match &writer {
-            Some(writer) => crate::capture::unrecorded::Log::to_store(writer.clone()),
-            None => crate::capture::unrecorded::Log::new(&output_dir),
-        };
+        let log = crate::capture::unrecorded::Log::to_store(writer.clone());
         Some(crate::capture::unrecorded::Watch::start(
             log,
             recording_start,
@@ -230,7 +196,7 @@ pub async fn start_recording(
     let readers_clone = read_permits.clone();
     let checker_clone = checker.clone();
     let stop_clone = stop_flag.clone();
-    let steps_clone = steps.clone();
+    let steps_clone = writer.clone();
     let app_clone = app.clone();
 
     let hook_handle = input_hooks::start_listener_with_callback(exclude_hwnd, move |event| {
@@ -324,8 +290,7 @@ pub async fn start_recording(
                 &failed,
             );
             match outcome {
-                CaptureOutcome::Captured(meta) => {
-                    sink::finish_step(&steps, &meta);
+                CaptureOutcome::Captured(_) => {
                     let _ = app.emit("recording:step_captured", step_num);
                 }
                 CaptureOutcome::Failed { total } => {
@@ -338,10 +303,8 @@ pub async fn start_recording(
 
     // Create session
     let session = ActiveRecording {
-        output_dir: output_dir.clone(),
-        steps: Some(steps),
-        recording_id: file.map(|(id, _)| id),
-        guide_title,
+        steps: Some(writer),
+        recording_id: Some(recording_id),
         audio_handle,
         input_hook: Some(hook_handle),
         stop_flag: Some(stop_flag),
@@ -364,11 +327,7 @@ pub async fn start_recording(
 
     let _ = app.emit("recording:started", ());
     log::info!(
-        "Recording started: {} (capture: {}, password masking: {})",
-        match writer {
-            Some(_) => "into its recording file".to_string(),
-            None => output_dir.display().to_string(),
-        },
+        "Recording started into its recording file (capture: {}, password masking: {})",
         if capture_settings.monitor_mode {
             "monitor"
         } else {
@@ -382,6 +341,10 @@ pub async fn start_recording(
     );
     Ok(())
 }
+
+/// How far back a handed-off job is still followed, and still locks its
+/// recording.
+pub(crate) const JOB_MAX_AGE: std::time::Duration = std::time::Duration::from_secs(7 * 24 * 3600);
 
 /// Longest wait for screenshot captures still being written. On a fast machine
 /// they finish at once and on a slow one within a second or two; one that

@@ -176,7 +176,6 @@ describe("RecorderScreen", () => {
     status: "idle" as const,
     statusMessage: "",
     error: null,
-    outputDir: null,
     onStart: vi.fn(),
     onSignOut: vi.fn(),
     onOpenSettings: vi.fn(),
@@ -215,13 +214,13 @@ describe("RecorderScreen", () => {
     expect(screen.getByRole("button", { name: /ordner/i })).toBeInTheDocument();
   });
 
-  it("shows error and retry-from-disk button when outputDir is preserved", () => {
+  it("shows error and retry button when the recording file is kept", () => {
     render(
       <RecorderScreen
         {...defaults}
         status="error"
         error="Upload failed"
-        outputDir="C:\\Users\\test\\output"
+        recordingId="0b8e7a52-6d1f-4c3e-9a2b-5f4d3c2b1a09"
       />,
     );
     expect(screen.getByText("Upload failed")).toBeInTheDocument();
@@ -231,7 +230,7 @@ describe("RecorderScreen", () => {
     ).toBeInTheDocument();
   });
 
-  it("does not show retry-from-disk button when outputDir is null", () => {
+  it("does not show the retry button without a recording file", () => {
     render(
       <RecorderScreen {...defaults} status="error" error="Upload failed" />,
     );

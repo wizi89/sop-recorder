@@ -31,7 +31,6 @@ const props = {
   status: "idle" as const,
   statusMessage: "",
   error: null,
-  outputDir: null,
   onStart: vi.fn(),
   onSignOut: vi.fn(),
   onOpenSettings: vi.fn(),

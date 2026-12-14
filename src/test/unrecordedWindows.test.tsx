@@ -99,29 +99,28 @@ describe("limbos", () => {
   });
 });
 
-const PATHS = ["/tmp/step_01.png", "/tmp/step_02.png"];
+const PATHS = ["step_01", "step_02"];
 let visits: UnrecordedVisit[] | "fail";
 let shots: string[];
 
 beforeEach(() => {
   shots = PATHS;
   vi.mocked(invoke).mockImplementation(async (cmd: string) => {
-    if (cmd === "list_capture_records")
-      return shots.map((path, i) => ({
+    if (cmd === "recording_steps")
+      return shots.map((_, i) => ({
         step: i + 1,
-        path,
         capture_scope: "window",
         password_check: "ok",
         window_list_partial: false,
         timestamp_seconds: (i + 1) * 10,
       }));
-    if (cmd === "load_redactions")
+    if (cmd === "recording_boxes")
       return { steps: {}, leftover_steps: [], unreadable: null };
-    if (cmd === "load_unrecorded") {
+    if (cmd === "recording_unrecorded") {
       if (visits === "fail") throw new Error("unreadable");
       return visits;
     }
-    if (cmd === "read_screenshot_bytes") return [1, 2, 3];
+    if (cmd === "recording_screenshot") return [1, 2, 3];
     if (cmd === "get_pipelines") return [];
     return;
   });
@@ -131,7 +130,7 @@ function renderReview() {
   const onConfirm = vi.fn();
   render(
     <ReviewScreen
-      recording={{ kind: "folder", path: "/tmp" }}
+      recording={{ kind: "file", id: "0b8e7a52-6d1f-4c3e-9a2b-5f4d3c2b1a09" }}
       captureCount={shots.length}
       elapsedSec={10}
       onConfirm={onConfirm}
@@ -195,7 +194,7 @@ describe("review screen limbo rows", () => {
     expect(screen.queryByText(/Nicht aufgenommen/)).not.toBeInTheDocument();
   });
 
-  it("still opens when the file cannot be read", async () => {
+  it("still opens when the visits cannot be read", async () => {
     visits = "fail";
     renderReview();
     await waitFor(() =>

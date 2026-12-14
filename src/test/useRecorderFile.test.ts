@@ -10,7 +10,6 @@ const mockInvoke = vi.mocked(invoke);
 function stopsInto(id: string, failedCaptures = 0) {
   return {
     stop_recording: () => ({
-      output_dir: "C:\\out\\SOP never created",
       failed_captures: failedCaptures,
       recording_id: id,
     }),
@@ -37,8 +36,6 @@ describe("useRecorder on a recording file", () => {
 
     expect(result.current.status).toBe("review");
     expect(result.current.recordingId).toBe(id);
-    // The folder was never created; nothing may point at it.
-    expect(result.current.outputDir).toBeNull();
     expect(result.current.failedCaptures).toBe(2);
     expect(result.current.statusMessage).toBe("");
   });
@@ -91,6 +88,24 @@ describe("useRecorder on a recording file", () => {
     );
   });
 
+  it("Abbrechen on the recording bar deletes the recording file", async () => {
+    const id = "0b8e7a52-6d1f-4c3e-9a2b-5f4d3c2b1a09";
+    mockCommands(stopsInto(id));
+    const { result } = renderHook(() => useRecorder());
+    await act(async () => {
+      await result.current.start();
+    });
+    await act(async () => {
+      await result.current.cancel();
+    });
+
+    expect(result.current.status).toBe("idle");
+    expect(result.current.recordingId).toBeNull();
+    expect(mockInvoke).toHaveBeenCalledWith("delete_recording", {
+      recordingId: id,
+    });
+  });
+
   it("confirming a recording file generates from that file", async () => {
     const id = "0b8e7a52-6d1f-4c3e-9a2b-5f4d3c2b1a09";
     mockCommands({ ...stopsInto(id), run_generation: () => "handed_off" });
@@ -106,7 +121,6 @@ describe("useRecorder on a recording file", () => {
     });
 
     expect(mockInvoke).toHaveBeenCalledWith("run_generation", {
-      outputDir: null,
       recordingId: id,
     });
     expect(result.current.status).toBe("idle");
@@ -186,13 +200,16 @@ describe("useRecorder on a recording file", () => {
     );
   });
 
-  it("a recording folder never sets an id under review", async () => {
+  it("Retry after a failed send generates the same recording file again", async () => {
+    const id = "0b8e7a52-6d1f-4c3e-9a2b-5f4d3c2b1a09";
+    let sends = 0;
     mockCommands({
-      stop_recording: () => ({
-        output_dir: "C:\\out\\SOP",
-        failed_captures: 0,
-        recording_id: null,
-      }),
+      ...stopsInto(id),
+      run_generation: () => {
+        sends += 1;
+        if (sends === 1) throw "Upload failed (502)";
+        return "done";
+      },
     });
     const { result } = renderHook(() => useRecorder());
     await act(async () => {
@@ -202,9 +219,21 @@ describe("useRecorder on a recording file", () => {
       await result.current.stop();
     });
     await act(async () => {
-      result.current.cancelFromReview();
+      await result.current.confirmGeneration();
     });
-    expect(commandsCalled()).not.toContain("set_recording_under_review");
+    expect(result.current.status).toBe("error");
+    expect(result.current.recordingId).toBe(id);
+
+    await act(async () => {
+      await result.current.confirmGeneration();
+    });
+
+    const sent = mockInvoke.mock.calls.filter(([c]) => c === "run_generation");
+    expect(sent).toEqual([
+      ["run_generation", { recordingId: id }],
+      ["run_generation", { recordingId: id }],
+    ]);
+    expect(result.current.status).toBe("done");
   });
 
   it("dismissing the quota notice after a send of a recording file clears the id under review", async () => {

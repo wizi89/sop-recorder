@@ -14,7 +14,10 @@ const mockInvoke = vi.mocked(invoke);
  */
 describe("ReviewScreen failed-capture notice", () => {
   const defaults = {
-    recording: { kind: "folder", path: "/tmp/session" } as const,
+    recording: {
+      kind: "file",
+      id: "0b8e7a52-6d1f-4c3e-9a2b-5f4d3c2b1a09",
+    } as const,
     captureCount: 3,
     elapsedSec: 30,
     onConfirm: vi.fn(),
@@ -26,26 +29,25 @@ describe("ReviewScreen failed-capture notice", () => {
     global.URL.revokeObjectURL = vi.fn();
     mockInvoke.mockImplementation((cmd: string) => {
       switch (cmd) {
-        case "list_session_screenshots":
-          return Promise.resolve(
-            [1, 3, 4].map((step) => ({ step, path: `/tmp/step_0${step}.png` })),
-          );
-        case "list_capture_records":
+        case "recording_steps":
           return Promise.resolve(
             [1, 3, 4].map((step) => ({
               step,
-              path: `/tmp/step_0${step}.png`,
               capture_scope: "window",
               password_check: "ok",
+              window_list_partial: false,
+              timestamp_seconds: step,
             })),
           );
-        case "load_redactions":
+        case "recording_unrecorded":
+          return Promise.resolve([]);
+        case "recording_boxes":
           return Promise.resolve({
             steps: {},
             leftover_steps: [],
             unreadable: null,
           });
-        case "read_screenshot_bytes":
+        case "recording_screenshot":
           return Promise.resolve([1, 2, 3]);
         // The pipeline selector runs on this screen too; it needs a list
         // rather than undefined, and an empty one keeps it out of the way.
@@ -81,7 +83,7 @@ describe("ReviewScreen failed-capture notice", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("says nothing when the count is absent, as it is for a folder from disk", async () => {
+  it("says nothing when the count is absent, as it is for a recording opened from the Aufnahmen page", async () => {
     render(<ReviewScreen {...defaults} />);
 
     await waitFor(() =>

@@ -213,8 +213,6 @@ export function ReviewScreen({
   const markedCount = thumbs.filter((thumb) => thumb.marked).length;
   const failedSteps = Object.keys(failedSaves).map(Number);
   const blocked =
-    // Generate from a recording file comes with its own ticket (#179).
-    recording.kind === "file" ||
     loading ||
     error !== null ||
     thumbs.length === 0 ||

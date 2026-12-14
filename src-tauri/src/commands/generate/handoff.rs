@@ -1,14 +1,14 @@
-//! A handed-off upload: the server runs the job while the app is ready for
-//! the next recording. A task per job polls for the result and saves the
-//! guide into the recording's folder; `job.json` there records the job.
+//! A job handed off from an old recording folder before the update (ADR-0007
+//! point 4): kept for this release so its guide still lands in that folder.
+//! A task polls for the result and saves the guide there; `job.json` records
+//! the job. New recordings are recording files (`file_job`).
 
 use std::future::Future;
 use std::path::{Path, PathBuf};
 
 use crate::network::jobs::{self, JobError};
 use crate::network::{export, sse};
-use crate::output::job::{self, Job, JobState};
-use crate::output::pending;
+use crate::output::job::{self, JobState};
 
 use super::notify;
 use super::save;
@@ -16,28 +16,6 @@ use super::save;
 /// The backoff caps at 30 s, so this follows a job for about an hour. A job
 /// still running after that keeps `state: processing`.
 pub(super) const POLL_ATTEMPTS: u32 = 120;
-
-/// Record the job in `dir/job.json` and follow it in the background.
-pub(super) fn hand_off(
-    dir: &Path,
-    job_id: String,
-    guide_title: &str,
-    token: String,
-    api_url: Option<String>,
-    api_base: &'static str,
-    web_base: &'static str,
-) {
-    record_job(dir, &job_id, guide_title);
-    follow(
-        dir.to_path_buf(),
-        job_id,
-        token,
-        api_url,
-        api_base,
-        web_base,
-        POLL_ATTEMPTS,
-    );
-}
 
 /// Poll the job in `dir` for up to `attempts` in the background, save what
 /// it ended in (`finish_job`) and notify the user.
@@ -65,30 +43,9 @@ pub(super) fn follow(
     });
 }
 
-/// Write the new job, `processing`, before the app is told it can go on, so
-/// the startup offer never sends this recording again.
-fn record_job(dir: &Path, job_id: &str, guide_title: &str) {
-    let job = Job {
-        job_id: job_id.to_string(),
-        guide_title: guide_title.to_string(),
-        created_at: chrono::Utc::now().to_rfc3339(),
-        state: JobState::Processing,
-        error: None,
-    };
-    // The server has the job either way; following it is still worth it.
-    if let Err(e) = job::write_job(dir, &job) {
-        log::error!(
-            "generate: job {job_id} not recorded in {}: {e}",
-            dir.display()
-        );
-    }
-    log::info!("generate: handed off as job {job_id}");
-}
-
-/// Save what a job ended in. `completed`: the guide's files go into `dir`,
-/// the job is `completed` and the recording is no longer offered at startup.
-/// `failed`: the server's text is kept and the recording stays, to be sent
-/// again. A job that may still be running is left as it is. Gives the
+/// Save what a job ended in. `completed`: the guide's files go into `dir`
+/// and the job is `completed`. `failed`: the server's text is kept. Nothing
+/// else in the folder is touched. A job that may still be running is left as it is. Gives the
 /// notification for a job that ended here.
 pub(super) async fn finish_job<F, Fut>(
     dir: &Path,
@@ -124,7 +81,6 @@ where
             }
             guide_id = result.guide_id;
             job.state = JobState::Completed;
-            pending::clear_pending(dir);
         }
         Err(JobError::Failed(text)) => {
             log::warn!("generate: job {} failed: {text}", job.job_id);
@@ -148,12 +104,15 @@ mod tests {
     use std::fs;
     use tempfile::tempdir;
 
-    /// A recording handed off as job-1.
+    /// An old recording folder's state file, from before the update.
+    const PENDING: &str = r#"{"guide_title":"Rechnung buchen"}"#;
+
+    /// An old recording folder handed off as job-1.
     fn handed_off() -> tempfile::TempDir {
         let dir = tempdir().unwrap();
         fs::write(dir.path().join("recording.wav"), b"RIFF").unwrap();
-        pending::write_pending(dir.path(), "Rechnung buchen").unwrap();
-        let job = Job {
+        fs::write(dir.path().join("pending.json"), PENDING).unwrap();
+        let job = job::Job {
             job_id: "job-1".into(),
             guide_title: "Rechnung buchen".into(),
             created_at: "2026-12-12T10:00:00Z".into(),
@@ -207,7 +166,9 @@ mod tests {
         assert_eq!(md, "# Rechnung buchen");
         assert!(dir.path().join("guide.pdf").exists());
         assert_eq!(state(dir.path()), (JobState::Completed, None));
-        assert!(pending::read_pending(dir.path()).is_none());
+        // Only the guide and job.json touch an old folder (AC4).
+        let pending = fs::read_to_string(dir.path().join("pending.json")).unwrap();
+        assert_eq!(pending, PENDING);
     }
 
     #[tokio::test]
@@ -242,7 +203,7 @@ mod tests {
             (JobState::Failed, Some(text.to_string()))
         );
         assert!(dir.path().join("recording.wav").exists());
-        assert!(pending::read_pending(dir.path()).is_some());
+        assert!(dir.path().join("pending.json").exists());
     }
 
     #[tokio::test]
@@ -264,10 +225,12 @@ mod tests {
 
     #[tokio::test]
     async fn an_older_job_leaves_a_newer_hand_off_of_the_same_folder_alone() {
-        // "Aus Ordner generieren" on a folder whose job-1 still runs hands it
-        // off again as job-2; job-1 ending must not rewrite job-2's state.
+        // A folder handed off again as job-2 before the update, while job-1
+        // still ran: job-1 ending must not rewrite job-2's state.
         let dir = handed_off();
-        record_job(dir.path(), "job-2", "Rechnung buchen");
+        let mut newer = job::read_job(dir.path()).unwrap();
+        newer.job_id = "job-2".into();
+        job::write_job(dir.path(), &newer).unwrap();
 
         finish_job(
             dir.path(),
@@ -345,19 +308,5 @@ mod tests {
         let notice = finish_job(dir.path(), "job-1", Ok(completed()), WEB, no_pdf).await;
 
         assert_eq!(notice, None);
-    }
-
-    #[test]
-    fn a_handed_off_job_is_recorded_in_the_folder() {
-        let dir = tempdir().unwrap();
-
-        record_job(dir.path(), "job-9", "Rechnung buchen");
-
-        let job = job::read_job(dir.path()).unwrap();
-        assert_eq!(
-            (job.job_id.as_str(), job.guide_title.as_str(), job.state),
-            ("job-9", "Rechnung buchen", JobState::Processing)
-        );
-        assert!(chrono::DateTime::parse_from_rfc3339(&job.created_at).is_ok());
     }
 }

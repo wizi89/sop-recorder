@@ -6,16 +6,11 @@ import type {
   StepCaptureRecord,
 } from "./tauri";
 
-/**
- * What the review screen opens: a recording file by its id (ADR-0007), or a
- * recording folder by its path until the switch-on ticket.
- */
-export type RecordingRef =
-  | { kind: "file"; id: string }
-  | { kind: "folder"; path: string };
+/** What the review screen opens: a recording file by its id (ADR-0007). */
+export type RecordingRef = { kind: "file"; id: string };
 
 /** A step of a recording file, as the review screen marks it. */
-export type RecordingStep = Omit<StepCaptureRecord, "path">;
+export type RecordingStep = StepCaptureRecord;
 
 export async function recordingSteps(id: string): Promise<RecordingStep[]> {
   return invoke("recording_steps", { recordingId: id });
