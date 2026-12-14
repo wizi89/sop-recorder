@@ -202,7 +202,7 @@ describe("the Aufnahmen page", () => {
       ["Erneut senden", "Löschen"],
       ["Öffnen", "Anleitungsordner anzeigen", "Löschen"],
       ["Löschen"],
-      [],
+      ["Löschen"],
     ]);
     expect(
       rows.map(
@@ -294,6 +294,39 @@ describe("the Aufnahmen page", () => {
     expect(
       screen.getByRole("button", { name: "Öffnen: Bleibt" }),
     ).toHaveFocus();
+  });
+
+  it("deletes a file from a newer app after the same confirmation", async () => {
+    const newer = recording({
+      id: "00000000-0000-4000-8000-0000000000e1",
+      title: null,
+      started_at: null,
+      too_new: true,
+    });
+    let list = [newer];
+    recordings = () => listOf(list);
+    deleteRecording = async (id) => {
+      list = list.filter((r) => r.id !== id);
+    };
+    showPage();
+    const user = userEvent.setup();
+    const [row] = await allRows();
+    await user.click(within(row).getByRole("button", { name: /Löschen/ }));
+
+    const dialog = screen.getByRole("dialog", {
+      name: "„Unbekannte Aufnahme“ löschen?",
+    });
+    expect(dialog).toHaveTextContent(
+      "Aus den Originaldaten lässt sich die Anleitung danach nicht mehr neu erstellen.",
+    );
+    expect(dialog).toHaveTextContent(
+      "Gibt es schon eine Anleitung im Ausgabeordner oder auf dem Server, bleibt sie erhalten.",
+    );
+    await user.click(within(dialog).getByRole("button", { name: "Löschen" }));
+    expect(invoke).toHaveBeenCalledWith("delete_recording", {
+      recordingId: newer.id,
+    });
+    expect(await screen.findByText("Noch keine Aufnahmen")).toBeInTheDocument();
   });
 
   it("asks Verwerfen for an unfinished recording, and Abbrechen deletes nothing", async () => {

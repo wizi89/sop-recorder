@@ -11,17 +11,17 @@ import { FOCUS, Icon } from "./controls";
 export type Removal = "delete" | "discard";
 
 /**
- * What a recording offers. A file from a newer app offers nothing (the newer
- * app owns it); a broken
- * file only "Löschen"; a recording whose job runs only its guide folder.
+ * What a recording offers. A file from a newer app or a broken one offers
+ * only "Löschen" (GLOSSARY: List state); a recording whose job runs only its
+ * guide folder.
  */
 export function actionsOf(entry: RecordingEntry): {
   open: boolean;
   removal: Removal | null;
   folder: boolean;
 } {
-  if (entry.too_new) return { open: false, removal: null, folder: false };
-  if (entry.broken) return { open: false, removal: "delete", folder: false };
+  if (entry.too_new || entry.broken)
+    return { open: false, removal: "delete", folder: false };
   const running = entry.state === "processing";
   return {
     open: !running,
