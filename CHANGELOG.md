@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-12-14
+
 ### Added
 
 - Einstellungen has a new "Wörterbuch" page: the names and terms of your organisation that CogniClone spells right in your guides. If you may change the list, a link takes you to the web app, where terms are added.
