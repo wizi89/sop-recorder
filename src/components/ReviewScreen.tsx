@@ -447,6 +447,12 @@ export function ReviewScreen({
             <button
               onClick={onLater}
               className="btn-secondary flex-1 py-2 text-xs"
+              // A save still running would fail unseen once the screen is gone.
+              disabled={pending > 0}
+              style={{
+                opacity: pending > 0 ? 0.4 : 1,
+                cursor: pending > 0 ? "not-allowed" : "pointer",
+              }}
             >
               {t("review.later")}
             </button>

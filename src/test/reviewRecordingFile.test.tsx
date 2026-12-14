@@ -16,6 +16,7 @@ let steps: number[];
 let stored: Record<string, number[][]>;
 let unreadable: string | null;
 let deleteFails: boolean;
+let saveGate: Promise<void> | null;
 const calls: Array<[string, unknown]> = [];
 
 beforeEach(() => {
@@ -23,6 +24,7 @@ beforeEach(() => {
   stored = {};
   unreadable = null;
   deleteFails = false;
+  saveGate = null;
   calls.length = 0;
   global.URL.createObjectURL = vi.fn(() => "blob:fake");
   global.URL.revokeObjectURL = vi.fn();
@@ -55,6 +57,7 @@ beforeEach(() => {
           unreadable,
         };
       case "save_recording_boxes":
+        if (saveGate) await saveGate;
         stored[a.step] = a.boxes;
         return a.boxes;
       case "delete_recording_step":
@@ -254,6 +257,28 @@ describe("review screen on a recording file", () => {
     expect(onLater).toHaveBeenCalledTimes(1);
     expect(onCancel).not.toHaveBeenCalled();
     expect(calls.map(([cmd]) => cmd)).not.toContain("delete_recording");
+  });
+
+  it("Später waits for a running box save, as Generate does", async () => {
+    let release = () => {};
+    saveGate = new Promise((r) => {
+      release = r;
+    });
+    await renderReview();
+    await openStep(2);
+    const frame = screen.getByTestId("redaction-frame");
+    fireEvent.pointerDown(frame, {
+      button: 0,
+      clientX: 10,
+      clientY: 10,
+      pointerId: 1,
+    });
+    fireEvent.pointerMove(frame, { clientX: 30, clientY: 20, pointerId: 1 });
+    fireEvent.pointerUp(frame, { clientX: 30, clientY: 20, pointerId: 1 });
+    const later = screen.getByRole("button", { name: "Später", hidden: true });
+    await waitFor(() => expect(later).toBeDisabled());
+    release();
+    await waitFor(() => expect(later).toBeEnabled());
   });
 
   it("a recording folder offers no Später: the Aufnahmen page does not list it", () => {
