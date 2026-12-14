@@ -152,7 +152,7 @@ pub fn narration(conn: &Connection) -> Result<Vec<NarrationChunk>, Error> {
 pub fn job(conn: &Connection) -> Result<Option<Job>, Error> {
     let job = conn
         .query_row(
-            "SELECT job_id, created_at, state, server_text FROM job",
+            "SELECT job_id, created_at, state, server_text, ended FROM job",
             [],
             |r| {
                 Ok(Job {
@@ -160,6 +160,7 @@ pub fn job(conn: &Connection) -> Result<Option<Job>, Error> {
                     created_at: r.get(1)?,
                     state: from_text(2, r.get(2)?)?,
                     server_text: r.get(3)?,
+                    ended: r.get(4)?,
                 })
             },
         )

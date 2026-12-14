@@ -4,7 +4,7 @@
 use std::collections::VecDeque;
 use std::sync::Mutex;
 
-use super::{context, mode, ErrorReport, Phase, Queue, ReportKind, ReportMode, Scrubber};
+use super::{context, data_dir, mode, ErrorReport, Phase, Queue, ReportKind, ReportMode, Scrubber};
 
 // -- The ring buffer (D4) --
 
@@ -104,6 +104,7 @@ pub(super) fn report(
     let scrubber = Scrubber::new(
         dirs_next::home_dir(),
         snapshot.as_ref().and_then(|c| c.output_dir.clone()),
+        data_dir(),
     );
     let mut report = ErrorReport::new(
         kind,

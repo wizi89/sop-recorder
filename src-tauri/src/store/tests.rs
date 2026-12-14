@@ -207,6 +207,7 @@ fn a_recording_written_through_the_writer_reads_back_unchanged() {
         created_at: "2026-12-13T09:40:00+01:00".to_string(),
         state: JobState::Failed,
         server_text: Some("PII-Prüfung hat abgelehnt".to_string()),
+        ended: true,
     };
 
     writer.write(Msg::Start(started())).unwrap();
@@ -403,6 +404,7 @@ fn a_recording_stays_generated_once_a_job_completed() {
         created_at: "2026-12-13T10:00:00+01:00".to_string(),
         state,
         server_text: None,
+        ended: false,
     };
     let generated = || {
         let conn = open(data.path(), ID).unwrap();
@@ -450,6 +452,7 @@ fn the_upload_key_goes_when_its_job_ends() {
             created_at: "2026-12-13T10:00:00+01:00".to_string(),
             state: JobState::Processing,
             server_text: None,
+            ended: false,
         }))
         .unwrap();
     writer.write(ended(JobState::Processing)).unwrap();

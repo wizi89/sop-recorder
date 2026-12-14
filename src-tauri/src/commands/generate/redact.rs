@@ -73,36 +73,41 @@ pub(super) fn build_file_screenshots(
     conn: &rusqlite::Connection,
     steps: &[crate::output::step_meta::StepMeta],
 ) -> Result<Vec<upload::UploadScreenshot>, String> {
-    use crate::store::read;
     steps
         .iter()
         .map(|step| {
-            let order = step.order;
-            let boxes = read::boxes(conn, order).map_err(|e| {
-                refuse(format!(
-                    "Die Schwärzungen von Schritt {order} sind nicht lesbar, es wurde nichts \
-                     hochgeladen. ({e})"
-                ))
-            })?;
-            let bytes = read::screenshot(conn, order)
-                .map_err(|e| e.to_string())?
-                .ok_or_else(|| format!("Failed to read screenshot {order}"))?;
-            let bytes = match boxes.is_empty() {
-                true => bytes,
-                false => burn(&bytes, &boxes).map_err(|e| {
-                    refuse(format!(
-                        "Schritt {order} konnte nicht geschwärzt werden, es wurde nichts \
-                         hochgeladen. ({e})"
-                    ))
-                })?,
-            };
             Ok(upload::UploadScreenshot {
-                order,
+                order: step.order,
                 path: None,
-                bytes,
+                bytes: redacted_step(conn, step.order)?,
             })
         })
         .collect()
+}
+
+/// Step `order`'s screenshot from the recording file with its boxes burned
+/// in. Refuses, naming the step, when its boxes cannot be read or its
+/// screenshot with boxes cannot be decoded: no copy without its boxes.
+pub(super) fn redacted_step(conn: &rusqlite::Connection, order: u32) -> Result<Vec<u8>, String> {
+    use crate::store::read;
+    let boxes = read::boxes(conn, order).map_err(|e| {
+        refuse(format!(
+            "Die Schwärzungen von Schritt {order} sind nicht lesbar, es wurde nichts \
+             hochgeladen. ({e})"
+        ))
+    })?;
+    let bytes = read::screenshot(conn, order)
+        .map_err(|e| e.to_string())?
+        .ok_or_else(|| format!("Failed to read screenshot {order}"))?;
+    match boxes.is_empty() {
+        true => Ok(bytes),
+        false => burn(&bytes, &boxes).map_err(|e| {
+            refuse(format!(
+                "Schritt {order} konnte nicht geschwärzt werden, es wurde nichts \
+                 hochgeladen. ({e})"
+            ))
+        }),
+    }
 }
 
 /// Decode a PNG, fill the boxes, encode it again.

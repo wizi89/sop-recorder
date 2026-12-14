@@ -1,0 +1,264 @@
+import { beforeEach, describe, it, expect, vi } from "vitest";
+import { renderHook, act } from "@testing-library/react";
+import { invoke } from "@tauri-apps/api/core";
+import { emit, listen } from "@tauri-apps/api/event";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { useRecorder } from "../hooks/useRecorder";
+import { useWindowEvents } from "../hooks/useWindowEvents";
+import { t } from "../i18n";
+import { commandsCalled, mockCommands } from "./mockCommands";
+
+const ID = "0b8e7a52-6d1f-4c3e-9a2b-5f4d3c2b1a09";
+const OTHER = "7c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f";
+
+// The main window as far as these events go: its recorder and its listeners.
+function mainWindow() {
+  return renderHook(() => {
+    const recorder = useRecorder();
+    useWindowEvents({
+      onStop: recorder.stop,
+      onCancel: recorder.cancel,
+      openRecording: recorder.openRecording,
+    });
+    return recorder;
+  });
+}
+
+/** Another window emits `recordings:open` with `id`. */
+async function openFromAnotherWindow(id: string) {
+  const calls = vi
+    .mocked(listen)
+    .mock.calls.filter((c) => c[0] === "recordings:open");
+  const call = calls[calls.length - 1];
+  if (!call) throw new Error("nobody listens to recordings:open");
+  const handler = call[1] as (e: { payload: { id: string } }) => unknown;
+  await act(async () => {
+    await handler({ payload: { id } });
+  });
+}
+
+function refusedWith(id: string, reason: string) {
+  expect(emit).toHaveBeenCalledWith("recordings:open_refused", { id, reason });
+}
+
+const show = vi.fn(() => Promise.resolve());
+const setFocus = vi.fn(() => Promise.resolve());
+
+describe("recordings:open, the open-on-review event", () => {
+  beforeEach(() => {
+    vi.mocked(getCurrentWindow).mockReturnValue({
+      show,
+      setFocus,
+    } as unknown as ReturnType<typeof getCurrentWindow>);
+  });
+
+  it("opens the recording on the review screen when idle", async () => {
+    mockCommands({ recording_steps: () => [] });
+    const { result } = mainWindow();
+    await openFromAnotherWindow(ID);
+
+    expect(result.current.status).toBe("review");
+    expect(result.current.recordingId).toBe(ID);
+    expect(result.current.outputDir).toBeNull();
+    expect(show).toHaveBeenCalled();
+    expect(setFocus).toHaveBeenCalled();
+    expect(emit).not.toHaveBeenCalledWith(
+      "recordings:open_refused",
+      expect.anything(),
+    );
+  });
+
+  it("is refused while a recording runs", async () => {
+    mockCommands({ recording_steps: () => [] });
+    const { result } = mainWindow();
+    await act(async () => {
+      await result.current.start();
+    });
+    await openFromAnotherWindow(ID);
+
+    expect(result.current.status).toBe("recording");
+    expect(show).not.toHaveBeenCalled();
+    refusedWith(ID, t("recordings.open_refused_recording"));
+  });
+
+  it("is refused while another recording is under review", async () => {
+    mockCommands({
+      recording_steps: () => [],
+      stop_recording: () => ({
+        output_dir: "",
+        failed_captures: 0,
+        recording_id: OTHER,
+      }),
+    });
+    const { result } = mainWindow();
+    await act(async () => {
+      await result.current.start();
+    });
+    await act(async () => {
+      await result.current.stop();
+    });
+    await openFromAnotherWindow(ID);
+
+    expect(result.current.recordingId).toBe(OTHER);
+    refusedWith(ID, t("recordings.open_refused_reviewing"));
+  });
+
+  it("is refused while another recording is being sent", async () => {
+    mockCommands({
+      recording_steps: () => [],
+      run_generation: () => new Promise(() => {}),
+    });
+    const { result } = mainWindow();
+    await openFromAnotherWindow(OTHER);
+    act(() => {
+      void result.current.confirmGeneration();
+    });
+    await openFromAnotherWindow(ID);
+
+    expect(result.current.status).toBe("processing");
+    expect(result.current.recordingId).toBe(OTHER);
+    refusedWith(ID, t("recordings.open_refused_sending"));
+  });
+
+  it("refuses a file from a newer app with the update message", async () => {
+    const update =
+      "Diese Aufnahme wurde mit einer neueren Version erstellt. Bitte aktualisiere die App.";
+    mockCommands({
+      recording_steps: () => {
+        throw update;
+      },
+    });
+    const { result } = mainWindow();
+    await openFromAnotherWindow(ID);
+
+    expect(result.current.status).toBe("idle");
+    expect(result.current.recordingId).toBeNull();
+    refusedWith(ID, update);
+  });
+
+  it("of two opens at once, only the first opens; the second is refused", async () => {
+    let answer: (steps: never[]) => void = () => {};
+    mockCommands({
+      recording_steps: () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+    });
+    const { result } = mainWindow();
+    const calls = vi
+      .mocked(listen)
+      .mock.calls.filter((c) => c[0] === "recordings:open");
+    const handler = calls[calls.length - 1][1] as (e: {
+      payload: { id: string };
+    }) => Promise<void>;
+    await act(async () => {
+      const first = handler({ payload: { id: OTHER } });
+      const second = handler({ payload: { id: ID } });
+      await vi.waitFor(() =>
+        expect(commandsCalled()).toContain("recording_steps"),
+      );
+      answer([]);
+      await Promise.all([first, second]);
+    });
+
+    expect(result.current.recordingId).toBe(OTHER);
+    refusedWith(ID, t("recordings.open_refused_reviewing"));
+  });
+
+  it("subscribes once, however often the main window re-renders", async () => {
+    mockCommands({ recording_steps: () => [] });
+    // App.tsx hands in callbacks that are new on every render.
+    const { rerender } = renderHook(() => {
+      const recorder = useRecorder();
+      useWindowEvents({
+        onStop: async () => recorder.stop(),
+        onCancel: async () => recorder.cancel(),
+        openRecording: (id) => recorder.openRecording(id),
+      });
+    });
+    rerender();
+    rerender();
+    await openFromAnotherWindow(ID);
+
+    const subscriptions = vi
+      .mocked(listen)
+      .mock.calls.filter((c) => c[0] === "recordings:open");
+    expect(subscriptions).toHaveLength(1);
+  });
+
+  it("is refused while a recording is starting", async () => {
+    let started: () => void = () => {};
+    mockCommands({
+      recording_steps: () => [],
+      start_recording: () =>
+        new Promise<void>((resolve) => {
+          started = resolve;
+        }),
+    });
+    const { result } = mainWindow();
+    let starting: Promise<void> = Promise.resolve();
+    act(() => {
+      starting = result.current.start();
+    });
+    await openFromAnotherWindow(ID);
+    await act(async () => {
+      started();
+      await starting;
+    });
+
+    expect(result.current.status).toBe("recording");
+    expect(show).not.toHaveBeenCalled();
+    refusedWith(ID, t("recordings.open_refused_recording"));
+  });
+
+  it("is refused with its own reason while the main window shows an outcome", async () => {
+    mockCommands({
+      recording_steps: () => [],
+      start_recording: () => {
+        throw "no microphone";
+      },
+    });
+    const { result } = mainWindow();
+    await act(async () => {
+      await result.current.start();
+    });
+    await openFromAnotherWindow(ID);
+
+    expect(result.current.status).toBe("error");
+    refusedWith(ID, t("recordings.open_refused_busy"));
+  });
+
+  it("holds the id under review before it reads the file", async () => {
+    mockCommands({ recording_steps: () => [] });
+    mainWindow();
+    await openFromAnotherWindow(ID);
+
+    const order = vi
+      .mocked(invoke)
+      .mock.calls.map((c) => c[0])
+      .filter(
+        (c) => c === "set_recording_under_review" || c === "recording_steps",
+      );
+    expect(order.slice(0, 2)).toEqual([
+      "set_recording_under_review",
+      "recording_steps",
+    ]);
+    expect(invoke).toHaveBeenCalledWith("set_recording_under_review", {
+      recordingId: ID,
+    });
+  });
+
+  it("releases the id under review when the file is refused", async () => {
+    mockCommands({
+      recording_steps: () => {
+        throw "newer app";
+      },
+    });
+    mainWindow();
+    await openFromAnotherWindow(ID);
+
+    expect(invoke).toHaveBeenLastCalledWith("set_recording_under_review", {
+      recordingId: null,
+    });
+  });
+});

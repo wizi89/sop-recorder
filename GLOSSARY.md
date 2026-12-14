@@ -54,7 +54,11 @@ The small always-on-top window shown while recording. It is not part of any scre
 
 **Unfinished recording**:
 A recording the server has not finished a guide for yet. The start screen offers to pick it up
-again. It is deleted 30 days after Stop, or after its last step if the app closed before Stop.
+again. It is deleted 30 days after Stop, or after its last step (Start if it has none) if the app
+closed before Stop. A broken file goes 30 days after its modification time only when it is
+corrupt (not a SQLite database, or a damaged one), generated or not; any other broken file
+stays. The start-screen hint shows only the unfinished recordings that need the user (not sent, failed); a
+running one shows only on the Aufnahmen page.
 
 ### Capture
 
@@ -163,13 +167,22 @@ The screen that lists every recording still on the machine, with its size and st
 user generate it again or delete it.
 _Avoid_: recordings list
 
+**List state**:
+Where a recording stands on the recordings screen, from its latest generation job. *Processing*:
+that job is queued or running. *Failed*: that job failed, even when an earlier one made a guide.
+*Done*: a guide was made and the latest job neither runs nor failed. *Not sent*: no job, and no
+guide yet. Two flags stand in for the rest: *too new* (a file from a newer recorder) and *broken*
+(a file that cannot be read); such an entry shows only its size, and can only be deleted. Not the
+same as an unfinished recording, which also covers processing and failed recordings without a guide.
+
 **Recording deletion**:
 Removing a recording's data from the machine for good ("Löschen", and "Verwerfen" for an unfinished
 recording). Its guide in the output folder and on the server stays.
 
 **Generation job**:
 The server's run that turns one recording into a guide. The recorder can follow it again after its
-connection drops.
+connection drops. A generation job runs while it is queued or processing, the server has
+not finished it, and it was handed off within the last week (at most an hour ahead of the clock).
 
 **Upload key**:
 The random id of one send of a recording, kept in the recording file from before the first

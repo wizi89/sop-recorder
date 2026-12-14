@@ -9,8 +9,8 @@ pub mod runtime_config;
 pub mod state;
 pub mod store;
 use commands::{
-    auth, generate, glossary, permissions, pipelines, quota, recording, review, review_file,
-    settings, window,
+    auth, generate, glossary, permissions, pipelines, quota, recording, recordings, review,
+    review_file, settings, window,
 };
 
 /// The saved `error_reports` mode, read straight from the settings file.
@@ -146,6 +146,9 @@ pub fn run() {
                 );
             }
             error_reports::set_app_handle(app.handle().clone());
+            if let Ok(dir) = commands::review_file::data_dir(app.handle()) {
+                error_reports::set_data_dir(dir);
+            }
             network::auth::migrate_keyring();
             settings::AppSettings::initialize(app.handle());
             // The settings subset a report carries, and the output directory
@@ -160,6 +163,7 @@ pub fn run() {
                 });
             }
             error_reports::set_phase(error_reports::Phase::Idle);
+            recordings::retention::spawn(app.handle().clone());
             // Built here, not on demand: the bar can only join another app's
             // fullscreen Space if it is created under an accessory activation
             // policy, and that is a property of the window from birth.
@@ -216,6 +220,8 @@ pub fn run() {
             review_file::reset_recording_boxes,
             review_file::delete_recording_step,
             review_file::delete_recording,
+            review_file::set_recording_under_review,
+            recordings::list_recordings,
             generate::run_generation,
             generate::catch_up::catch_up_jobs,
             quota::get_quota,

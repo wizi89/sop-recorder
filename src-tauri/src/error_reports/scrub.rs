@@ -23,10 +23,17 @@ use std::path::PathBuf;
 pub struct Scrubber {
     home: Option<String>,
     output_dir: Option<String>,
+    data_dir: Option<String>,
 }
 
 impl Scrubber {
-    pub fn new(home: Option<PathBuf>, output_dir: Option<String>) -> Self {
+    pub fn new(
+        home: Option<PathBuf>,
+        output_dir: Option<String>,
+        data_dir: Option<String>,
+    ) -> Self {
+        let trimmed =
+            |s: String| Some(s.trim_end_matches(['/', '\\']).to_string()).filter(|s| !s.is_empty());
         Self {
             home: home
                 .map(|p| {
@@ -35,9 +42,8 @@ impl Scrubber {
                         .to_string()
                 })
                 .filter(|s| !s.is_empty()),
-            output_dir: output_dir
-                .map(|s| s.trim_end_matches(['/', '\\']).to_string())
-                .filter(|s| !s.is_empty()),
+            output_dir: output_dir.and_then(trimmed),
+            data_dir: data_dir.and_then(trimmed),
         }
     }
 
@@ -45,7 +51,12 @@ impl Scrubber {
         // Output directory first: it usually sits under the home directory, so
         // rewriting the home prefix first would leave nothing for this rule to
         // match and the guide title would survive.
+        // The data folder too: it sits under the home directory.
         let mut out = self.scrub_output_dir(line);
+        if let Some(data) = &self.data_dir {
+            out = out.replace(data, "<Datenordner>");
+        }
+        out = scrub_recording_ids(&out);
         if let Some(home) = &self.home {
             out = out.replace(home, "~");
         }
@@ -60,8 +71,9 @@ impl Scrubber {
 
     /// `<output dir>/<recording>/...` becomes
     /// `<Anleitungsverzeichnis>/<Aufnahme>/...`. The path component after the
-    /// output directory is the recording folder, and its name is the guide
-    /// title the user typed.
+    /// output directory is the recording folder or guide folder, and its name
+    /// holds the guide title the user typed, spaces and apostrophes included:
+    /// it ends at the next separator, double quote or the end of the line.
     fn scrub_output_dir(&self, line: &str) -> String {
         let Some(dir) = &self.output_dir else {
             return line.to_string();
@@ -79,7 +91,7 @@ impl Scrubber {
                 Some((_, sep)) if sep == '/' || sep == '\\' => {
                     out.push(sep);
                     let tail = &after[sep.len_utf8()..];
-                    let end = tail.find(['/', '\\', ' ', '"', '\'']).unwrap_or(tail.len());
+                    let end = tail.find(['/', '\\', '"']).unwrap_or(tail.len());
                     if end > 0 {
                         out.push_str("<Aufnahme>");
                     }
@@ -91,6 +103,45 @@ impl Scrubber {
         out.push_str(rest);
         out
     }
+}
+
+/// A recording id after `recording ` (a log line about a recording),
+/// `recordings: ` (the recordings listing) or `recordings/` (a recording
+/// file's path) becomes `<Aufnahme-ID>`. Other
+/// UUIDs, such as job ids, are the diagnosis and survive.
+fn scrub_recording_ids(line: &str) -> String {
+    let mut out = line.to_string();
+    for marker in [
+        "recording ",
+        "Recording ",
+        "recordings: ",
+        "recordings/",
+        "recordings\\",
+    ] {
+        let mut done = String::with_capacity(out.len());
+        let mut rest = out.as_str();
+        while let Some(at) = rest.find(marker) {
+            let end = at + marker.len();
+            done.push_str(&rest[..end]);
+            rest = &rest[end..];
+            if rest.get(..36).is_some_and(is_uuid) {
+                done.push_str("<Aufnahme-ID>");
+                rest = &rest[36..];
+            }
+        }
+        done.push_str(rest);
+        out = done;
+    }
+    out
+}
+
+/// `8-4-4-4-12` hex digits.
+fn is_uuid(s: &str) -> bool {
+    s.len() == 36
+        && s.char_indices().all(|(i, c)| match i {
+            8 | 13 | 18 | 23 => c == '-',
+            _ => c.is_ascii_hexdigit(),
+        })
 }
 
 /// Anything shaped like an address. Kept deliberately loose: a false positive

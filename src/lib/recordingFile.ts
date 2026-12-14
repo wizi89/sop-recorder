@@ -67,3 +67,53 @@ export async function deleteRecordingStep(
 export async function deleteRecording(id: string): Promise<void> {
   return invoke("delete_recording", { recordingId: id });
 }
+
+/** The recording file on the main window's review screen, or null once it
+ *  closed; the backend then refuses its deletion. */
+export async function setRecordingUnderReview(
+  id: string | null,
+): Promise<void> {
+  return invoke("set_recording_under_review", { recordingId: id });
+}
+
+/** A recording's latest generation job. */
+export type JobState = "queued" | "processing" | "completed" | "failed";
+
+/** Where a recording stands on the recordings screen; shown through `t()`. */
+export type RecordingListState = "not_sent" | "processing" | "failed" | "done";
+
+/** One recording file, as `list_recordings` returns it. A file from a newer
+ *  app (`too_new`) or one that cannot be read (`broken`) has only its id and
+ *  size, and cannot be opened; it can be deleted. */
+export interface RecordingEntry {
+  id: string;
+  title: string | null;
+  started_at: string | null;
+  stopped_at: string | null;
+  /** Start plus the last step's time; null without steps. */
+  last_step_at: string | null;
+  step_count: number;
+  /** The file plus a leftover journal. */
+  bytes: number;
+  state: RecordingListState;
+  job_state: JobState | null;
+  /** The latest job's server text (a failed job's error). */
+  server_text: string | null;
+  generated: boolean;
+  /** The guide folder, only while it still exists; for `revealItemInDir`. */
+  guide_folder: string | null;
+  too_new: boolean;
+  broken: boolean;
+}
+
+export interface RecordingList {
+  recordings: RecordingEntry[];
+  count: number;
+  total_bytes: number;
+}
+
+/** Every recording file, newest Start first. The recordings screen and the
+ *  start screen's hint poll it. */
+export async function listRecordings(): Promise<RecordingList> {
+  return invoke("list_recordings");
+}
