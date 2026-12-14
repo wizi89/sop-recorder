@@ -43,7 +43,8 @@ what Generate makes. The recordings screen replaces "Aus Ordner generieren".
      can still delete any such file by hand.
    - The check skips a file from a newer app, the recording being recorded, the one open for
      review and one whose job runs; a recording whose job cannot be read at that moment stays
-     for the next check.
+     for the next check. The check runs at start and every 6 hours and reads the system clock, so a
+     recording goes at the first check after its 30 days, and a clock set far ahead deletes early.
    - Recording deletion ("Löschen" on the recordings screen, "Verwerfen" for an unfinished
      recording) deletes the file for good. It is confirmed in a dialog that says the guide in the
      output folder and on the server stays, and that the guide can no longer be made again from the

@@ -337,13 +337,6 @@ pub(crate) fn under_review(state: &AppState, recording_id: &str) -> bool {
         .is_some_and(|id| wanted.is_some() && uuid::Uuid::parse_str(id).ok() == wanted)
 }
 
-/// Refused while its job runs; otherwise deleted. The one guard for a running
-/// job that the user's deletion and the retention sweep share.
-pub(crate) fn delete_unless_job_runs(data_dir: &Path, recording_id: &str) -> Result<(), String> {
-    refuse_while_job_runs(data_dir, recording_id)?;
-    delete_recording_in(data_dir, recording_id)
-}
-
 /// Retention's deletion fails safe (ADR-0007 point 3): the recording goes only
 /// when its job is read and does not run. A file whose job cannot be read (a
 /// lock, an I/O error) stays for the next sweep, unless it is `corrupt`, which
@@ -365,11 +358,9 @@ pub(crate) fn delete_unless_job_may_run(
 /// Refused while it is recorded, while its job runs, and while it is under
 /// review; otherwise deleted.
 fn delete_checked(state: &AppState, data_dir: &Path, recording_id: &str) -> Result<(), String> {
-    if being_recorded(state, recording_id) {
-        return Err(STILL_RECORDING.into());
-    }
+    refuse_while_recording_or_job_runs(state, data_dir, recording_id)?;
     refuse_while_under_review(state, recording_id)?;
-    delete_unless_job_runs(data_dir, recording_id)?;
+    delete_recording_in(data_dir, recording_id)?;
     log::info!("review: recording {recording_id} deleted");
     Ok(())
 }
