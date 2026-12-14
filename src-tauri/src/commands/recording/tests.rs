@@ -125,38 +125,6 @@ fn the_partial_flag_does_not_depend_on_masking() {
     assert!(partial < check, "{body}");
 }
 
-#[tokio::test]
-async fn screenshots_are_listed_with_the_step_from_their_file_name() {
-    let dir = tempfile::tempdir().unwrap();
-    let shots = dir.path().join("screenshots");
-    std::fs::create_dir(&shots).unwrap();
-    for n in [4u32, 1, 3] {
-        std::fs::write(shots.join(format!("step_{n:02}.png")), b"png").unwrap();
-    }
-    std::fs::write(shots.join("step_01.json"), b"{}").unwrap();
-    let listed = list_session_screenshots(dir.path().to_string_lossy().to_string())
-        .await
-        .unwrap();
-    assert_eq!(
-        listed.iter().map(|s| s.step).collect::<Vec<_>>(),
-        vec![1, 3, 4]
-    );
-    assert!(listed[1].path.ends_with("step_03.png"));
-}
-
-/// Only "step_" + ASCII digits + ".png" is a step: `str::parse` would also
-/// read `step_+3.png` as step 3 (#59).
-#[test]
-fn a_signed_step_number_is_not_a_screenshot() {
-    let dir = tempfile::tempdir().unwrap();
-    let shots = dir.path().join("screenshots");
-    std::fs::create_dir(&shots).unwrap();
-    std::fs::write(shots.join("step_+3.png"), b"png").unwrap();
-    std::fs::write(shots.join("step_02.png"), b"png").unwrap();
-    let listed = session_screenshots(&dir.path().to_string_lossy()).unwrap();
-    assert_eq!(listed.iter().map(|(n, _)| *n).collect::<Vec<_>>(), vec![2]);
-}
-
 /// The path the 2026-09-03 recordings took silently: a capture fails, the
 /// step number has already advanced, and nothing counts the loss.
 #[test]
@@ -332,5 +300,6 @@ masks {:?}",
         outcome.flags, outcome.masks
     );
     let masks = outcome.masks;
-    screenshot::finish_and_save(held, &dir, 1, None, &masks).unwrap();
+    let (png, _) = screenshot::finish_and_encode(held, None, &masks).unwrap();
+    std::fs::write(dir.join("step_01.png"), png).unwrap();
 }

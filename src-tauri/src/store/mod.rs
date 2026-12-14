@@ -18,6 +18,9 @@ mod writer;
 
 pub use writer::{Msg, Writer};
 
+/// Boxes per step number, as the review screen reads them.
+pub type Boxes = std::collections::BTreeMap<u32, Vec<crate::capture::screenshot::PixelBox>>;
+
 /// The data folder's subfolder that holds the recording files.
 pub const DIR: &str = "recordings";
 
@@ -69,6 +72,12 @@ pub struct Recording {
     pub generated: bool,
     /// The guide folder Generate made for it, once there is one.
     pub guide_folder: Option<String>,
+    /// The upload key of the current send: written before the first request,
+    /// sent on every attempt and re-send, and cleared when that send's job
+    /// completes or fails, or when a review edit (boxes, reset, a deleted
+    /// step) changes what is sent, so the next send gets a new one. A job
+    /// that ends still `processing` keeps it.
+    pub upload_key: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

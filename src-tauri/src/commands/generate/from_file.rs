@@ -1,11 +1,22 @@
-//! What a recording file sends (ADR-0007 point 2): the same parts as a
-//! recording folder, built from the file instead of the folder's files.
+//! What a recording file sends (ADR-0007 point 2): the narration as a WAV
+//! file, its screenshots and their step records, and the guide's title.
 
 use std::path::Path;
 
-use super::inputs::Inputs;
 use crate::capture::audio;
+use crate::network::upload::UploadScreenshot;
+use crate::output::step_meta::StepMeta;
 use crate::store::{self, read, NarrationChunk};
+
+/// What an upload sends, built once for every attempt.
+pub(super) struct Inputs {
+    pub title: String,
+    /// The WAV file's bytes.
+    pub audio: Vec<u8>,
+    pub screenshots: Vec<UploadScreenshot>,
+    /// The per-step metadata, one per screenshot.
+    pub steps: Option<Vec<StepMeta>>,
+}
 
 /// What the recording `id` in `data_dir` sends.
 pub(super) fn inputs(data_dir: &Path, id: &str) -> Result<Inputs, String> {
@@ -31,8 +42,8 @@ pub(super) fn inputs(data_dir: &Path, id: &str) -> Result<Inputs, String> {
 }
 
 /// The narration as a WAV file in the recording format, each chunk at its
-/// sample offset and any gap silent; one second of silence without chunks,
-/// as a folder recording without a microphone has. A chunk ending past what a
+/// sample offset and any gap silent; one second of silence without chunks
+/// (a recording without a microphone). A chunk ending past what a
 /// WAV file can hold is refused, so a damaged offset cannot exhaust memory.
 pub(super) fn wav(chunks: &[NarrationChunk]) -> Result<Vec<u8>, String> {
     let mut samples = match chunks {

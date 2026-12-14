@@ -33,24 +33,25 @@ function mockCommands(
 ) {
   mockInvoke.mockImplementation((cmd: string) => {
     switch (cmd) {
-      case "list_session_screenshots":
-        return Promise.resolve([{ step: 1, path: "/tmp/step_01.png" }]);
-      case "list_capture_records":
+      case "recording_steps":
         return Promise.resolve([
           {
             step: 1,
-            path: "/tmp/step_01.png",
             capture_scope: "window",
             password_check: "ok",
+            window_list_partial: false,
+            timestamp_seconds: 1,
           },
         ]);
-      case "load_redactions":
+      case "recording_unrecorded":
+        return Promise.resolve([]);
+      case "recording_boxes":
         return Promise.resolve({
           steps: {},
           leftover_steps: [],
           unreadable: null,
         });
-      case "read_screenshot_bytes":
+      case "recording_screenshot":
         return Promise.resolve([1, 2, 3]);
       case "get_pipelines":
         return opts.pipelinesThrows
@@ -67,7 +68,10 @@ function mockCommands(
 }
 
 const defaults = {
-  recording: { kind: "folder", path: "/tmp/session" } as const,
+  recording: {
+    kind: "file",
+    id: "0b8e7a52-6d1f-4c3e-9a2b-5f4d3c2b1a09",
+  } as const,
   captureCount: 1,
   elapsedSec: 30,
   onConfirm: vi.fn(),
@@ -186,8 +190,9 @@ describe("ReviewScreen pipeline selector", () => {
   });
 
   it("shows a count-only summary when there is no live recording timing", async () => {
-    // A folder picked from disk goes to review so the pipeline can be chosen;
-    // it has no elapsed time, and "00:00 Min aufgenommen" would be a lie.
+    // A recording opened from the Aufnahmen page goes to review so the
+    // pipeline can be chosen; it has no elapsed time, and "00:00 Min
+    // aufgenommen" would be a lie.
     mockCommands({ pipelines: TWO_PIPELINES });
     render(<ReviewScreen {...defaults} captureCount={0} elapsedSec={0} />);
 
@@ -195,8 +200,8 @@ describe("ReviewScreen pipeline selector", () => {
       await screen.findByText(/1 Screenshots in diesem Ordner/),
     ).toBeInTheDocument();
     expect(screen.queryByText(/aufgenommen/)).not.toBeInTheDocument();
-    // The selector is available here, which is the point of routing folders
-    // through review at all.
+    // The selector is available here, which is the point of routing an
+    // opened recording through review at all.
     expect(screen.getByLabelText(/art der anleitung/i)).toBeInTheDocument();
   });
 

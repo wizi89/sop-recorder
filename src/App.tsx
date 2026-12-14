@@ -10,8 +10,7 @@ import { ErrorReportModal } from "./components/ErrorReportModal";
 import { UpdateBanner } from "./components/UpdateBanner";
 import { useAuth } from "./hooks/useAuth";
 import { useRecorder } from "./hooks/useRecorder";
-import { useOfferUnfinished } from "./hooks/useOfferUnfinished";
-import { useGenerateFromFolder } from "./hooks/useGenerateFromFolder";
+import { useCatchUp } from "./hooks/useCatchUp";
 import { useErrorReports } from "./hooks/useErrorReports";
 import { useSSE } from "./hooks/useSSE";
 import { useUpdater } from "./hooks/useUpdater";
@@ -28,6 +27,7 @@ import {
   saveSettings,
   type ErrorReportMode,
 } from "./lib/tauri";
+import { listRecordings } from "./lib/recordingFile";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { safeUnlisten } from "./lib/safeUnlisten";
@@ -70,10 +70,7 @@ function MainApp() {
   const { t } = useTranslation();
   const auth = useAuth();
   const recorder = useRecorder();
-  useOfferUnfinished(
-    auth.loggedIn && recorder.status === "idle",
-    recorder.generateFromDir,
-  );
+  useCatchUp(auth.loggedIn && recorder.status === "idle");
   const updater = useUpdater();
   // Error reports (design D1, D5, D7). The hook owns the queue; this window
   // owns what is on screen. Under mode `always` no dialog opens and the number
@@ -272,6 +269,7 @@ function MainApp() {
     onStop: handleStop,
     onCancel: recorder.cancel,
     openRecording: recorder.openRecording,
+    closeDeleted: recorder.closeDeleted,
   });
 
   // The error state carries a button, not a modal: the user is already looking
@@ -316,32 +314,27 @@ function MainApp() {
     await errorReports.decline(report);
   }, [errorReports]);
 
+  // "Ordner öffnen" after a guide was saved: the recording's guide folder,
+  // as `list_recordings` names it while it still exists.
   const handleOpenFolder = useCallback(async () => {
-    if (recorder.outputDir) {
-      try {
-        await revealItemInDir(recorder.outputDir);
-      } catch (e) {
-        console.error("Failed to open folder:", e);
-      }
+    const id = recorder.recordingId;
+    if (!id) return;
+    try {
+      const { recordings } = await listRecordings();
+      const folder = recordings.find((r) => r.id === id)?.guide_folder;
+      if (folder) await revealItemInDir(folder);
+    } catch (e) {
+      console.error("Failed to open folder:", e);
     }
-  }, [recorder.outputDir]);
+  }, [recorder.recordingId]);
 
-  // Retry-from-disk delegates to confirmGeneration, which is the single
-  // source of truth for "run the pipeline against a stored outputDir and
-  // walk the post-generation state machine". Previously this handler did
-  // its own setProcessing + runGeneration but never transitioned to `done`
-  // on success, leaving the UI stuck in a processing-busy state forever
-  // even after the server returned the result and the PDF was saved.
+  // Retry delegates to confirmGeneration, which is the single source of
+  // truth for "run the pipeline against the kept recording file and walk the
+  // post-generation state machine".
   const handleRetry = useCallback(async () => {
-    if (!recorder.outputDir) return;
+    if (!recorder.recordingId) return;
     await recorder.confirmGeneration();
   }, [recorder]);
-
-  const handleGenerateFromFolder = useGenerateFromFolder(
-    recorder.generateFromDir,
-    recorder.setError,
-    t("status.invalid_recording_folder"),
-  );
 
   // Loading state. Not the browser wait: that has its own screen on
   // LoginScreen, with the hint and the cancel button, and this gate would
@@ -442,7 +435,6 @@ function MainApp() {
           piiFindings={recorder.piiFindings}
           rateLimit={recorder.rateLimit}
           quota={quotaHook.quota}
-          outputDir={recorder.outputDir}
           recordingId={recorder.recordingId}
           skipPiiCheck={skipPiiCheck}
           failedCaptures={recorder.failedCaptures}
@@ -457,7 +449,6 @@ function MainApp() {
           onConfirmGeneration={recorder.confirmGeneration}
           onCancelFromReview={recorder.cancelFromReview}
           onLaterFromReview={recorder.laterFromReview}
-          onGenerateFromFolder={handleGenerateFromFolder}
           micPermission={micPermission}
           screenRecordingPermission={screenRecordingPermission}
           accessibilityPermission={accessibilityPermission}

@@ -9,6 +9,8 @@ interface WindowEventActions {
   onCancel: () => Promise<void>;
   /** Resolves to why the recording was not opened, or null. */
   openRecording: (id: string) => Promise<string | null>;
+  /** The recording `id` was deleted, by any window. */
+  closeDeleted: (id: string) => void;
 }
 
 /**
@@ -23,6 +25,9 @@ interface WindowEventActions {
  * `recordings:open`: any window (the recordings screen) asks to open a
  * recording file on this window's review screen. Refused while this window
  * is busy; `recordings:open_refused` says why.
+ *
+ * `recordings:deleted`: the backend deleted a recording file; if it is the one
+ * on this window's review screen, the window returns to the start screen.
  */
 export function useWindowEvents(actions: WindowEventActions) {
   // The latest callbacks, so the listeners subscribe once: the caller's
@@ -48,6 +53,9 @@ export function useWindowEvents(actions: WindowEventActions) {
         await main.show();
         await main.setFocus();
       }),
+      listen<{ id: string }>("recordings:deleted", ({ payload }) =>
+        latest.current.closeDeleted(payload.id),
+      ),
     ]).then((subscribed) => {
       if (cancelled) subscribed.forEach(safeUnlisten);
       else fns = subscribed;

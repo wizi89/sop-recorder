@@ -10,8 +10,8 @@ pub mod state;
 pub mod store;
 pub mod tray;
 use commands::{
-    auth, generate, glossary, permissions, pipelines, quota, recording, recordings, review,
-    review_file, settings, window,
+    auth, generate, glossary, permissions, pipelines, quota, recording, recordings, review_file,
+    settings, window,
 };
 
 /// The saved `error_reports` mode, read straight from the settings file.
@@ -205,17 +205,6 @@ pub fn run() {
             recording::start_recording,
             recording::stop_recording,
             recording::delete_last_screenshot,
-            recording::list_session_screenshots,
-            recording::list_capture_records,
-            recording::load_unrecorded,
-            recording::unfinished_recording,
-            recording::discard_recording,
-            recording::list_jobs,
-            recording::read_screenshot_bytes,
-            review::load_redactions,
-            review::save_redactions,
-            review::reset_redactions,
-            review::delete_step,
             review_file::recording_steps,
             review_file::recording_screenshot,
             review_file::recording_unrecorded,

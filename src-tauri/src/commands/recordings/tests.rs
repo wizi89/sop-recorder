@@ -21,6 +21,7 @@ fn started(data: &Path, id: &str, started_at: &str) -> Writer {
             state: RecordingState::Recording,
             generated: false,
             guide_folder: None,
+            upload_key: None,
         }))
         .unwrap();
     writer

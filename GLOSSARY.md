@@ -184,6 +184,12 @@ The server's run that turns one recording into a guide. The recorder can follow 
 connection drops. A generation job runs while it is queued or processing, the server has
 not finished it, and it was handed off within the last week (at most an hour ahead of the clock).
 
+**Upload key**:
+The random id of one send of a recording, kept in the recording file from before the first
+request until the send's generation job completes or fails or what is sent changes (a redaction, a
+deleted step), and sent with every attempt and re-send as the `Idempotency-Key` header. A server
+that dedupes answers a repeat with the generation job it already queued instead of queuing a second.
+
 **Pipeline**:
 A named way of generating a guide that the server offers and the user can pick.
 

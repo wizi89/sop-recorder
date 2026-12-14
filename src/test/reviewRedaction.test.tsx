@@ -25,8 +25,7 @@ let saveImpl: (step: number, boxes: number[][]) => Promise<number[][]>;
 let deleteImpl: (step: number) => Promise<void>;
 const calls: Array<[string, unknown]> = [];
 
-const path = (n: number) =>
-  `/rec/screenshots/step_${String(n).padStart(2, "0")}.png`;
+const ID = "0b8e7a52-6d1f-4c3e-9a2b-5f4d3c2b1a09";
 
 beforeEach(() => {
   steps = [1, 3, 4];
@@ -49,30 +48,31 @@ beforeEach(() => {
     const a = (args ?? {}) as { step: number; boxes: number[][] };
     calls.push([cmd, args]);
     switch (cmd) {
-      case "list_capture_records":
+      case "recording_steps":
         return steps.map((step) => ({
           step,
-          path: path(step),
           capture_scope: "window",
           password_check: "ok",
+          window_list_partial: false,
+          timestamp_seconds: step,
         }));
-      case "list_session_screenshots":
-        return steps.map((step) => ({ step, path: path(step) }));
-      case "load_redactions":
+      case "recording_unrecorded":
+        return [];
+      case "recording_boxes":
         return {
           steps: unreadable ? {} : { ...stored },
           leftover_steps: leftovers,
           unreadable,
         };
-      case "save_redactions":
+      case "save_recording_boxes":
         return saveImpl(a.step, a.boxes);
-      case "delete_step":
+      case "delete_recording_step":
         return deleteImpl(a.step);
-      case "reset_redactions":
+      case "reset_recording_boxes":
         unreadable = null;
         stored = {};
         return;
-      case "read_screenshot_bytes":
+      case "recording_screenshot":
         return [1, 2, 3];
       case "get_pipelines":
         return [];
@@ -118,7 +118,7 @@ async function renderReview(
   const onConfirm = vi.fn();
   render(
     <ReviewScreen
-      recording={{ kind: "folder", path: "/rec" }}
+      recording={{ kind: "file", id: ID }}
       captureCount={3}
       elapsedSec={10}
       onConfirm={onConfirm}
@@ -171,10 +171,10 @@ describe("review redaction", () => {
         0,
       ),
     );
-    const save = calls.find(([c]) => c === "save_redactions")!;
+    const save = calls.find(([c]) => c === "save_recording_boxes")!;
     // The frame is 200x100 showing a 400x200 image: scale 2.
     expect(save[1]).toEqual({
-      outputDir: "/rec",
+      recordingId: ID,
       step: 3,
       boxes: [[20, 20, 40, 20]],
     });
@@ -265,8 +265,8 @@ describe("review redaction", () => {
     expect(screen.getByText("Schritt 4")).toBeInTheDocument();
     expect(screen.getByText(/1 gelöscht/)).toBeInTheDocument();
     expect(calls).toContainEqual([
-      "delete_step",
-      { outputDir: "/rec", step: 3 },
+      "delete_recording_step",
+      { recordingId: ID, step: 3 },
     ]);
     expect(generate()).toBeEnabled();
   });
@@ -286,7 +286,7 @@ describe("review redaction", () => {
     deleteImpl = async (step) => {
       steps = steps.filter((n) => n !== step);
       leftovers = [step];
-      throw "redactions.json locked";
+      throw "recording file locked";
     };
     await renderReview();
     await openStep(3);
@@ -320,7 +320,7 @@ describe("review redaction", () => {
 
     await openStep(1);
     drag([10, 10], [30, 20]);
-    expect(calls.some(([c]) => c === "save_redactions")).toBe(false);
+    expect(calls.some(([c]) => c === "save_recording_boxes")).toBe(false);
     expect(
       screen.getByRole("button", { name: "Schritt löschen" }),
     ).toBeDisabled();
@@ -334,7 +334,7 @@ describe("review redaction", () => {
     );
     await user.click(screen.getByRole("button", { name: "Löschen" }));
     await waitFor(() => expect(generate()).toBeEnabled());
-    expect(calls.some(([c]) => c === "reset_redactions")).toBe(true);
+    expect(calls.some(([c]) => c === "reset_recording_boxes")).toBe(true);
   });
 
   it("shows why an upload was refused", async () => {
@@ -362,9 +362,9 @@ describe("review redaction", () => {
       fireEvent.pointerUp(frame, { clientX: 80, clientY: 80, pointerId: 1 });
     });
     await waitFor(() => expect(generate()).toBeEnabled());
-    const saves = calls.filter(([c]) => c === "save_redactions");
+    const saves = calls.filter(([c]) => c === "save_recording_boxes");
     expect(saves[saves.length - 1][1]).toEqual({
-      outputDir: "/rec",
+      recordingId: ID,
       step: 3,
       boxes: [
         [20, 20, 60, 60],
@@ -476,21 +476,23 @@ describe("review redaction", () => {
   it("drops the flagged-step confirmation when the only flagged step is deleted", async () => {
     vi.mocked(invoke).mockImplementation(
       async (cmd: string, args?: unknown) => {
-        if (cmd === "list_capture_records") {
+        if (cmd === "recording_steps") {
           return steps.map((step) => ({
             step,
-            path: path(step),
             capture_scope: "window",
             password_check: step === 3 ? "flagged" : "ok",
+            window_list_partial: false,
+            timestamp_seconds: step,
           }));
         }
-        if (cmd === "delete_step") {
+        if (cmd === "recording_unrecorded") return [];
+        if (cmd === "delete_recording_step") {
           steps = steps.filter((n) => n !== (args as { step: number }).step);
           return;
         }
-        if (cmd === "load_redactions")
+        if (cmd === "recording_boxes")
           return { steps: {}, leftover_steps: [], unreadable: null };
-        if (cmd === "read_screenshot_bytes") return [1];
+        if (cmd === "recording_screenshot") return [1];
         if (cmd === "get_pipelines") return [];
         return undefined;
       },

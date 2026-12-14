@@ -47,9 +47,6 @@ const de = {
     "Der Server arbeitet noch. Das Fenster kann offen bleiben, das Ergebnis kommt automatisch.",
   "status.retry": "Erneut versuchen",
   "status.retry_from_disk": "Aus Aufnahme erneut versuchen",
-  "status.generate_from_folder": "Aus Ordner generieren",
-  "status.invalid_recording_folder":
-    "Dieser Ordner enthält keine Aufnahme. Bitte einen Ordner mit einer Aufzeichnung (recording.wav und screenshots/) wählen.",
   "status.undo_last": "Letzten Schritt entfernen",
   "status.stopping": "Aufnahmen werden verarbeitet...",
   "status.handed_off":
@@ -203,13 +200,6 @@ const de = {
   // PII disabled chip (main screen)
   "pii.disabled_chip": "Sicherheitsprüfung deaktiviert",
 
-  // Unfinished recording, offered at startup
-  "recovery.title": "Aufnahme noch nicht erzeugt",
-  "recovery.message":
-    "Aus der Aufnahme „{title}“ wurde noch keine Anleitung erzeugt. Im nächsten Schritt kannst du sie prüfen und erzeugen oder verwerfen.",
-  "recovery.review": "Aufnahme prüfen",
-  "recovery.later": "Später",
-
   // Start-screen hint: an unfinished or failed recording, until none is left
   "hint.not_sent_one": "„{title}“ wurde noch nicht gesendet.",
   "hint.failed_one": "Die Anleitung zu „{title}“ konnte nicht erstellt werden.",
@@ -303,8 +293,8 @@ const de = {
   // Open a recording on the review screen, asked from another window
   "recordings.open_refused_recording":
     "Die Aufnahme kann nicht geöffnet werden, solange eine Aufnahme läuft.",
-  "recordings.open_refused_reviewing":
-    "Die Aufnahme kann nicht geöffnet werden, solange eine andere Aufnahme geöffnet ist.",
+  "recordings.open_refused_opening":
+    "Eine andere Aufnahme wird gerade geöffnet.",
   "recordings.open_refused_sending":
     "Die Aufnahme kann nicht geöffnet werden, solange eine andere Aufnahme gesendet wird.",
   "recordings.open_refused_busy":

@@ -25,7 +25,8 @@ CREATE TABLE recording (
     capture_settings TEXT NOT NULL,
     state TEXT NOT NULL,
     generated INTEGER NOT NULL DEFAULT 0,
-    guide_folder TEXT
+    guide_folder TEXT,
+    upload_key TEXT
 );
 CREATE TABLE step (
     number INTEGER PRIMARY KEY,

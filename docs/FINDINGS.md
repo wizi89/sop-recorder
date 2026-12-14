@@ -42,6 +42,22 @@ check three things against.
 
 ---
 
+## 2026-12-13 A 429 upload is not retried and a 401 upload gets no second token refresh
+
+**Symptom:** found while writing a test for `is_retryable` in `src-tauri/src/network/upload.rs`
+([#173](https://github.com/wizi89/sop-recorder/issues/173)): an upload error for a 429 counts as
+non-retryable, and the second token refresh in `commands/generate.rs` (`e.contains("(401)")`) never
+runs.
+
+**Cause:** the error text is built with `reqwest::StatusCode`'s `Display`, which prints
+`429 Too Many Requests`, so the text holds `(429 Too Many Requests)`, never `(429)` or `(401)`.
+Both checks match `(429)` and `(401)`.
+
+**Rule:** match on the status code, not on its text; until that is fixed, a 429 fails at once and
+a 401 goes straight to the error.
+
+---
+
 ## 2026-12-06 Moving a file with a pinned test vector turns the glossary check red
 
 **Symptom:** moving a test file that holds a pinned test vector (a byte string that contains an

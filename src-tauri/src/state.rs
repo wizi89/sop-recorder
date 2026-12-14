@@ -1,5 +1,4 @@
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU32};
 use std::sync::{Arc, Mutex};
 
@@ -17,14 +16,10 @@ pub enum RecordingStatus {
 }
 
 pub struct ActiveRecording {
-    /// The recording folder; never created when the recording goes to its
-    /// recording file.
-    pub output_dir: PathBuf,
-    /// Where the steps go; taken by Stop.
-    pub steps: Option<crate::commands::recording::StepSink>,
-    /// The recording file's id; `None` for a recording into a folder.
+    /// The recording file the steps go to; taken by Stop.
+    pub steps: Option<Arc<crate::store::Writer>>,
+    /// The recording file's id; `None` once the Stop has finished.
     pub recording_id: Option<String>,
-    pub guide_title: String,
     pub audio_handle: Option<AudioHandle>,
     pub input_hook: Option<InputHookHandle>,
     pub stop_flag: Option<Arc<AtomicBool>>,
@@ -58,7 +53,8 @@ pub struct AppState {
     /// waits for it to clear.
     pub stopping: Arc<AtomicBool>,
     /// The recording file open on the main window's review screen, set by
-    /// that window (`set_recording_under_review`); its deletion is refused.
+    /// that window (`set_recording_under_review`); retention skips it, and its
+    /// deletion is refused while it is sent.
     pub under_review: Mutex<Option<String>>,
 }
 

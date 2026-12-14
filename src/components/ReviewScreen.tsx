@@ -216,8 +216,6 @@ export function ReviewScreen({
   const markedCount = thumbs.filter((thumb) => thumb.marked).length;
   const failedSteps = Object.keys(failedSaves).map(Number);
   const blocked =
-    // Generate from a recording file comes with its own ticket (#179).
-    recording.kind === "file" ||
     loading ||
     error !== null ||
     thumbs.length === 0 ||
@@ -443,7 +441,7 @@ export function ReviewScreen({
 
         {/* Action buttons */}
         <div className="flex gap-2 px-4 pb-3 pt-2">
-          {recording.kind === "file" && onLater && (
+          {onLater && (
             <button
               onClick={onLater}
               className="btn-secondary flex-1 py-2 text-xs"
@@ -458,11 +456,7 @@ export function ReviewScreen({
             </button>
           )}
           <button
-            onClick={
-              recording.kind === "file"
-                ? () => setConfirmDiscard(true)
-                : onCancel
-            }
+            onClick={() => setConfirmDiscard(true)}
             className="btn-secondary flex-1 py-2 text-xs"
           >
             {t("review.cancel")}

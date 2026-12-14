@@ -103,6 +103,9 @@ Beim Erstellen (und nur dann) werden an den CogniClone-Server gesendet:
 - **Die Angaben pro Schritt** (siehe oben) und die Zahl der Schritte je Aufnahmebereich und je
   Ergebnis der Passwortprüfung, dazu die Zahl der Schritte mit unvollständiger Fensterliste.
 - **Titel, Pipeline-Auswahl und Modell.**
+- **Eine zufällige Kennung des Sendens** (Upload-Schlüssel): dieselbe bei jedem Versuch, damit der
+  Server eine schon angenommene Aufnahme nicht ein zweites Mal verarbeitet. Sie verrät nichts über
+  Sie oder die Aufnahme.
 
 Während der Aufnahme wird nichts gesendet. Was sonst gesendet wird, etwa ein Fehlerbericht nur
 nach Ihrer Zustimmung, steht in [ARCHITECTURE.md](./ARCHITECTURE.md#what-leaves-the-machine).
@@ -119,16 +122,30 @@ nach Ihrer Zustimmung, steht in [ARCHITECTURE.md](./ARCHITECTURE.md#what-leaves-
 
 ## Was auf Ihrem Rechner bleibt
 
-Der Aufnahme-Ordner enthält:
+**Die Aufnahmedatei.** Jede Aufnahme ist eine Datei im Datenordner der App
+(`recordings/<id>.sqlite`), nicht im Ausgabeordner. Sie enthält:
 
 - den Ton,
 - die Screenshots, mit geschwärzten Passwortfeldern und fremden Fenstern, aber **ohne** die
   Rahmen vom Prüfbildschirm,
 - die Angaben pro Schritt,
-- die gezeichneten Rahmen (`redactions.json`),
-- nach dem Erstellen die Anleitung (`guide.md`, `guide.pdf`) und den Auftrag beim Server
-  (`job.json`: Auftragsnummer, Titel, Zeitpunkt, Stand und gegebenenfalls die Fehlermeldung).
+- die gezeichneten Rahmen,
+- die Fenster, die nicht aufgenommen werden konnten (nur Programmnamen),
+- den Auftrag beim Server (Auftragsnummer, Zeitpunkt, Stand und gegebenenfalls die Fehlermeldung).
 
-Die Rahmen wendet nur dieser Recorder beim Hochladen an. Andere Programme, die den Ordner öffnen,
-und ältere Versionen des Recorders sehen die Screenshots ohne Rahmen. Den Ordner verwalten Sie
-selbst; der Recorder löscht ihn nicht.
+Eine Aufnahme, aus der keine Anleitung erstellt wurde, löscht der Recorder 30 Tage nach dem
+Beenden der Aufnahme. Eine Aufnahme, aus der eine Anleitung erstellt wurde, bleibt, bis Sie sie
+auf der Seite „Aufnahmen“ löschen. „Verwerfen“ auf dem Prüfbildschirm und „Abbrechen“ in der
+Aufnahmeleiste löschen die Datei sofort.
+
+**Der Anleitungsordner.** Jede Anleitung bekommt im Ausgabeordner einen eigenen Ordner mit
+`guide.md`, `guide.pdf` und dem Unterordner `bilder/`. In `bilder/` liegt eine Kopie jedes
+Screenshots der Anleitung, **mit** den eingebrannten Rahmen vom Prüfbildschirm. Erneutes Erstellen
+schreibt den Ordner neu; Änderungen an `guide.md` gehen dabei verloren. Den Anleitungsordner
+verwalten Sie selbst; der Recorder löscht ihn nicht.
+
+**Aufnahme-Ordner älterer Versionen.** Ordner, die frühere Versionen im Ausgabeordner angelegt
+haben, bleiben, wie sie sind: Der Recorder liest, verschiebt und löscht sie nicht. Eine dort
+noch nicht erstellte Aufnahme wird nicht mehr angeboten. Nur ein Auftrag, der vor dem Update an
+den Server übergeben wurde, wird in dieser Version noch abgeholt; seine Anleitung landet in
+diesem Ordner.

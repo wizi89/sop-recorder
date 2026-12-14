@@ -1,4 +1,4 @@
-/** What the recorder could not see into, as `unrecorded.json` stores it. */
+/** What the recorder could not see into, as the recording file stores it. */
 export type UnrecordedWindow =
   | { kind: "app"; name: string }
   | { kind: "unknown_app" }

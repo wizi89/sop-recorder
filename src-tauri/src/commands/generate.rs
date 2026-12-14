@@ -5,7 +5,6 @@ use tauri_plugin_store::StoreExt;
 
 use crate::commands::auth::SessionCache;
 use crate::network::{auth as net_auth, export, jobs, sse, upload};
-use crate::output::pending;
 use crate::state::{AppState, RecordingStatus};
 
 mod bilder;
@@ -13,28 +12,24 @@ pub mod catch_up;
 mod file_job;
 mod from_file;
 mod handoff;
-mod inputs;
 pub(crate) mod notify;
 mod redact;
 mod save;
 
 pub use redact::REDACTION_REFUSAL;
 
-/// Where Generate reads the recording from.
-enum Source {
-    /// A recording folder in the output folder; the guide is saved into it.
-    Folder(PathBuf),
-    /// A recording file; the guide is saved into its guide folder.
-    File(file_job::FileRecording),
-}
-
 static GENERATING: AtomicBool = AtomicBool::new(false);
+
+/// Generate runs: a recording is being sent.
+pub(crate) fn generating() -> bool {
+    GENERATING.load(Ordering::SeqCst)
+}
 
 /// How a generation the server accepted went on.
 #[derive(serde::Serialize, Debug, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum GenerationOutcome {
-    /// The guide is saved in the recording's folder (the SSE stream).
+    /// The guide is saved in the recording's guide folder (the SSE stream).
     Done,
     /// The server queued the job (`202`); it is followed in the background
     /// and the app is ready for the next recording.
@@ -43,8 +38,7 @@ pub enum GenerationOutcome {
 
 #[tauri::command]
 pub async fn run_generation(
-    output_dir: Option<String>,
-    recording_id: Option<String>,
+    recording_id: String,
     app: tauri::AppHandle,
     session: State<'_, SessionCache>,
     state: State<'_, AppState>,
@@ -55,7 +49,7 @@ pub async fn run_generation(
     }
 
     crate::error_reports::set_phase(crate::error_reports::Phase::Processing);
-    let result = run_generation_inner(output_dir, recording_id, app, session, state.clone()).await;
+    let result = run_generation_inner(recording_id, app, session, state.clone()).await;
     GENERATING.store(false, Ordering::SeqCst);
     if let Err(e) = &result {
         // The UI shows a German text for this; the English detail stays here.
@@ -93,8 +87,7 @@ fn web_base(app: &tauri::AppHandle) -> &'static str {
 }
 
 async fn run_generation_inner(
-    output_dir: Option<String>,
-    recording_id: Option<String>,
+    recording_id: String,
     app: tauri::AppHandle,
     session: State<'_, SessionCache>,
     state: State<'_, AppState>,
@@ -156,21 +149,17 @@ async fn run_generation_inner(
         }
     };
 
-    let source = match &recording_id {
-        Some(id) => Source::File(file_job::FileRecording {
-            data_dir: super::review_file::data_dir(&app)?,
-            id: id.clone(),
-            output_dir: super::recording::get_output_dir(&app),
-        }),
-        None => Source::Folder(PathBuf::from(output_dir.ok_or("No recording folder")?)),
+    let rec = file_job::FileRecording {
+        data_dir: super::review_file::data_dir(&app)?,
+        id: recording_id,
+        output_dir: super::recording::get_output_dir(&app),
     };
-    let inputs = match &source {
-        Source::Folder(dir) => inputs::from_folder(dir)?,
-        Source::File(rec) => from_file::inputs(&rec.data_dir, &rec.id)?,
-    };
+    // The key before the inputs: an edit that lands in between clears the
+    // key this send holds, so the edited inputs get a new key on the next
+    // send, never this one.
+    let upload_key = file_job::upload_key(&rec)?;
+    let inputs = from_file::inputs(&rec.data_dir, &rec.id)?;
     let guide_title = inputs.title.clone();
-    let steps_arg = inputs.steps.as_deref();
-    let upload_screenshots = &inputs.screenshots;
 
     // Read skip_pii_check setting
     let skip_pii_check = app
@@ -213,94 +202,68 @@ async fn run_generation_inner(
     // If the first attempt fails with 401 (token invalid despite refresh),
     // refresh the token once more and retry.  This covers clock-skew,
     // server-side revocation, and network-blip-during-refresh scenarios.
-    let accepted = match upload::upload_with_retry(
-        &access_token,
-        &inputs.audio,
-        upload_screenshots,
-        &guide_title,
-        api_url.as_deref(),
-        3,
+    let upload = upload::Upload {
+        audio: &inputs.audio,
+        screenshots: &inputs.screenshots,
+        guide_title: &guide_title,
         skip_pii_check,
         pipeline_version,
-        &generation_model,
-        steps_arg,
-        pipeline_id.as_deref(),
-    )
-    .await
-    {
-        Ok(resp) => resp,
-        Err(e) if e.contains("(401)") => {
-            log::warn!("Upload returned 401 -- attempting second token refresh");
-            let fresh_token = match net_auth::refresh_session(api_base).await {
-                Ok(Some(auth)) => {
-                    let token = auth.access_token.clone();
-                    *session
-                        .access_token
-                        .lock()
-                        .unwrap_or_else(|e| e.into_inner()) = Some(auth.access_token);
-                    if let Some(email) = auth.email {
-                        *session.email.lock().unwrap_or_else(|e| e.into_inner()) = Some(email);
-                    }
-                    token
-                }
-                _ => {
-                    // Refresh permanently failed -- signal frontend to re-login
-                    *session
-                        .access_token
-                        .lock()
-                        .unwrap_or_else(|e| e.into_inner()) = None;
-                    let _ = app.emit("auth:session_expired", ());
-                    return Err("Sitzung abgelaufen. Bitte erneut anmelden.".into());
-                }
-            };
-
-            upload::upload_with_retry(
-                &fresh_token,
-                &inputs.audio,
-                upload_screenshots,
-                &guide_title,
-                api_url.as_deref(),
-                1, // single retry -- if this also fails, give up
-                skip_pii_check,
-                pipeline_version,
-                &generation_model,
-                steps_arg,
-                pipeline_id.as_deref(),
-            )
-            .await
-            .map_err(|e| {
-                if e.contains("(401)") {
-                    // Even the fresh token was rejected -- force re-login
-                    *session
-                        .access_token
-                        .lock()
-                        .unwrap_or_else(|e| e.into_inner()) = None;
-                    let _ = app.emit("auth:session_expired", ());
-                    "Sitzung abgelaufen. Bitte erneut anmelden.".to_string()
-                } else {
-                    e
-                }
-            })?
-        }
-        Err(e) => return Err(e),
+        generation_model: &generation_model,
+        steps: inputs.steps.as_deref(),
+        pipeline_id: pipeline_id.as_deref(),
+        upload_key: &upload_key,
     };
+    let accepted =
+        match upload::upload_with_retry(&access_token, api_url.as_deref(), 3, &upload).await {
+            Ok(resp) => resp,
+            Err(e) if e.contains("(401)") => {
+                log::warn!("Upload returned 401 -- attempting second token refresh");
+                let fresh_token = match net_auth::refresh_session(api_base).await {
+                    Ok(Some(auth)) => {
+                        let token = auth.access_token.clone();
+                        *session
+                            .access_token
+                            .lock()
+                            .unwrap_or_else(|e| e.into_inner()) = Some(auth.access_token);
+                        if let Some(email) = auth.email {
+                            *session.email.lock().unwrap_or_else(|e| e.into_inner()) = Some(email);
+                        }
+                        token
+                    }
+                    _ => {
+                        // Refresh permanently failed -- signal frontend to re-login
+                        *session
+                            .access_token
+                            .lock()
+                            .unwrap_or_else(|e| e.into_inner()) = None;
+                        let _ = app.emit("auth:session_expired", ());
+                        return Err("Sitzung abgelaufen. Bitte erneut anmelden.".into());
+                    }
+                };
+
+                // single retry -- if this also fails, give up
+                upload::upload_with_retry(&fresh_token, api_url.as_deref(), 1, &upload)
+                    .await
+                    .map_err(|e| {
+                        if e.contains("(401)") {
+                            // Even the fresh token was rejected -- force re-login
+                            *session
+                                .access_token
+                                .lock()
+                                .unwrap_or_else(|e| e.into_inner()) = None;
+                            let _ = app.emit("auth:session_expired", ());
+                            "Sitzung abgelaufen. Bitte erneut anmelden.".to_string()
+                        } else {
+                            e
+                        }
+                    })?
+            }
+            Err(e) => return Err(e),
+        };
 
     let response = match accepted {
         upload::Accepted::HandedOff { job_id } => {
-            match source {
-                Source::Folder(dir) => handoff::hand_off(
-                    &dir,
-                    job_id,
-                    &guide_title,
-                    access_token,
-                    api_url,
-                    api_base,
-                    web_base(&app),
-                ),
-                Source::File(rec) => {
-                    file_job::hand_off(rec, job_id, access_token, api_url, api_base, web_base(&app))
-                }
-            }
+            file_job::hand_off(rec, job_id, access_token, api_url, api_base, web_base(&app));
             *state
                 .recording_status
                 .lock()
@@ -353,35 +316,22 @@ async fn run_generation_inner(
         },
     );
     let (token, url) = (&access_token, api_url.as_deref());
-    match &source {
-        Source::Folder(dir) => {
-            save::save_result(&result, dir, |pdf_url| async move {
-                export::download_pdf(token, &pdf_url, url, api_base, dir).await
-            })
-            .await?;
-            pending::clear_pending(dir);
-        }
-        Source::File(rec) => {
-            // The stream's job, recorded and ended as a handed-off one is, so
-            // the recording counts as generated and its guide folder is kept.
-            let job_id = result
-                .job_id
-                .clone()
-                .or(captured_job_id)
-                .unwrap_or_default();
-            file_job::record_job(rec, &job_id);
-            let fetch_pdf = |pdf_url: String, folder: PathBuf| async move {
-                export::download_pdf(token, &pdf_url, url, api_base, &folder).await
-            };
-            if file_job::finish_job(rec, &job_id, Ok(result), "", fetch_pdf)
-                .await
-                .is_none()
-            {
-                return Err(
-                    "Die Anleitung ist fertig, konnte aber nicht gespeichert werden.".into(),
-                );
-            }
-        }
+    // The stream's job, recorded and ended as a handed-off one is, so the
+    // recording counts as generated and its guide folder is kept.
+    let job_id = result
+        .job_id
+        .clone()
+        .or(captured_job_id)
+        .unwrap_or_default();
+    file_job::record_job(&rec, &job_id);
+    let fetch_pdf = |pdf_url: String, folder: PathBuf| async move {
+        export::download_pdf(token, &pdf_url, url, api_base, &folder).await
+    };
+    if file_job::finish_job(&rec, &job_id, Ok(result), "", fetch_pdf)
+        .await
+        .is_none()
+    {
+        return Err("Die Anleitung ist fertig, konnte aber nicht gespeichert werden.".into());
     }
 
     *state
@@ -391,6 +341,3 @@ async fn run_generation_inner(
 
     Ok(GenerationOutcome::Done)
 }
-
-#[cfg(test)]
-mod tests;
