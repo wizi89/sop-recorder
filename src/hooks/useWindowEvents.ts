@@ -1,5 +1,5 @@
-import { useCallback, useEffect } from "react";
-import { emit, listen } from "@tauri-apps/api/event";
+import { useEffect, useRef } from "react";
+import { emit, listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { deleteLastScreenshot } from "../lib/tauri";
 import { safeUnlisten } from "../lib/safeUnlisten";
@@ -24,28 +24,22 @@ interface WindowEventActions {
  * recording file on this window's review screen. Refused while this window
  * is busy; `recordings:open_refused` says why.
  */
-export function useWindowEvents({
-  onStop,
-  onCancel,
-  openRecording,
-}: WindowEventActions) {
-  const undoLastScreenshot = useCallback(async () => {
-    try {
-      // Rust side decrements the counter; the useCaptureCount hook reflects
-      // the new value on the next step_captured event.
-      await deleteLastScreenshot();
-    } catch (e) {
-      console.warn("Undo failed:", e);
-    }
-  }, []);
+export function useWindowEvents(actions: WindowEventActions) {
+  // The latest callbacks, so the listeners subscribe once: the caller's
+  // callbacks change on every render, and re-subscribing each time left a
+  // moment where the old and the new listener both ran an event.
+  const latest = useRef(actions);
+  latest.current = actions;
 
   useEffect(() => {
-    const unlisten = Promise.all([
-      listen("bar:stop", () => void onStop()),
-      listen("bar:cancel", () => void onCancel()),
+    let cancelled = false;
+    let fns: UnlistenFn[] = [];
+    void Promise.all([
+      listen("bar:stop", () => void latest.current.onStop()),
+      listen("bar:cancel", () => void latest.current.onCancel()),
       listen("bar:undo", () => void undoLastScreenshot()),
       listen<{ id: string }>("recordings:open", async ({ payload }) => {
-        const reason = await openRecording(payload.id);
+        const reason = await latest.current.openRecording(payload.id);
         if (reason) {
           await emit("recordings:open_refused", { id: payload.id, reason });
           return;
@@ -54,9 +48,23 @@ export function useWindowEvents({
         await main.show();
         await main.setFocus();
       }),
-    ]);
+    ]).then((subscribed) => {
+      if (cancelled) subscribed.forEach(safeUnlisten);
+      else fns = subscribed;
+    });
     return () => {
-      void unlisten.then((fns) => fns.forEach(safeUnlisten));
+      cancelled = true;
+      fns.forEach(safeUnlisten);
     };
-  }, [onStop, onCancel, openRecording, undoLastScreenshot]);
+  }, []);
+}
+
+async function undoLastScreenshot() {
+  try {
+    // Rust side decrements the counter; the useCaptureCount hook reflects
+    // the new value on the next step_captured event.
+    await deleteLastScreenshot();
+  } catch (e) {
+    console.warn("Undo failed:", e);
+  }
 }
