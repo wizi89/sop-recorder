@@ -1,17 +1,10 @@
-//! Where a recording's steps go: the recording folder, or the recording file
-//! (ADR-0007). Kept out of the capture callback, which only hands a step over.
+//! Where a recording's steps go: its recording file (ADR-0007), one
+//! transaction per step. Kept out of the capture callback, which only hands a
+//! step over.
 
 use super::*;
 use crate::store::{Msg, Step, Writer};
 use std::path::Path;
-
-#[derive(Clone)]
-pub enum StepSink {
-    /// The recording folder's `screenshots/`: a PNG and a sidecar per step.
-    Folder(PathBuf),
-    /// The recording file: one transaction per step.
-    Store(Arc<Writer>),
-}
 
 /// Start, in the file: a new recording file in `data_dir` with the title,
 /// the Start time and the capture settings the recording keeps. Returns its
@@ -51,7 +44,7 @@ pub struct StepTrigger {
     pub trigger: &'static str,
 }
 
-/// The step's metadata, as the sidecar and the recording file keep it.
+/// The step's metadata, as the recording file keeps it.
 pub(super) fn step_meta_of(saved: &SavedStep, at: &StepTrigger) -> StepMeta {
     StepMeta {
         order: at.step_num,
@@ -66,79 +59,42 @@ pub(super) fn step_meta_of(saved: &SavedStep, at: &StepTrigger) -> StepMeta {
     }
 }
 
-/// Phase B after the password check: finish the masked image and write it.
-/// Into the file, the step's metadata goes with it in the same transaction,
-/// so an error there is a failed capture like any other: the step number
-/// stays a gap.
+/// Phase B after the password check: finish the masked image and write it
+/// into the file with the step's metadata, in one transaction, so an error
+/// there is a failed capture like any other: the step number stays a gap.
 pub(super) fn save_step(
-    sink: &StepSink,
+    writer: &Writer,
     held: screenshot::HeldStep,
     masks: &[Rect],
     (password_check, window_list_partial): (step_meta::PasswordCheck, bool),
     at: &StepTrigger,
 ) -> Result<SavedStep, String> {
     let capture_scope = held.scope;
-    let saved = |marker_box| SavedStep {
+    let (png, marker_box) = screenshot::finish_and_encode(held, at.click_pos, masks)?;
+    let saved = SavedStep {
         marker_box,
         capture_scope,
         password_check,
         window_list_partial,
     };
-    match sink {
-        StepSink::Folder(dir) => {
-            screenshot::finish_and_save(held, dir, at.step_num, at.click_pos, masks).map(saved)
-        }
-        StepSink::Store(writer) => {
-            let (png, marker_box) = screenshot::finish_and_encode(held, at.click_pos, masks)?;
-            let saved = saved(marker_box);
-            let step = Step {
-                meta: step_meta_of(&saved, at),
-                screenshot: png,
-            };
-            writer
-                .write(Msg::Step(step))
-                .map_err(|e| format!("Step not saved to the recording file: {e}"))?;
-            Ok(saved)
-        }
-    }
-}
-
-/// After a captured step: the folder's sidecar, written after the PNG so a
-/// crash between the two leaves an unpaired PNG the upload path can detect,
-/// rather than a JSON pointing at a missing image. The file has it already.
-pub(super) fn finish_step(sink: &StepSink, meta: &StepMeta) {
-    if let StepSink::Folder(dir) = sink {
-        if let Err(e) = step_meta::write_sidecar(dir, meta) {
-            log::error!("Step sidecar write failed for step {}: {}", meta.order, e);
-        }
-    }
+    let step = Step {
+        meta: step_meta_of(&saved, at),
+        screenshot: png,
+    };
+    writer
+        .write(Msg::Step(step))
+        .map_err(|e| format!("Step not saved to the recording file: {e}"))?;
+    Ok(saved)
 }
 
 /// Undo: step `number` goes. An error means it is still there (or never was),
 /// and the caller rolls its counter back.
-pub(super) fn delete_step(sink: &StepSink, number: u32) -> Result<(), String> {
-    match sink {
-        StepSink::Folder(dir) => {
-            let path = dir.join(format!("step_{:02}.png", number));
-            fs::remove_file(&path)
-                .map_err(|e| format!("Failed to delete {}: {}", path.display(), e))?;
-            log::info!("Undo: deleted {}", path.display());
-            // Remove the matching sidecar so the upload path doesn't see a
-            // dangling JSON pointing at a missing PNG. If the sidecar write
-            // hadn't completed yet (rare race), `delete_sidecar` is a no-op.
-            if let Err(e) = step_meta::delete_sidecar(dir, number) {
-                log::warn!("Undo: failed to delete sidecar for step {}: {}", number, e);
-            }
-            Ok(())
-        }
-        StepSink::Store(writer) => {
-            writer
-                .write(Msg::DeleteStep(number))
-                .map_err(|e| format!("Undo: step {number} not deleted: {e}"))?;
-            log::info!("Undo: deleted step {number} from the recording file");
-            Ok(())
-        }
-    }
+pub(super) fn delete_step(writer: &Writer, number: u32) -> Result<(), String> {
+    writer
+        .write(Msg::DeleteStep(number))
+        .map_err(|e| format!("Undo: step {number} not deleted: {e}"))?;
+    log::info!("Undo: deleted step {number} from the recording file");
+    Ok(())
 }
 
 /// Stop, in the file: the Stop time and the state. The recording stays

@@ -2,7 +2,6 @@ use super::*;
 use crate::capture::screenshot::MarkerBox;
 use crate::output::step_meta::{CaptureScope, PasswordCheck, StepMeta};
 use crate::store::{fixture, Msg, Step};
-use std::fs;
 use tempfile::tempdir;
 
 fn png(w: u32, h: u32) -> Vec<u8> {
@@ -37,37 +36,33 @@ fn samples(wav: &[u8]) -> (hound::WavSpec, Vec<i16>) {
     (spec, reader.into_samples().map(Result::unwrap).collect())
 }
 
-/// The same recording twice: as a folder (steps 1 and 3, a box on step 3) and
-/// as a file. Both send the same parts.
+const BLACK: image::Rgba<u8> = image::Rgba([0, 0, 0, 255]);
+
+fn decoded(bytes: &[u8]) -> image::RgbaImage {
+    image::load_from_memory(bytes).unwrap().to_rgba8()
+}
+
+/// A recording with steps 1 and 3 (step 2 deleted), a box on step 3 and one
+/// second of narration.
 #[test]
-fn a_recording_file_sends_what_an_equal_folder_sends() {
+fn a_recording_file_sends_its_title_narration_steps_and_screenshots() {
     let data = tempdir().unwrap();
-    let folder = tempdir().unwrap();
-    let shots = folder.path().join("screenshots");
-    fs::create_dir_all(&shots).unwrap();
     let writer = fixture::started(data.path());
     for n in [1, 2, 3] {
-        let bytes = png(10, 10);
         writer
             .write(Msg::Step(Step {
                 meta: meta(n),
-                screenshot: bytes.clone(),
+                screenshot: png(10, 10),
             }))
             .unwrap();
-        if n != 2 {
-            fs::write(shots.join(format!("step_{n:02}.png")), &bytes).unwrap();
-            crate::output::step_meta::write_sidecar(&shots, &meta(n)).unwrap();
-        }
     }
     writer.write(Msg::DeleteStep(2)).unwrap();
-    let boxes = vec![[2, 2, 3, 3]];
     writer
         .write(Msg::Boxes {
             step: 3,
-            boxes: boxes.clone(),
+            boxes: vec![[2, 2, 3, 3]],
         })
         .unwrap();
-    crate::output::redactions::save_step(&shots, 3, boxes).unwrap();
     writer
         .write(Msg::Narration(NarrationChunk {
             sample_offset: 0,
@@ -75,27 +70,82 @@ fn a_recording_file_sends_what_an_equal_folder_sends() {
         }))
         .unwrap();
     drop(writer);
-    fs::write(folder.path().join("recording.wav"), wav(&[]).unwrap()).unwrap();
-    crate::output::pending::write_pending(folder.path(), "SOP 2026-12-13 10-00-00").unwrap();
 
-    let file = inputs(data.path(), fixture::ID).unwrap();
-    let dir = super::super::inputs::from_folder(folder.path()).unwrap();
+    let sent = inputs(data.path(), fixture::ID).unwrap();
 
-    assert_eq!(file.title, dir.title);
-    assert_eq!(file.audio, dir.audio);
-    assert_eq!(file.steps, dir.steps);
-    let parts = |i: &Inputs| -> Vec<(u32, Vec<u8>)> {
-        i.screenshots
-            .iter()
-            .map(|s| (s.order, s.bytes.clone()))
-            .collect()
-    };
-    assert_eq!(parts(&file), parts(&dir));
+    let recording =
+        crate::store::read::recording(&crate::store::open(data.path(), fixture::ID).unwrap())
+            .unwrap()
+            .unwrap();
+    assert_eq!(sent.title, recording.title);
+    assert_eq!(sent.audio, wav(&[]).unwrap());
+    assert_eq!(sent.steps, Some(vec![meta(1), meta(3)]));
     assert_eq!(
-        file.screenshots.iter().map(|s| s.order).collect::<Vec<_>>(),
+        sent.screenshots.iter().map(|s| s.order).collect::<Vec<_>>(),
         vec![1, 3]
     );
-    assert!(file.screenshots.iter().all(|s| s.path.is_none()));
+    assert_eq!(sent.screenshots[0].bytes, png(10, 10));
+    let boxed = decoded(&sent.screenshots[1].bytes);
+    assert_eq!(*boxed.get_pixel(2, 2), BLACK);
+    assert_eq!(*boxed.get_pixel(0, 0), image::Rgba([200, 210, 220, 255]));
+}
+
+#[test]
+fn a_box_partly_outside_is_clipped_and_the_upload_proceeds() {
+    let data = tempdir().unwrap();
+    let writer = fixture::started(data.path());
+    writer
+        .write(Msg::Step(Step {
+            meta: meta(1),
+            screenshot: png(4, 4),
+        }))
+        .unwrap();
+    writer
+        .write(Msg::Boxes {
+            step: 1,
+            boxes: vec![[2, 2, 50, 50]],
+        })
+        .unwrap();
+    drop(writer);
+
+    let sent = inputs(data.path(), fixture::ID).unwrap();
+
+    let img = decoded(&sent.screenshots[0].bytes);
+    assert_eq!(img.pixels().filter(|p| **p == BLACK).count(), 4);
+}
+
+#[test]
+fn boxes_on_a_recording_with_a_gap_land_on_the_right_step() {
+    let data = tempdir().unwrap();
+    let writer = fixture::started(data.path());
+    for n in [1, 3, 4] {
+        writer
+            .write(Msg::Step(Step {
+                meta: meta(n),
+                screenshot: png(4, 4),
+            }))
+            .unwrap();
+    }
+    writer
+        .write(Msg::Boxes {
+            step: 3,
+            boxes: vec![[0, 0, 4, 4]],
+        })
+        .unwrap();
+    drop(writer);
+
+    let sent = inputs(data.path(), fixture::ID).unwrap();
+
+    assert_eq!(
+        sent.screenshots.iter().map(|s| s.order).collect::<Vec<_>>(),
+        vec![1, 3, 4]
+    );
+    let black = |i: usize| {
+        decoded(&sent.screenshots[i].bytes)
+            .pixels()
+            .all(|p| *p == BLACK)
+    };
+    assert!(!black(0) && black(1) && !black(2));
 }
 
 #[test]

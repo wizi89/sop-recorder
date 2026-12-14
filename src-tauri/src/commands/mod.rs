@@ -7,7 +7,6 @@ pub mod pipelines;
 pub mod quota;
 pub mod recording;
 pub mod recordings;
-pub mod review;
 pub mod review_file;
 pub mod settings;
 pub mod updater;

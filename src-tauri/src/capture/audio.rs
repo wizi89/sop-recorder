@@ -1,10 +1,9 @@
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::SampleFormat;
-use hound::{WavSpec, WavWriter};
+use hound::WavSpec;
 use rubato::audioadapter_buffers::direct::InterleavedSlice;
 use rubato::{Fft, FixedSync, Indexing, Resampler};
 use sink::Out;
-use std::path::Path;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
@@ -371,17 +370,6 @@ pub(crate) fn wav_spec() -> WavSpec {
         bits_per_sample: 16,
         sample_format: hound::SampleFormat::Int,
     }
-}
-
-/// One second of silence in the recording format, for a recording made
-/// without a working microphone.
-pub fn write_silent_wav(path: &Path) -> Result<(), String> {
-    let mut writer = WavWriter::create(path, wav_spec())
-        .map_err(|e| format!("Failed to create WAV file: {}", e))?;
-    for _ in 0..TARGET_SAMPLE_RATE {
-        writer.write_sample(0i16).map_err(|e| e.to_string())?;
-    }
-    writer.finalize().map_err(|e| e.to_string())
 }
 
 #[cfg(test)]

@@ -49,7 +49,7 @@ pub async fn catch_up_jobs(
     let base = crate::commands::recording::get_output_dir(&app);
     let now = SystemTime::now();
     let mut targets: Vec<(Target, String, JobState)> =
-        job::list_jobs(&base, now, crate::commands::recording::UNFINISHED_MAX_AGE)
+        job::list_jobs(&base, now, crate::commands::recording::JOB_MAX_AGE)
             .into_iter()
             .map(|(dir, job)| (Target::Folder(dir), job.job_id, job.state))
             .collect();

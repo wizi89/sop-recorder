@@ -1,4 +1,3 @@
-import type { UnrecordedVisit } from "./limbos";
 import { invoke } from "@tauri-apps/api/core";
 import { emit } from "@tauri-apps/api/event";
 import type { Phase } from "./errorPhase";
@@ -78,11 +77,9 @@ export async function startRecording(): Promise<void> {
 /// screenshot could not be taken or written: the recording is short of what the
 /// user did, and the review screen says so.
 export interface StoppedRecording {
-  output_dir: string;
+  /** The recording file the recording went to (ADR-0007). */
+  recording_id: string;
   failed_captures: number;
-  /** Set when the recording went to its recording file (a hidden setting):
-   * there is no folder to review, and `output_dir` was never created. */
-  recording_id?: string | null;
 }
 
 export async function stopRecording(): Promise<StoppedRecording> {
@@ -97,17 +94,6 @@ export async function stopRecording(): Promise<StoppedRecording> {
  */
 export async function deleteLastScreenshot(): Promise<number> {
   return invoke("delete_last_screenshot");
-}
-
-/** A recording that was stopped but never generated. */
-export interface UnfinishedRecording {
-  output_dir: string;
-  guide_title: string;
-}
-
-/** The newest unfinished recording from the last week, if any. */
-export async function unfinishedRecording(): Promise<UnfinishedRecording | null> {
-  return invoke("unfinished_recording");
 }
 
 /**
@@ -135,51 +121,15 @@ export interface OpenRefused {
   reason: string;
 }
 
-/** Stop offering a recording at startup. Its files stay on disk. */
-export async function discardRecording(outputDir: string): Promise<void> {
-  return invoke("discard_recording", { outputDir });
-}
-
-/** One screenshot: the step number from its file name, and its path. */
-export interface SessionScreenshot {
-  step: number;
-  path: string;
-}
-
-/**
- * Every screenshot in a recording folder, in step order. The step number comes
- * from the file name, so gaps (failed captures, deleted steps) keep the other
- * steps' numbers.
- */
-export async function listSessionScreenshots(
-  outputDir: string,
-): Promise<SessionScreenshot[]> {
-  return invoke("list_session_screenshots", { outputDir });
-}
-
+/** How one step of a recording file was captured, as the review screen marks it. */
 export interface StepCaptureRecord {
   step: number;
-  path: string;
   capture_scope: "window" | "monitor" | "monitor_fallback" | "unknown";
   password_check: "ok" | "flagged" | "off" | "unknown";
   /** The window list behind the step was partial; marks it with masking on or off. */
   window_list_partial: boolean;
   /** Seconds into the recording the step was taken; places the limbos. */
   timestamp_seconds: number;
-}
-
-/** How each screenshot was captured; a missing sidecar reads as `unknown`. */
-export async function listCaptureRecords(
-  outputDir: string,
-): Promise<StepCaptureRecord[]> {
-  return invoke("list_capture_records", { outputDir });
-}
-
-/** The recording's visits to unrecorded windows; empty when there were none. */
-export async function loadUnrecorded(
-  outputDir: string,
-): Promise<UnrecordedVisit[]> {
-  return invoke("load_unrecorded", { outputDir });
 }
 
 /** `[x, y, width, height]` in saved-image pixels. */
@@ -195,46 +145,8 @@ export interface LoadedRedactions {
   unreadable: string | null;
 }
 
-export async function loadRedactions(
-  outputDir: string,
-): Promise<LoadedRedactions> {
-  return invoke("load_redactions", { outputDir });
-}
-
-/** Replace one step's boxes; resolves to what is now stored for it. */
-export async function saveRedactions(
-  outputDir: string,
-  step: number,
-  boxes: RedactionBox[],
-): Promise<RedactionBox[]> {
-  return invoke("save_redactions", { outputDir, step, boxes });
-}
-
-/** Delete the recording's stored boxes, readable or not. */
-export async function resetRedactions(outputDir: string): Promise<void> {
-  return invoke("reset_redactions", { outputDir });
-}
-
-/** Remove a step's screenshot, metadata and boxes. Idempotent. */
-export async function deleteStep(
-  outputDir: string,
-  step: number,
-): Promise<void> {
-  return invoke("delete_step", { outputDir, step });
-}
-
 /** Prefix of an upload refused because of the boxes (see `generate.rs`). */
 export const REDACTION_REFUSAL = "[redaction] ";
-
-/**
- * Read a screenshot file as raw bytes. The frontend wraps the result in a
- * Blob and creates an object URL for display -- this sidesteps the need to
- * configure Tauri's asset protocol to allow arbitrary filesystem paths.
- */
-export async function readScreenshotBytes(path: string): Promise<Uint8Array> {
-  const bytes = await invoke<number[]>("read_screenshot_bytes", { path });
-  return new Uint8Array(bytes);
-}
 
 /**
  * `undetermined` means the OS has never asked. It is worth keeping apart from
@@ -311,13 +223,11 @@ export async function restartApp(): Promise<void> {
  *  app follows it in the background and is ready for the next recording. */
 export type GenerationOutcome = "done" | "handed_off";
 
-/** Generate from the recording folder `outputDir`, or from the recording
- *  file `recordingId` when it is set. */
+/** Generate from the recording file `recordingId`. */
 export async function runGeneration(
-  outputDir: string | null,
-  recordingId: string | null = null,
+  recordingId: string,
 ): Promise<GenerationOutcome> {
-  return invoke("run_generation", { outputDir, recordingId });
+  return invoke("run_generation", { recordingId });
 }
 
 export interface OrgFeatures {

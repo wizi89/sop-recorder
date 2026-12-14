@@ -31,6 +31,8 @@ interface ReviewScreenProps {
   uploadError?: string | null;
   onConfirm: () => void;
   onCancel: () => void;
+  /** "Später": back to the start screen, the recording file kept. */
+  onLater?: () => void;
 }
 
 type BoxesByStep = Record<number, RedactionBox[]>;
@@ -51,6 +53,7 @@ export function ReviewScreen({
   uploadError = null,
   onConfirm,
   onCancel,
+  onLater,
 }: ReviewScreenProps) {
   const { t } = useTranslation();
   const [thumbs, setThumbs] = useState<Thumb[]>([]);
@@ -213,8 +216,6 @@ export function ReviewScreen({
   const markedCount = thumbs.filter((thumb) => thumb.marked).length;
   const failedSteps = Object.keys(failedSaves).map(Number);
   const blocked =
-    // Generate from a recording file comes with its own ticket (#179).
-    recording.kind === "file" ||
     loading ||
     error !== null ||
     thumbs.length === 0 ||
@@ -440,12 +441,22 @@ export function ReviewScreen({
 
         {/* Action buttons */}
         <div className="flex gap-2 px-4 pb-3 pt-2">
+          {onLater && (
+            <button
+              onClick={onLater}
+              className="btn-secondary flex-1 py-2 text-xs"
+              // A save still running would fail unseen once the screen is gone.
+              disabled={pending > 0}
+              style={{
+                opacity: pending > 0 ? 0.4 : 1,
+                cursor: pending > 0 ? "not-allowed" : "pointer",
+              }}
+            >
+              {t("review.later")}
+            </button>
+          )}
           <button
-            onClick={
-              recording.kind === "file"
-                ? () => setConfirmDiscard(true)
-                : onCancel
-            }
+            onClick={() => setConfirmDiscard(true)}
             className="btn-secondary flex-1 py-2 text-xs"
           >
             {t("review.cancel")}

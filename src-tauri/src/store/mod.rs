@@ -18,6 +18,9 @@ mod writer;
 
 pub use writer::{Msg, Writer};
 
+/// Boxes per step number, as the review screen reads them.
+pub type Boxes = std::collections::BTreeMap<u32, Vec<crate::capture::screenshot::PixelBox>>;
+
 /// The data folder's subfolder that holds the recording files.
 pub const DIR: &str = "recordings";
 

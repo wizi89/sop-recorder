@@ -47,9 +47,6 @@ const de = {
     "Der Server arbeitet noch. Das Fenster kann offen bleiben, das Ergebnis kommt automatisch.",
   "status.retry": "Erneut versuchen",
   "status.retry_from_disk": "Aus Aufnahme erneut versuchen",
-  "status.generate_from_folder": "Aus Ordner generieren",
-  "status.invalid_recording_folder":
-    "Dieser Ordner enthält keine Aufnahme. Bitte einen Ordner mit einer Aufzeichnung (recording.wav und screenshots/) wählen.",
   "status.undo_last": "Letzten Schritt entfernen",
   "status.stopping": "Aufnahmen werden verarbeitet...",
   "status.handed_off":
@@ -75,6 +72,7 @@ const de = {
   "review.upload_notice":
     "Deine Aufnahme wird verschlüsselt übertragen und nach der Verarbeitung vom Server gelöscht.",
   "review.cancel": "Verwerfen",
+  "review.later": "Später",
   "review.pipeline_label": "Art der Anleitung",
   "review.pipeline_default": "Standard",
   "review.pipeline_default_description":
@@ -202,13 +200,6 @@ const de = {
   // PII disabled chip (main screen)
   "pii.disabled_chip": "Sicherheitsprüfung deaktiviert",
 
-  // Unfinished recording, offered at startup
-  "recovery.title": "Aufnahme noch nicht erzeugt",
-  "recovery.message":
-    "Aus der Aufnahme „{title}“ wurde noch keine Anleitung erzeugt. Im nächsten Schritt kannst du sie prüfen und erzeugen oder verwerfen.",
-  "recovery.review": "Aufnahme prüfen",
-  "recovery.later": "Später",
-
   // Start-screen hint: an unfinished or failed recording, until none is left
   "hint.not_sent_one": "„{title}“ wurde noch nicht gesendet.",
   "hint.failed_one": "Die Anleitung zu „{title}“ konnte nicht erstellt werden.",
@@ -227,6 +218,17 @@ const de = {
   "network.server_closed":
     "Server hat die Verbindung geschlossen, ohne ein Ergebnis zu senden.",
   "network.signin_failed": "Anmeldung fehlgeschlagen",
+  "network.timeout":
+    "Der Server hat nicht rechtzeitig geantwortet. Bitte versuche es erneut.",
+  "network.busy": "Es wird bereits eine Anleitung erstellt.",
+  "network.poll_failed":
+    "Der Stand der Anleitung konnte nicht abgefragt werden. Bitte versuche es erneut.",
+  "network.save_failed":
+    "Die Anleitung konnte nicht heruntergeladen oder gespeichert werden.",
+  "network.server_error":
+    "Der Server hat einen Fehler gemeldet. Bitte versuche es erneut.",
+  "network.upload_failed":
+    "Die Aufnahme konnte nicht gesendet werden. Bitte versuche es erneut.",
 
   // Quota / rate limit
   "quota.used": "{count} / {limit} Anleitungen",
@@ -245,6 +247,7 @@ const de = {
 
   // Errors
   "error.prefix": "Fehler: {message}",
+  "error.generic": "Etwas ist schiefgelaufen. Bitte versuche es erneut.",
 
   // Error reports
   "report.title": "Fehlerbericht senden?",

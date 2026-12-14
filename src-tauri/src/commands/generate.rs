@@ -5,7 +5,6 @@ use tauri_plugin_store::StoreExt;
 
 use crate::commands::auth::SessionCache;
 use crate::network::{auth as net_auth, export, jobs, sse, upload};
-use crate::output::pending;
 use crate::state::{AppState, RecordingStatus};
 
 mod bilder;
@@ -13,20 +12,11 @@ pub mod catch_up;
 mod file_job;
 mod from_file;
 mod handoff;
-mod inputs;
 mod notify;
 mod redact;
 mod save;
 
 pub use redact::REDACTION_REFUSAL;
-
-/// Where Generate reads the recording from.
-enum Source {
-    /// A recording folder in the output folder; the guide is saved into it.
-    Folder(PathBuf),
-    /// A recording file; the guide is saved into its guide folder.
-    File(file_job::FileRecording),
-}
 
 static GENERATING: AtomicBool = AtomicBool::new(false);
 
@@ -39,7 +29,7 @@ pub(crate) fn generating() -> bool {
 #[derive(serde::Serialize, Debug, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum GenerationOutcome {
-    /// The guide is saved in the recording's folder (the SSE stream).
+    /// The guide is saved in the recording's guide folder (the SSE stream).
     Done,
     /// The server queued the job (`202`); it is followed in the background
     /// and the app is ready for the next recording.
@@ -48,8 +38,7 @@ pub enum GenerationOutcome {
 
 #[tauri::command]
 pub async fn run_generation(
-    output_dir: Option<String>,
-    recording_id: Option<String>,
+    recording_id: String,
     app: tauri::AppHandle,
     session: State<'_, SessionCache>,
     state: State<'_, AppState>,
@@ -60,8 +49,12 @@ pub async fn run_generation(
     }
 
     crate::error_reports::set_phase(crate::error_reports::Phase::Processing);
-    let result = run_generation_inner(output_dir, recording_id, app, session, state.clone()).await;
+    let result = run_generation_inner(recording_id, app, session, state.clone()).await;
     GENERATING.store(false, Ordering::SeqCst);
+    if let Err(e) = &result {
+        // The UI shows a German text for this; the English detail stays here.
+        log::error!("run_generation failed: {e}");
+    }
     if result.is_err() {
         // Here rather than at each early return, so a new one cannot forget
         // it and leave the app showing "Processing" with nothing processing.
@@ -94,8 +87,7 @@ fn web_base(app: &tauri::AppHandle) -> &'static str {
 }
 
 async fn run_generation_inner(
-    output_dir: Option<String>,
-    recording_id: Option<String>,
+    recording_id: String,
     app: tauri::AppHandle,
     session: State<'_, SessionCache>,
     state: State<'_, AppState>,
@@ -157,18 +149,12 @@ async fn run_generation_inner(
         }
     };
 
-    let source = match &recording_id {
-        Some(id) => Source::File(file_job::FileRecording {
-            data_dir: super::review_file::data_dir(&app)?,
-            id: id.clone(),
-            output_dir: super::recording::get_output_dir(&app),
-        }),
-        None => Source::Folder(PathBuf::from(output_dir.ok_or("No recording folder")?)),
+    let rec = file_job::FileRecording {
+        data_dir: super::review_file::data_dir(&app)?,
+        id: recording_id,
+        output_dir: super::recording::get_output_dir(&app),
     };
-    let inputs = match &source {
-        Source::Folder(dir) => inputs::from_folder(dir)?,
-        Source::File(rec) => from_file::inputs(&rec.data_dir, &rec.id)?,
-    };
+    let inputs = from_file::inputs(&rec.data_dir, &rec.id)?;
     let guide_title = inputs.title.clone();
     let steps_arg = inputs.steps.as_deref();
     let upload_screenshots = &inputs.screenshots;
@@ -288,20 +274,7 @@ async fn run_generation_inner(
 
     let response = match accepted {
         upload::Accepted::HandedOff { job_id } => {
-            match source {
-                Source::Folder(dir) => handoff::hand_off(
-                    &dir,
-                    job_id,
-                    &guide_title,
-                    access_token,
-                    api_url,
-                    api_base,
-                    web_base(&app),
-                ),
-                Source::File(rec) => {
-                    file_job::hand_off(rec, job_id, access_token, api_url, api_base, web_base(&app))
-                }
-            }
+            file_job::hand_off(rec, job_id, access_token, api_url, api_base, web_base(&app));
             *state
                 .recording_status
                 .lock()
@@ -354,35 +327,22 @@ async fn run_generation_inner(
         },
     );
     let (token, url) = (&access_token, api_url.as_deref());
-    match &source {
-        Source::Folder(dir) => {
-            save::save_result(&result, dir, |pdf_url| async move {
-                export::download_pdf(token, &pdf_url, url, api_base, dir).await
-            })
-            .await?;
-            pending::clear_pending(dir);
-        }
-        Source::File(rec) => {
-            // The stream's job, recorded and ended as a handed-off one is, so
-            // the recording counts as generated and its guide folder is kept.
-            let job_id = result
-                .job_id
-                .clone()
-                .or(captured_job_id)
-                .unwrap_or_default();
-            file_job::record_job(rec, &job_id);
-            let fetch_pdf = |pdf_url: String, folder: PathBuf| async move {
-                export::download_pdf(token, &pdf_url, url, api_base, &folder).await
-            };
-            if file_job::finish_job(rec, &job_id, Ok(result), "", fetch_pdf)
-                .await
-                .is_none()
-            {
-                return Err(
-                    "Die Anleitung ist fertig, konnte aber nicht gespeichert werden.".into(),
-                );
-            }
-        }
+    // The stream's job, recorded and ended as a handed-off one is, so the
+    // recording counts as generated and its guide folder is kept.
+    let job_id = result
+        .job_id
+        .clone()
+        .or(captured_job_id)
+        .unwrap_or_default();
+    file_job::record_job(&rec, &job_id);
+    let fetch_pdf = |pdf_url: String, folder: PathBuf| async move {
+        export::download_pdf(token, &pdf_url, url, api_base, &folder).await
+    };
+    if file_job::finish_job(&rec, &job_id, Ok(result), "", fetch_pdf)
+        .await
+        .is_none()
+    {
+        return Err("Die Anleitung ist fertig, konnte aber nicht gespeichert werden.".into());
     }
 
     *state
@@ -392,6 +352,3 @@ async fn run_generation_inner(
 
     Ok(GenerationOutcome::Done)
 }
-
-#[cfg(test)]
-mod tests;

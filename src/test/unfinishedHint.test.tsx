@@ -31,7 +31,6 @@ const props = {
   status: "idle" as const,
   statusMessage: "",
   error: null,
-  outputDir: null,
   onStart: vi.fn(),
   onSignOut: vi.fn(),
   onOpenSettings: vi.fn(),
@@ -41,6 +40,7 @@ const props = {
   onDismissRateLimit: vi.fn(),
   onConfirmGeneration: vi.fn(),
   onCancelFromReview: vi.fn(),
+  onLaterFromReview: vi.fn(),
   version: "0.0.0",
 };
 
