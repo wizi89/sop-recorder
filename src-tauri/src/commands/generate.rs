@@ -12,7 +12,7 @@ pub mod catch_up;
 mod file_job;
 mod from_file;
 mod handoff;
-mod notify;
+pub(crate) mod notify;
 mod redact;
 mod save;
 

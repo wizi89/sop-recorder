@@ -6,7 +6,7 @@ use crate::output::job::{Job, JobState};
 
 /// What the notification says, and the page a click opens.
 #[derive(Debug, PartialEq)]
-pub(super) struct Notice {
+pub(crate) struct Notice {
     pub title: String,
     pub body: Option<String>,
     pub url: Option<String>,
@@ -61,7 +61,7 @@ fn escape(s: &str) -> String {
 
 /// Show the notice as a Windows toast.
 #[cfg(windows)]
-pub(super) fn show(notice: Notice) {
+pub(crate) fn show(notice: Notice) {
     match show_toast(&toast_xml(&notice)) {
         Ok(()) => log::info!("notify: toast shown, link: {}", notice.url.is_some()),
         Err(e) => log::warn!("notify: toast not shown: {e}"),
@@ -86,7 +86,7 @@ const APP_ID: &str = "com.cogniclone.recorder";
 
 /// Only the Windows app shows a notification.
 #[cfg(not(windows))]
-pub(super) fn show(notice: Notice) {
+pub(crate) fn show(notice: Notice) {
     log::info!("notify: {} (no toast on this platform)", notice.title);
 }
 
