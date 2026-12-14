@@ -241,3 +241,42 @@ fn an_empty_or_missing_data_folder_deletes_nothing() {
     let data = tempfile::tempdir().unwrap();
     assert_eq!(sweep(data.path(), SystemTime::now(), idle), 0);
 }
+
+fn age_file(data: &Path, id: &str, modified: SystemTime) {
+    std::fs::File::options()
+        .write(true)
+        .open(file(data, id))
+        .unwrap()
+        .set_modified(modified)
+        .unwrap();
+}
+
+#[test]
+fn keeps_a_locked_file_whatever_its_age() {
+    let data = tempfile::tempdir().unwrap();
+    drop(stopped(data.path(), OLD));
+    age_file(data.path(), OLD, at(START));
+    let lock = rusqlite::Connection::open(file(data.path(), OLD)).unwrap();
+    lock.execute_batch("BEGIN EXCLUSIVE;").unwrap();
+
+    assert_eq!(sweep(data.path(), at(START) + 365 * DAY, idle), 0);
+    assert!(file(data.path(), OLD).is_file());
+
+    lock.execute_batch("ROLLBACK;").unwrap();
+    drop(lock);
+    assert_eq!(sweep(data.path(), at(STOP) + 29 * DAY, idle), 0);
+    assert!(file(data.path(), OLD).is_file());
+}
+
+#[test]
+fn keeps_a_database_that_cannot_be_read_whatever_its_age() {
+    let data = tempfile::tempdir().unwrap();
+    drop(stopped(data.path(), OLD));
+    let conn = store::open(data.path(), OLD).unwrap();
+    conn.pragma_update(None, "user_version", -5).unwrap();
+    drop(conn);
+    age_file(data.path(), OLD, at(START));
+
+    assert_eq!(sweep(data.path(), at(START) + 365 * DAY, idle), 0);
+    assert!(file(data.path(), OLD).is_file());
+}

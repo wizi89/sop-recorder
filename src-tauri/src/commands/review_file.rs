@@ -175,7 +175,7 @@ fn delete_step_in(data_dir: &Path, id: &str, step: u32) -> Result<(), String> {
 
 /// "Verwerfen": the file and its `-journal` go for good. Already gone counts
 /// as deleted. Logs nothing: retention logs only its count.
-pub(crate) fn delete_recording_in(data_dir: &Path, id: &str) -> Result<(), String> {
+fn delete_recording_in(data_dir: &Path, id: &str) -> Result<(), String> {
     let path = store::path(data_dir, id).map_err(|e| e.to_string())?;
     let mut journal = path.clone().into_os_string();
     journal.push("-journal");
@@ -335,12 +335,21 @@ pub(crate) fn under_review(state: &AppState, recording_id: &str) -> bool {
         .is_some_and(|id| wanted.is_some() && uuid::Uuid::parse_str(id).ok() == wanted)
 }
 
+/// Refused while its job runs; otherwise deleted. The one guard for a running
+/// job that the user's deletion and the retention sweep share.
+pub(crate) fn delete_unless_job_runs(data_dir: &Path, recording_id: &str) -> Result<(), String> {
+    refuse_while_job_runs(data_dir, recording_id)?;
+    delete_recording_in(data_dir, recording_id)
+}
+
 /// Refused while it is recorded, while its job runs, and while it is under
 /// review; otherwise deleted.
 fn delete_checked(state: &AppState, data_dir: &Path, recording_id: &str) -> Result<(), String> {
-    refuse_while_recording_or_job_runs(state, data_dir, recording_id)?;
+    if being_recorded(state, recording_id) {
+        return Err(STILL_RECORDING.into());
+    }
     refuse_while_under_review(state, recording_id)?;
-    delete_recording_in(data_dir, recording_id)?;
+    delete_unless_job_runs(data_dir, recording_id)?;
     log::info!("review: recording {recording_id} deleted");
     Ok(())
 }
