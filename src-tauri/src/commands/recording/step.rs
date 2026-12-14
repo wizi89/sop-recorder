@@ -10,7 +10,7 @@ use super::*;
 /// and the thing worth testing is none of those.
 #[derive(Debug, PartialEq)]
 pub enum CaptureOutcome {
-    /// The PNG is on disk. The sidecar describing it still has to be written.
+    /// The step is in the recording file.
     Captured(Box<StepMeta>),
     /// The capture failed. Carries the running failure count for this
     /// recording, which is what the user is eventually shown.

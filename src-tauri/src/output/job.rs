@@ -1,7 +1,7 @@
-//! A recording's generation job, kept as `job.json` in the recording's folder
-//! once the upload was handed off (`Prefer: respond-async`). The job id lives
-//! with the recording, so neither an app restart nor a second recording loses
-//! it.
+//! A generation job handed off from an old recording folder before the
+//! update, kept as `job.json` in that folder (ADR-0007 point 4). Followed and
+//! saved into the folder for this release; nothing writes a new one there.
+//! `JobState` is also the state a recording file keeps for its job.
 
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -69,13 +69,6 @@ pub fn read_job(dir: &Path) -> Option<Job> {
     serde_json::from_str(&fs::read_to_string(dir.join(FILE)).ok()?).ok()
 }
 
-/// The folder has a job the server still runs or has finished, so uploading
-/// the recording again would make a second guide. Only a failed job may be
-/// sent again. A `job.json` that cannot be read still names a job: it counts.
-pub fn has_live_job(dir: &Path) -> bool {
-    dir.join(FILE).exists() && read_job(dir).is_none_or(|job| job.state != JobState::Failed)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -108,21 +101,6 @@ mod tests {
         let raw = fs::read_to_string(dir.path().join(FILE)).unwrap();
         assert!(raw.contains(r#""state": "processing""#), "{raw}");
         assert!(!raw.contains("error"), "{raw}");
-    }
-
-    #[test]
-    fn only_a_failed_job_may_be_sent_again() {
-        let dir = tempdir().unwrap();
-        assert!(!has_live_job(dir.path()), "no job.json, no job");
-        for (state, live) in [
-            (JobState::Queued, true),
-            (JobState::Processing, true),
-            (JobState::Completed, true),
-            (JobState::Failed, false),
-        ] {
-            write_job(dir.path(), &job(state)).unwrap();
-            assert_eq!(has_live_job(dir.path()), live, "{state:?}");
-        }
     }
 
     const WEEK: Duration = Duration::from_secs(7 * 24 * 3600);
@@ -165,12 +143,5 @@ mod tests {
         let base = tempdir().unwrap();
         let missing = base.path().join("nope");
         assert!(list_jobs(&missing, at("2026-12-12T12:00:00Z"), WEEK).is_empty());
-    }
-
-    #[test]
-    fn an_unreadable_job_file_still_counts_as_a_job() {
-        let dir = tempdir().unwrap();
-        fs::write(dir.path().join(FILE), "{not json").unwrap();
-        assert!(has_live_job(dir.path()));
     }
 }

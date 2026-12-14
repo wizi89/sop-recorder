@@ -7,8 +7,8 @@ import { ReviewScreen } from "../components/ReviewScreen";
 /**
  * The review screen on a recording file (ADR-0007): every read and edit goes
  * to the file's commands, addressed by the recording's id and a step number.
- * The folder side is covered by reviewRedaction, reviewMarks and
- * unrecordedWindows.
+ * reviewRedaction, reviewMarks and unrecordedWindows cover the same screen
+ * in more depth.
  */
 
 const ID = "0b8e7a52-6d1f-4c3e-9a2b-5f4d3c2b1a09";
@@ -16,6 +16,7 @@ let steps: number[];
 let stored: Record<string, number[][]>;
 let unreadable: string | null;
 let deleteFails: boolean;
+let saveGate: Promise<void> | null;
 const calls: Array<[string, unknown]> = [];
 
 beforeEach(() => {
@@ -23,6 +24,7 @@ beforeEach(() => {
   stored = {};
   unreadable = null;
   deleteFails = false;
+  saveGate = null;
   calls.length = 0;
   global.URL.createObjectURL = vi.fn(() => "blob:fake");
   global.URL.revokeObjectURL = vi.fn();
@@ -55,6 +57,7 @@ beforeEach(() => {
           unreadable,
         };
       case "save_recording_boxes":
+        if (saveGate) await saveGate;
         stored[a.step] = a.boxes;
         return a.boxes;
       case "delete_recording_step":
@@ -99,7 +102,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-async function renderReview(onCancel = () => {}) {
+async function renderReview(onCancel = () => {}, onLater = () => {}) {
   render(
     <ReviewScreen
       recording={{ kind: "file", id: ID }}
@@ -107,6 +110,7 @@ async function renderReview(onCancel = () => {}) {
       elapsedSec={10}
       onConfirm={() => {}}
       onCancel={onCancel}
+      onLater={onLater}
     />,
   );
   await waitFor(() =>
@@ -119,6 +123,7 @@ async function openStep(n: number) {
   fireEvent.load(screen.getByAltText(`Schritt ${n}, vergrößert`));
 }
 
+// The commands of the old recording folder, which are gone.
 const folderCommands = [
   "list_capture_records",
   "list_session_screenshots",
@@ -219,10 +224,10 @@ describe("review screen on a recording file", () => {
     ]);
   });
 
-  it("keeps Generate closed until Generate reads the recording file", async () => {
+  it("opens Generate on a recording file with nothing left to check", async () => {
     steps = [2];
     await renderReview();
-    expect(screen.getByRole("button", { name: "Generieren" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Generieren" })).toBeEnabled();
   });
 
   it("Verwerfen deletes the file only after a confirmation", async () => {
@@ -240,5 +245,40 @@ describe("review screen on a recording file", () => {
     await user.click(screen.getByRole("button", { name: "Verwerfen" }));
     await user.click(screen.getByRole("button", { name: "Löschen" }));
     expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+
+  it("Später keeps the recording: it calls onLater, never onCancel", async () => {
+    const onCancel = vi.fn();
+    const onLater = vi.fn();
+    await renderReview(onCancel, onLater);
+
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: "Später" }));
+    expect(onLater).toHaveBeenCalledTimes(1);
+    expect(onCancel).not.toHaveBeenCalled();
+    expect(calls.map(([cmd]) => cmd)).not.toContain("delete_recording");
+  });
+
+  it("Später waits for a running box save, as Generate does", async () => {
+    let release = () => {};
+    saveGate = new Promise((r) => {
+      release = r;
+    });
+    await renderReview();
+    await openStep(2);
+    const frame = screen.getByTestId("redaction-frame");
+    fireEvent.pointerDown(frame, {
+      button: 0,
+      clientX: 10,
+      clientY: 10,
+      pointerId: 1,
+    });
+    fireEvent.pointerMove(frame, { clientX: 30, clientY: 20, pointerId: 1 });
+    fireEvent.pointerUp(frame, { clientX: 30, clientY: 20, pointerId: 1 });
+    const later = screen.getByRole("button", { name: "Später", hidden: true });
+    await waitFor(() => expect(later).toBeDisabled());
+    release();
+    await waitFor(() => expect(later).toBeEnabled());
   });
 });

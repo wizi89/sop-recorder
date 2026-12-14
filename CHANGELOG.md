@@ -17,17 +17,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - The recorder has the CogniClone look of the website and the web app: the brand's colours, fonts and logo. It stays dark; Einstellungen has a new "Dunkler Modus" switch for a light look, which every recorder window follows at once.
-- After "Generieren" you no longer wait for the guide: the app says "Deine Aufnahme wird verarbeitet. Du kannst weiterarbeiten." and you can start the next recording at once. When the guide is ready, `guide.md` and `guide.pdf` are saved into the recording's folder as before, even while you record. If the server could not make the guide, the recording is offered again at the next start so you can send it once more; a recording that is still being processed or is done is no longer offered, so it is never uploaded twice.
-- A guide that was still being made when you closed the app is no longer lost: at the next start (once you are signed in) the app checks on it, and saves `guide.md` and `guide.pdf` into the recording's folder as soon as it is ready. If the server could not make it, the recording is offered again so you can send it once more.
+- After "Generieren" you no longer wait for the guide: the app says "Deine Aufnahme wird verarbeitet. Du kannst weiterarbeiten." and you can start the next recording at once. When the guide is ready, it is saved into its guide folder, even while you record. If the server could not make the guide, the "Aufnahmen" page shows the recording with "Erneut senden"; a recording that is still being processed or is done cannot be sent again by mistake.
+- A guide that was still being made when you closed the app is no longer lost: at the next start (once you are signed in) the app checks on it, and saves it into its guide folder as soon as it is ready. If the server could not make it, the "Aufnahmen" page offers to send it once more.
+- Recordings are kept by the app itself and no longer in the output folder. The output folder now holds only guides.
+- Each guide gets its own folder in the output folder, named after the recording's date, time and title, with `guide.md`, `guide.pdf` and its images in `bilder/` (with your black boxes burned in).
+- A recording left unfinished by an earlier version is no longer offered at start and can no longer be made into a guide; its files stay in the output folder, untouched. A guide that was already being made when you updated is still saved into that recording's folder.
+- Generating a guide again overwrites the changes you made in its `guide.md`.
+- "Abbrechen" on the recording bar now deletes the recording for good, as the bar says; before, it stayed on the PC.
+- The start screen no longer asks about an unfinished recording when the app starts; its hint leads to the "Aufnahmen" page instead.
 - The review screen says before you generate that the recording is sent encrypted and that the uploaded copy is deleted from the server once processing ends. The finished guide and its screenshots stay on the server as before, until you delete the guide.
 - Einstellungen is one larger window with a sidebar and four pages: "Aufnahme" (Aufnahmebereich, Passwortfelder schwärzen, In Screenshots ausblenden), "Datenschutz" (PII-Prüfung, Fehlerberichte), "Allgemein" (Anleitungsverzeichnis, Dunkler Modus, Beta-Versionen, Protokollverzeichnis) and, where these settings were shown before, "Erweitert". "Speichern" saves the changes from every page at once. The sidebar works with the arrow keys too.
 - The title bars of the recorder windows follow the light or dark look.
 - The review screen now says "(eventuell auch der Klick danach)" after the names of programs that could not be recorded: the step after such a program may be missing, but when you leave it with Alt+Tab, that step is recorded.
 - A recording that is open on the review screen, or being sent from it, can no longer be deleted from another window; "Verwerfen" on the review screen still deletes it.
+- "Aus Ordner generieren" is gone: to make a guide again, use "Erneut senden" or open the recording on the "Aufnahmen" page.
+- The review screen has a new "Später" button: it returns to the start screen without sending or deleting the recording. The recording stays "unfertig" on the "Aufnahmen" page and in the start-screen hint, so you can open it again later.
 
 ### Fixed
 
 - When the server's answer to "Generieren" got lost or came back unreadable, the app now tries again instead of giving up, and tells the server it is the same recording, so the server can hand back the guide already being made instead of starting a second one.
+- When a guide cannot be sent or made (no internet, a timeout, a server error), the start screen now says so in German, for example "Server nicht erreichbar. Prüfe die Verbindung und versuche es erneut." instead of an English message.
 - An error report no longer carries the part of a guide title after its first space when a log line names the recording's folder, nor the internal id of a recording.
 - More security updates for the libraries the app is built on, among them its network, JSON and async runtime libraries.
 - Security updates for the libraries the app is built on: one app window can no longer read data meant for another window, links and files are opened without the risk of injected commands, and secure connections no longer trust a revoked certificate authority.

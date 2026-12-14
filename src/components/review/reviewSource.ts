@@ -1,16 +1,4 @@
-import {
-  deleteStep,
-  listCaptureRecords,
-  listSessionScreenshots,
-  loadRedactions,
-  loadUnrecorded,
-  readScreenshotBytes,
-  resetRedactions,
-  saveRedactions,
-  type LoadedRedactions,
-  type RedactionBox,
-  type StepCaptureRecord,
-} from "../../lib/tauri";
+import type { LoadedRedactions, RedactionBox } from "../../lib/tauri";
 import {
   deleteRecordingStep,
   recordingBoxes,
@@ -44,60 +32,25 @@ export interface ReviewSource {
   deleteStep(step: number): Promise<void>;
 }
 
-/** The commands for `recording`: by id for a file, by path for a folder. */
+/** The commands for `recording`, addressed by its id. */
 export function reviewSource(recording: RecordingRef): ReviewSource {
-  if (recording.kind === "file") {
-    const { id } = recording;
-    return {
-      shots: async () =>
-        (await recordingSteps(id)).map((record) => ({
-          step: record.step,
-          key: `${id}#${record.step}`,
-          record,
-        })),
-      screenshot: (shot) => recordingScreenshot(id, shot.step),
-      presentSteps: async () => (await recordingSteps(id)).map((s) => s.step),
-      unrecorded: () => recordingUnrecorded(id),
-      boxes: () => recordingBoxes(id),
-      saveBoxes: (step, boxes) => saveRecordingBoxes(id, step, boxes),
-      resetBoxes: () => resetRecordingBoxes(id),
-      deleteStep: (step) => deleteRecordingStep(id, step),
-    };
-  }
-  const dir = recording.path;
+  const { id } = recording;
   return {
-    // The records list every screenshot, so they are also the list of paths.
-    // Only if they cannot be read is the folder listed on its own, and then
-    // every step is marked: no record is never read as safe.
-    shots: async () => {
-      try {
-        return (await listCaptureRecords(dir)).map(
-          (record: StepCaptureRecord) => ({
-            step: record.step,
-            key: record.path,
-            record,
-          }),
-        );
-      } catch {
-        return (await listSessionScreenshots(dir)).map((s) => ({
-          step: s.step,
-          key: s.path,
-        }));
-      }
-    },
-    screenshot: (shot) => readScreenshotBytes(shot.key),
-    presentSteps: async () =>
-      (await listSessionScreenshots(dir)).map((s) => s.step),
-    unrecorded: () => loadUnrecorded(dir),
-    boxes: () => loadRedactions(dir),
-    saveBoxes: (step, boxes) => saveRedactions(dir, step, boxes),
-    resetBoxes: () => resetRedactions(dir),
-    deleteStep: (step) => deleteStep(dir, step),
+    shots: async () =>
+      (await recordingSteps(id)).map((record) => ({
+        step: record.step,
+        key: `${id}#${record.step}`,
+        record,
+      })),
+    screenshot: (shot) => recordingScreenshot(id, shot.step),
+    presentSteps: async () => (await recordingSteps(id)).map((s) => s.step),
+    unrecorded: () => recordingUnrecorded(id),
+    boxes: () => recordingBoxes(id),
+    saveBoxes: (step, boxes) => saveRecordingBoxes(id, step, boxes),
+    resetBoxes: () => resetRecordingBoxes(id),
+    deleteStep: (step) => deleteRecordingStep(id, step),
   };
 }
 
 /** The same string for the same recording, to key effects on. */
-export const recordingKey = (recording: RecordingRef) =>
-  recording.kind === "file"
-    ? `file:${recording.id}`
-    : `folder:${recording.path}`;
+export const recordingKey = (recording: RecordingRef) => `file:${recording.id}`;

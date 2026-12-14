@@ -1,5 +1,4 @@
 use reqwest::multipart;
-use std::path::PathBuf;
 use std::time::Duration;
 
 use crate::output::step_meta::StepMeta;
@@ -10,15 +9,12 @@ use capture_counts::capture_counts;
 
 const UPLOAD_TIMEOUT_SECS: u64 = 300;
 
-/// One screenshot as it is sent: its step number, the file it came from in a
-/// recording folder (for the sidecar folder; `None` for a recording file), and
-/// the bytes to upload, with the review screen's boxes already burned in
-/// (review-redaction D2). The upload never reads the file again. The part's
-/// file name is built from the step number, `step_NN.png`.
+/// One screenshot as it is sent: its step number and the bytes to upload,
+/// with the review screen's boxes already burned in (review-redaction D2).
+/// The part's file name is built from the step number, `step_NN.png`.
 #[derive(Debug)]
 pub struct UploadScreenshot {
     pub order: u32,
-    pub path: Option<PathBuf>,
     pub bytes: Vec<u8>,
 }
 
@@ -298,12 +294,10 @@ mod tests {
         vec![
             UploadScreenshot {
                 order: 1,
-                path: None,
                 bytes: b"png".to_vec(),
             },
             UploadScreenshot {
                 order: 3,
-                path: Some(PathBuf::from("elsewhere/renamed.png")),
                 bytes: b"png".to_vec(),
             },
         ]

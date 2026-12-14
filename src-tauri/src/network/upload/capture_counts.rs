@@ -1,18 +1,14 @@
 //! The per-value counts of how an upload's screenshots were protected.
 
-use std::path::Path;
-
 use super::UploadScreenshot;
-use crate::output::step_meta::{self, CaptureScope, PasswordCheck, StepMeta};
+use crate::output::step_meta::{CaptureScope, PasswordCheck, StepMeta};
 
 /// How the uploaded screenshots were protected, counted per value
 /// (privacy-capture D9), and how many came from a partial window list. Taken
-/// from the sidecars next to the PNGs, never from settings, so a regenerated or legacy folder reports what its files say; a
-/// screenshot without a sidecar counts as `unknown`.
-///
-/// `steps` are those sidecars, already read by the caller, when they pair one
-/// to one with the screenshots; only when they do not is the folder read
-/// again, to count the screenshots that have one.
+/// from the steps' records, never from settings, so a regenerated recording
+/// reports what it recorded. Without records that pair one to one with the
+/// screenshots, every screenshot counts as `unknown`: absence of a record is
+/// never taken as safe.
 pub(super) fn capture_counts(
     screenshots: &[UploadScreenshot],
     steps: Option<&[StepMeta]>,
@@ -37,15 +33,7 @@ pub(super) fn capture_counts(
     }
     let records: Vec<StepMeta> = match steps {
         Some(steps) if steps.len() == screenshots.len() => steps.to_vec(),
-        _ => {
-            // Every screenshot of an upload lives in one `screenshots` folder.
-            let dir = screenshots
-                .first()
-                .and_then(|shot| shot.path.as_deref()?.parent())
-                .unwrap_or(Path::new("."));
-            let orders: Vec<u32> = screenshots.iter().map(|shot| shot.order).collect();
-            step_meta::capture_records(dir, &orders)
-        }
+        _ => vec![StepMeta::default(); screenshots.len()],
     };
     for meta in &records {
         for (map, key) in [
@@ -63,60 +51,38 @@ pub(super) fn capture_counts(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::output::step_meta::write_sidecar;
-    use std::path::PathBuf;
-    use tempfile::tempdir;
 
-    fn recording(
-        dir: &Path,
-        steps: &[(u32, Option<(CaptureScope, PasswordCheck)>)],
-    ) -> Vec<(u32, PathBuf)> {
-        steps
-            .iter()
-            .map(|(order, record)| {
-                let png = dir.join(format!("step_{:02}.png", order));
-                std::fs::write(&png, b"png").unwrap();
-                if let Some((capture_scope, password_check)) = record {
-                    write_sidecar(
-                        dir,
-                        &StepMeta {
-                            order: *order,
-                            capture_scope: *capture_scope,
-                            password_check: *password_check,
-                            ..Default::default()
-                        },
-                    )
-                    .unwrap();
-                }
-                (*order, png)
-            })
-            .collect()
+    fn step(order: u32, scope: CaptureScope, check: PasswordCheck) -> StepMeta {
+        StepMeta {
+            order,
+            capture_scope: scope,
+            password_check: check,
+            ..Default::default()
+        }
     }
 
-    fn shots(paths: &[(u32, PathBuf)]) -> Vec<UploadScreenshot> {
-        paths
+    fn shots(steps: &[StepMeta]) -> Vec<UploadScreenshot> {
+        steps
             .iter()
-            .map(|(order, path)| UploadScreenshot {
-                order: *order,
-                path: Some(path.clone()),
+            .map(|s| UploadScreenshot {
+                order: s.order,
                 bytes: Vec::new(),
             })
             .collect()
     }
 
-    fn counts(paths: &[(u32, PathBuf)]) -> (serde_json::Value, serde_json::Value, usize) {
-        capture_counts(&shots(paths), None)
+    fn counts(steps: &[StepMeta]) -> (serde_json::Value, serde_json::Value, usize) {
+        capture_counts(&shots(steps), Some(steps))
     }
 
     /// The spec's "default settings" scenario: five window steps, one flagged.
     #[test]
-    fn a_normal_recording_is_counted_from_its_sidecars() {
-        let dir = tempdir().unwrap();
+    fn a_normal_recording_is_counted_from_its_steps() {
         let mut steps: Vec<_> = (1..=4)
-            .map(|n| (n, Some((CaptureScope::Window, PasswordCheck::Ok))))
+            .map(|n| step(n, CaptureScope::Window, PasswordCheck::Ok))
             .collect();
-        steps.push((5, Some((CaptureScope::Window, PasswordCheck::Flagged))));
-        let (scopes, checks, _) = counts(&recording(dir.path(), &steps));
+        steps.push(step(5, CaptureScope::Window, PasswordCheck::Flagged));
+        let (scopes, checks, _) = counts(&steps);
         assert_eq!(scopes["window"], 5);
         assert_eq!(scopes["unknown"], 0);
         assert_eq!(checks["ok"], 4);
@@ -126,95 +92,53 @@ mod tests {
     /// Counted apart from the password checks, with masking off too (#57).
     #[test]
     fn steps_from_a_partial_window_list_are_counted() {
-        let dir = tempdir().unwrap();
-        for (order, partial) in [(1, true), (2, false), (3, true)] {
-            write_sidecar(
-                dir.path(),
-                &StepMeta {
-                    order,
-                    capture_scope: CaptureScope::Monitor,
-                    password_check: PasswordCheck::Off,
-                    window_list_partial: partial,
-                    ..Default::default()
-                },
-            )
-            .unwrap();
-            std::fs::write(dir.path().join(format!("step_{order:02}.png")), b"png").unwrap();
-        }
-        let paths: Vec<_> = (1..=3)
-            .map(|n| (n, dir.path().join(format!("step_{n:02}.png"))))
+        let steps: Vec<_> = [(1, true), (2, false), (3, true)]
+            .into_iter()
+            .map(|(order, partial)| StepMeta {
+                window_list_partial: partial,
+                ..step(order, CaptureScope::Monitor, PasswordCheck::Off)
+            })
             .collect();
-        let (_, checks, partial) = counts(&paths);
+        let (_, checks, partial) = counts(&steps);
         assert_eq!(partial, 2);
         assert_eq!(checks["off"], 3);
         assert_eq!(checks["flagged"], 0);
     }
 
     #[test]
-    fn regenerating_a_folder_reports_the_same_counts() {
-        let dir = tempdir().unwrap();
-        let paths = recording(
-            dir.path(),
-            &[
-                (1, Some((CaptureScope::Monitor, PasswordCheck::Off))),
-                (2, Some((CaptureScope::MonitorFallback, PasswordCheck::Ok))),
-            ],
-        );
-        assert_eq!(counts(&paths), counts(&paths));
-        assert_eq!(counts(&paths).0["monitor_fallback"], 1);
-    }
-
-    /// The upload counts from the sidecars it already read for
-    /// `metadata.steps`, and gets what reading the folder again would give.
-    #[test]
-    fn counting_from_the_steps_already_read_matches_the_folder() {
-        let dir = tempdir().unwrap();
-        let paths = recording(
-            dir.path(),
-            &[
-                (1, Some((CaptureScope::Window, PasswordCheck::Ok))),
-                (
-                    3,
-                    Some((CaptureScope::MonitorFallback, PasswordCheck::Flagged)),
-                ),
-            ],
-        );
-        let steps = step_meta::read_all(dir.path());
-        assert_eq!(capture_counts(&shots(&paths), Some(&steps)), counts(&paths));
-    }
-
-    #[test]
-    fn a_legacy_folder_reports_unknown() {
-        let dir = tempdir().unwrap();
-        std::fs::write(
-            dir.path().join("step_01.json"),
-            r#"{"order":1,"timestamp_seconds":1.0,"click_x":null,"click_y":null,"trigger":"enter_key"}"#,
-        )
-        .unwrap();
-        let paths = recording(dir.path(), &[(1, None), (2, None)]);
-        let (scopes, checks, _) = counts(&paths);
-        assert_eq!(scopes["unknown"], 2);
-        assert_eq!(checks["unknown"], 2);
-    }
-
-    #[test]
-    fn a_screenshot_without_a_sidecar_counts_as_unknown() {
-        let dir = tempdir().unwrap();
-        let paths = recording(
-            dir.path(),
-            &[
-                (1, Some((CaptureScope::Window, PasswordCheck::Ok))),
-                (2, None),
-            ],
-        );
-        let (scopes, checks, _) = counts(&paths);
+    fn every_value_is_counted_under_its_own_key() {
+        let steps = [
+            step(1, CaptureScope::Monitor, PasswordCheck::Off),
+            step(3, CaptureScope::MonitorFallback, PasswordCheck::Ok),
+        ];
+        let (scopes, checks, _) = counts(&steps);
         assert_eq!(
-            (scopes["window"].clone(), scopes["unknown"].clone()),
+            (
+                scopes["monitor"].clone(),
+                scopes["monitor_fallback"].clone()
+            ),
             (1.into(), 1.into())
         );
         assert_eq!(
-            (checks["ok"].clone(), checks["unknown"].clone()),
+            (checks["off"].clone(), checks["ok"].clone()),
             (1.into(), 1.into())
         );
+    }
+
+    /// Without records that pair with the screenshots, nothing is taken as
+    /// safe.
+    #[test]
+    fn screenshots_without_paired_records_count_as_unknown() {
+        let steps = [step(1, CaptureScope::Window, PasswordCheck::Ok)];
+        let two = shots(&[steps[0].clone(), StepMeta::default()]);
+        for records in [None, Some(&steps[..])] {
+            let (scopes, checks, partial) = capture_counts(&two, records);
+            assert_eq!(
+                (scopes["unknown"].clone(), scopes["window"].clone()),
+                (2.into(), 0.into())
+            );
+            assert_eq!(checks["unknown"], 2);
+            assert_eq!(partial, 0);
+        }
     }
 }

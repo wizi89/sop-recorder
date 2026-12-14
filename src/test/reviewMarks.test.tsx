@@ -4,20 +4,17 @@ import userEvent from "@testing-library/user-event";
 import { invoke } from "@tauri-apps/api/core";
 import { ReviewScreen } from "../components/ReviewScreen";
 
-const PATHS = ["/tmp/step_01.png", "/tmp/step_02.png", "/tmp/step_03.png"];
-let records: unknown[] | "fail";
+// The steps' names in this test; the recording file knows only the numbers.
+const PATHS = ["step_01", "step_02", "step_03"];
+let records: unknown[];
 
 beforeEach(() => {
   vi.mocked(invoke).mockImplementation(async (cmd: string) => {
-    if (cmd === "list_session_screenshots")
-      return PATHS.map((path, i) => ({ step: i + 1, path }));
-    if (cmd === "load_redactions")
+    if (cmd === "recording_steps") return records;
+    if (cmd === "recording_unrecorded") return [];
+    if (cmd === "recording_boxes")
       return { steps: {}, leftover_steps: [], unreadable: null };
-    if (cmd === "list_capture_records") {
-      if (records === "fail") throw new Error("sidecars unreadable");
-      return records;
-    }
-    if (cmd === "read_screenshot_bytes") return [1, 2, 3];
+    if (cmd === "recording_screenshot") return [1, 2, 3];
     if (cmd === "get_pipelines") return [];
     return;
   });
@@ -26,7 +23,6 @@ beforeEach(() => {
 const step = (path: string) => PATHS.indexOf(path) + 1;
 const ok = (path: string) => ({
   step: step(path),
-  path,
   capture_scope: "window",
   password_check: "ok",
 });
@@ -35,7 +31,7 @@ async function renderReview() {
   const onConfirm = vi.fn();
   render(
     <ReviewScreen
-      recording={{ kind: "folder", path: "/tmp" }}
+      recording={{ kind: "file", id: "0b8e7a52-6d1f-4c3e-9a2b-5f4d3c2b1a09" }}
       captureCount={3}
       elapsedSec={10}
       onConfirm={onConfirm}
@@ -65,14 +61,12 @@ describe("review marks", () => {
     records = [
       {
         step: 1,
-        path: PATHS[0],
         capture_scope: "window",
         password_check: "flagged",
       },
       ok(PATHS[1]),
       {
         step: 3,
-        path: PATHS[2],
         capture_scope: "monitor_fallback",
         password_check: "ok",
       },
@@ -110,17 +104,9 @@ describe("review marks", () => {
     expect(generate()).toBeEnabled();
   });
 
-  it("lists the folder and marks every step when the records cannot be read", async () => {
-    records = "fail";
-    await renderReview();
-    expect(screen.getAllByText("Prüfen")).toHaveLength(3);
-    expect(generate()).toBeDisabled();
-  });
-
-  it("marks every step of a legacy recording", async () => {
+  it("marks every step whose capture record is unknown", async () => {
     records = PATHS.map((path) => ({
       step: step(path),
-      path,
       capture_scope: "unknown",
       password_check: "unknown",
     }));
