@@ -1,7 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { UnrecordedVisit } from "./limbos";
 import type {
-  JobEntry,
   LoadedRedactions,
   RedactionBox,
   StepCaptureRecord,
@@ -69,6 +68,9 @@ export async function deleteRecording(id: string): Promise<void> {
   return invoke("delete_recording", { recordingId: id });
 }
 
+/** A recording's latest generation job. */
+export type JobState = "queued" | "processing" | "completed" | "failed";
+
 /** Where a recording stands on the recordings screen; shown through `t()`. */
 export type RecordingListState = "not_sent" | "processing" | "failed" | "done";
 
@@ -86,7 +88,7 @@ export interface RecordingEntry {
   /** The file plus a leftover journal. */
   bytes: number;
   state: RecordingListState;
-  job_state: JobEntry["state"] | null;
+  job_state: JobState | null;
   /** The latest job's server text (a failed job's error). */
   server_text: string | null;
   generated: boolean;
@@ -102,8 +104,8 @@ export interface RecordingList {
   total_bytes: number;
 }
 
-/** Every recording file, newest Start first. The page polls it, as the job
- *  list polls `list_jobs`. */
+/** Every recording file, newest Start first. The recordings screen and the
+ *  start screen's hint poll it. */
 export async function listRecordings(): Promise<RecordingList> {
   return invoke("list_recordings");
 }

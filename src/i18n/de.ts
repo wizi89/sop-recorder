@@ -54,11 +54,6 @@ const de = {
   "status.stopping": "Aufnahmen werden verarbeitet...",
   "status.handed_off":
     "Deine Aufnahme wird verarbeitet. Du kannst weiterarbeiten.",
-  "jobs.title": "In Bearbeitung",
-  "jobs.processing": "wird verarbeitet",
-  "jobs.completed": "fertig",
-  "jobs.failed": "fehlgeschlagen",
-  "jobs.resend": "erneut senden",
   "status.unrecorded_window": "Nicht aufgenommen",
   "status.unrecorded_window_hint":
     "Klicks in diesem Fenster werden nicht aufgenommen – das Programm läuft mit Administratorrechten.",
@@ -213,6 +208,13 @@ const de = {
     "Aus der Aufnahme „{title}“ wurde noch keine Anleitung erzeugt. Im nächsten Schritt kannst du sie prüfen und erzeugen oder verwerfen.",
   "recovery.review": "Aufnahme prüfen",
   "recovery.later": "Später",
+
+  // Start-screen hint: an unfinished or failed recording, until none is left
+  "hint.not_sent_one": "„{title}“ ist noch unfertig.",
+  "hint.failed_one": "Die Anleitung zu „{title}“ konnte nicht erstellt werden.",
+  "hint.many": "{count} Aufnahmen sind noch unfertig.",
+  "hint.many_failed": "{count} Aufnahmen sind unfertig oder fehlgeschlagen.",
+  "hint.show": "Anzeigen",
 
   // Network errors
   "network.pii_blocked":

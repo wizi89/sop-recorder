@@ -3,6 +3,7 @@ import { StatusBar } from "./StatusBar";
 import { PiiBlockedModal } from "./PiiBlockedModal";
 import { RateLimitModal } from "./RateLimitModal";
 import { ReviewScreen } from "./ReviewScreen";
+import { UnfinishedHint } from "./UnfinishedHint";
 import type { RecordingRef } from "../lib/recordingFile";
 import { useCaptureCount } from "../hooks/useCaptureCount";
 import { useElapsedTime } from "../hooks/useElapsedTime";
@@ -384,6 +385,13 @@ export function RecorderScreen({
               </button>
             )}
         </div>
+      </div>
+
+      {/* An unfinished or failed recording leads to the Aufnahmen page. */}
+      <div className="px-4 pt-2 empty:hidden">
+        <UnfinishedHint
+          active={status === "idle" || status === "done" || status === "error"}
+        />
       </div>
 
       {/* Version */}

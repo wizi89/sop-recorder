@@ -234,3 +234,17 @@
       color-mix(in srgb, var(--color-accent) 22%, transparent);
   }
 }
+
+/* The confirm dialog pops in (DESIGN: 180ms, expo out); off under reduced motion. */
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .dialog-pop[open] {
+    animation: pop-in 180ms var(--ease-out-expo);
+  }
+}
