@@ -5,7 +5,7 @@
 use std::path::Path;
 use std::time::{Duration, SystemTime};
 
-use super::{list_in, ListState, RecordingEntry};
+use super::{list_entries, ListState, RecordingEntry};
 use tauri::Manager;
 
 use crate::commands::review_file::{self, delete_recording_in};
@@ -38,7 +38,7 @@ fn due(data_dir: &Path, entry: &RecordingEntry) -> Option<SystemTime> {
 /// `busy` names the one being recorded and the one under review; a running job
 /// is skipped here. Logs only the count, never a title or an id.
 pub(crate) fn sweep(data_dir: &Path, now: SystemTime, busy: impl Fn(&str) -> bool) -> usize {
-    let list = match list_in(data_dir) {
+    let list = match list_entries(data_dir, false) {
         Ok(list) => list,
         Err(e) => {
             log::warn!("retention: recordings cannot be read: {e}");
