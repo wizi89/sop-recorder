@@ -11,6 +11,37 @@ Older entries (2026-09 and earlier): [findings/2026-09-and-earlier.md](./finding
 
 ---
 
+## 2026-12-14 `Processing` doesn't mean a Stop is running
+
+**Symptom:** "Beenden" in the tray right after Stop quit before the in-flight captures and the
+Stop were written ([#217](https://github.com/wizi89/sop-recorder/pull/217)).
+
+**Cause:** `stop_recording_inner` sets `RecordingStatus::Processing` before it drains the
+in-flight captures, and `Processing` also covers the whole guide generation, so the status can't
+tell "stopping" from "generating".
+
+**Rule:** to know whether a Stop is running, read `AppState::stopping` (set under the status lock,
+cleared when the Stop returns), not the status.
+
+---
+
+## 2026-12-14 Three rules a review looked for and didn't find
+
+**Symptom:** the review of [#217](https://github.com/wizi89/sop-recorder/pull/217) had no rule to
+check three things against.
+
+**Cause:** no rule covers them yet:
+- where native UI text lives (tray menu, toast): F2 in `CODING_STANDARDS.md` covers only
+  `t()`/`de.ts`;
+- whether a new domain term (here "tray icon", "close-to-tray hint") goes into `GLOSSARY.md` in
+  the same PR;
+- discarded window errors: `let _ = window.hide();` after `prevent_close()` leaves X doing
+  nothing, with no log line, if `hide()` fails.
+
+**Rule:** open; drain into `CODING_STANDARDS.md` / `GLOSSARY.md` follow-ups.
+
+---
+
 ## 2026-12-06 Moving a file with a pinned test vector turns the glossary check red
 
 **Symptom:** moving a test file that holds a pinned test vector (a byte string that contains an

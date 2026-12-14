@@ -69,12 +69,17 @@ pub enum QuitPlan {
     /// Stop the running recording the way the Stop button does, then exit, so
     /// the recording file holds its Stop and stays an unfinished recording.
     StopThenExit,
+    /// A Stop is already running (`AppState::stopping`): wait for it to write
+    /// the in-flight captures and the Stop, then exit.
+    WaitForStopThenExit,
     Exit,
 }
 
-pub fn quit_plan(status: &RecordingStatus) -> QuitPlan {
+pub fn quit_plan(status: &RecordingStatus, stopping: bool) -> QuitPlan {
     if *status == RecordingStatus::Recording {
         QuitPlan::StopThenExit
+    } else if stopping {
+        QuitPlan::WaitForStopThenExit
     } else {
         QuitPlan::Exit
     }
@@ -161,7 +166,7 @@ mod tests {
     #[test]
     fn quitting_stops_a_running_recording_first() {
         assert_eq!(
-            quit_plan(&RecordingStatus::Recording),
+            quit_plan(&RecordingStatus::Recording, false),
             QuitPlan::StopThenExit
         );
         for status in [
@@ -170,7 +175,15 @@ mod tests {
             RecordingStatus::Done,
             RecordingStatus::Error("x".into()),
         ] {
-            assert_eq!(quit_plan(&status), QuitPlan::Exit);
+            assert_eq!(quit_plan(&status, false), QuitPlan::Exit);
         }
+    }
+
+    #[test]
+    fn quitting_while_a_stop_is_running_waits_for_it() {
+        assert_eq!(
+            quit_plan(&RecordingStatus::Processing, true),
+            QuitPlan::WaitForStopThenExit
+        );
     }
 }

@@ -43,7 +43,7 @@ pub(super) async fn stop_recording_inner(
     // before the session lock is acquired.
     state.capture_stop_flag.store(true, Ordering::SeqCst);
 
-    {
+    let _stopping = {
         let mut status = state
             .recording_status
             .lock()
@@ -53,7 +53,10 @@ pub(super) async fn stop_recording_inner(
         }
         *status = RecordingStatus::Processing;
         crate::error_reports::set_phase(crate::error_reports::Phase::Processing);
-    }
+        // Set under the status lock, so "Beenden" never sees `Processing`
+        // without it; cleared when this function returns, on every path.
+        Stopping::start(&state.stopping)
+    };
 
     // Extract everything from the session in one scoped block
     let (
@@ -176,5 +179,22 @@ pub(super) async fn stop_recording_inner(
 pub(crate) fn stopped(session: &std::sync::Mutex<Option<ActiveRecording>>) {
     if let Some(s) = session.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
         s.recording_id = None;
+    }
+}
+
+/// Holds `AppState::stopping` set while a Stop runs, and clears it when
+/// dropped, so an early `?` return can't leave it set.
+struct Stopping(std::sync::Arc<std::sync::atomic::AtomicBool>);
+
+impl Stopping {
+    fn start(flag: &std::sync::Arc<std::sync::atomic::AtomicBool>) -> Self {
+        flag.store(true, Ordering::SeqCst);
+        Self(flag.clone())
+    }
+}
+
+impl Drop for Stopping {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::SeqCst);
     }
 }

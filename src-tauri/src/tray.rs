@@ -1,6 +1,8 @@
 //! The tray icon (Windows notification area, macOS menu bar): a left click
 //! shows the app, the menu reopens it or quits.
 
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::Manager;
@@ -51,18 +53,43 @@ fn quit(app: tauri::AppHandle) {
             .recording_status
             .lock()
             .unwrap_or_else(|e| e.into_inner());
-        quit_plan(&status)
+        quit_plan(&status, state.stopping.load(Ordering::SeqCst))
     };
     tauri::async_runtime::spawn(async move {
-        if plan == QuitPlan::StopThenExit {
-            log::info!("Beenden during a recording; stopping it first");
-            if let Err(e) =
-                crate::commands::recording::stop_recording(app.clone(), app.state()).await
-            {
-                log::error!("Stop on Beenden failed: {e}");
+        match plan {
+            QuitPlan::StopThenExit => {
+                log::info!("Beenden during a recording; stopping it first");
+                if let Err(e) =
+                    crate::commands::recording::stop_recording(app.clone(), app.state()).await
+                {
+                    log::error!("Stop on Beenden failed: {e}");
+                }
             }
+            QuitPlan::WaitForStopThenExit => {
+                log::info!("Beenden during a Stop; waiting for it to finish");
+                wait_for_stop(&app.state::<AppState>().stopping).await;
+            }
+            QuitPlan::Exit => {}
         }
         log::info!("Beenden from the tray; quitting");
         app.exit(0);
     });
+}
+
+/// Longer than the Stop's own cap on waiting for in-flight captures, so a Stop
+/// that drains normally always finishes first; a hung one can't block quitting.
+const STOP_WAIT_CAP: Duration = Duration::from_secs(30);
+
+async fn wait_for_stop(stopping: &AtomicBool) {
+    let start = std::time::Instant::now();
+    while stopping.load(Ordering::SeqCst) {
+        if start.elapsed() > STOP_WAIT_CAP {
+            log::warn!(
+                "Beenden: the Stop did not finish within {}s; quitting anyway",
+                STOP_WAIT_CAP.as_secs()
+            );
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
 }
