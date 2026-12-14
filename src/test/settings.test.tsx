@@ -274,6 +274,7 @@ describe("SettingsPage sidebar", () => {
 
     await screen.findByRole("tab", { name: "Erweitert" });
     expect(tabNames()).toEqual([
+      "Aufnahmen",
       "Wörterbuch",
       "Aufnahme",
       "Datenschutz",
@@ -282,6 +283,7 @@ describe("SettingsPage sidebar", () => {
     ]);
 
     const pages: Record<string, string[]> = {
+      Aufnahmen: [],
       Wörterbuch: [],
       Aufnahme: [
         "Aufnahmebereich",
@@ -322,6 +324,7 @@ describe("SettingsPage sidebar", () => {
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("get_quota"));
     await screen.findByRole("button", { name: "Speichern" });
     expect(tabNames()).toEqual([
+      "Aufnahmen",
       "Wörterbuch",
       "Aufnahme",
       "Datenschutz",
@@ -399,14 +402,14 @@ describe("SettingsPage sidebar", () => {
     expect(screen.getByRole("tab", { name: "Allgemein" })).toHaveFocus();
 
     await user.keyboard("{ArrowDown}");
-    expect(screen.getByRole("tab", { name: "Wörterbuch" })).toHaveFocus();
+    expect(screen.getByRole("tab", { name: "Aufnahmen" })).toHaveFocus();
 
     await user.keyboard("{ArrowUp}");
     expect(screen.getByRole("tab", { name: "Allgemein" })).toHaveFocus();
 
     await user.keyboard("{Home}");
-    expect(screen.getByRole("tab", { name: "Wörterbuch" })).toHaveFocus();
-    expect(screen.getByRole("heading", { name: "Wörterbuch" })).toBeVisible();
+    expect(screen.getByRole("tab", { name: "Aufnahmen" })).toHaveFocus();
+    expect(screen.getByRole("heading", { name: "Aufnahmen" })).toBeVisible();
   });
 
   it("keeps a change made on one page when saving from another", async () => {

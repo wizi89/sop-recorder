@@ -152,3 +152,61 @@ export function PathField({
     </div>
   );
 }
+
+// One stroke set: 24 grid, 1.75 stroke, round caps (DESIGN.md).
+export function Icon({
+  size,
+  children,
+}: {
+  size: number;
+  children: ReactNode;
+}) {
+  return (
+    <svg
+      aria-hidden="true"
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="shrink-0"
+    >
+      {children}
+    </svg>
+  );
+}
+
+/** A neutral, centred message for a page without a list; `alert` for a
+ *  failure, so it is announced at once. */
+export function Status({
+  icon,
+  title,
+  body,
+  action,
+  alert,
+}: {
+  icon: ReactNode;
+  title: string;
+  body: string;
+  action?: ReactNode;
+  alert?: boolean;
+}) {
+  return (
+    <div
+      role={alert ? "alert" : "status"}
+      className="flex flex-col items-center rounded-pane bg-inset px-6 py-8 text-center"
+    >
+      <span className="mb-3 flex size-10 items-center justify-center rounded-full bg-pane text-ink-muted shadow-pane">
+        <Icon size={20}>{icon}</Icon>
+      </span>
+      <p className="text-sm font-semibold text-ink">{title}</p>
+      <p className="mt-1 max-w-xs text-sm leading-normal text-balance text-ink-secondary">
+        {body}
+      </p>
+      {action}
+    </div>
+  );
+}

@@ -1,4 +1,4 @@
-import { type ReactNode, useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useTranslation } from "../../hooks/useTranslation";
 import {
@@ -6,7 +6,7 @@ import {
   getWebappUrl,
   type OrgGlossary,
 } from "../../lib/tauri";
-import { FOCUS } from "./controls";
+import { FOCUS, Icon, Status } from "./controls";
 
 /** Where the org glossary is edited: the web app's Wörterbuch tab. */
 export const GLOSSARY_EDIT_PATH = "/account?tab=woerterbuch";
@@ -18,61 +18,12 @@ type Load =
   | { kind: "unavailable" }
   | { kind: "failed"; retrying: boolean };
 
-// One stroke set: 24 grid, 1.75 stroke, round caps (DESIGN.md).
-function Icon({ size, children }: { size: number; children: ReactNode }) {
-  return (
-    <svg
-      aria-hidden="true"
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.75"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className="shrink-0"
-    >
-      {children}
-    </svg>
-  );
-}
-
 const BOOK = (
   <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20" />
 );
 const CLOUD_OFF = (
   <path d="m2 2 20 20M5.78 5.78A7 7 0 0 0 9 19h8.5a4.5 4.5 0 0 0 1.31-.2M21.53 16.8A4.5 4.5 0 0 0 17.5 10h-1.79A7 7 0 0 0 9.2 5.03" />
 );
-
-/** A neutral, centred message for a page without a list. */
-function Status({
-  icon,
-  title,
-  body,
-  action,
-}: {
-  icon: ReactNode;
-  title: string;
-  body: string;
-  action?: ReactNode;
-}) {
-  return (
-    <div
-      role="status"
-      className="flex flex-col items-center rounded-pane bg-inset px-6 py-8 text-center"
-    >
-      <span className="mb-3 flex size-10 items-center justify-center rounded-full bg-pane text-ink-muted shadow-pane">
-        <Icon size={20}>{icon}</Icon>
-      </span>
-      <p className="text-sm font-semibold text-ink">{title}</p>
-      <p className="mt-1 max-w-xs text-sm leading-normal text-balance text-ink-secondary">
-        {body}
-      </p>
-      {action}
-    </div>
-  );
-}
 
 /** For whoever may edit: terms are added in the web app, with a link there. */
 function EditHint() {
