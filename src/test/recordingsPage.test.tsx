@@ -368,6 +368,53 @@ describe("the Aufnahmen page", () => {
     expect(screen.getByRole("dialog")).toBeInTheDocument();
   });
 
+  it.each([
+    ["Die Aufnahme läuft noch.", "Die Aufnahme läuft noch."],
+    [
+      "Die Anleitung wird gerade erzeugt.",
+      "Die Anleitung wird gerade erzeugt.",
+    ],
+    [
+      "Die Aufnahme ist gerade zur Prüfung geöffnet.",
+      "Die Aufnahme ist gerade zur Prüfung geöffnet.",
+    ],
+    [
+      "No data folder: unknown path",
+      "Die Aufnahme konnte nicht gelöscht werden.",
+    ],
+    [
+      "Die Aufnahme konnte nicht gelöscht werden: Zugriff verweigert (os error 5)",
+      "Die Aufnahme konnte nicht gelöscht werden.",
+    ],
+  ])(
+    "words the refusal %j in German and logs the raw text only",
+    async (raw, shown) => {
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      try {
+        recordings = () => listOf([recording({ title: "Entwurf" })]);
+        deleteRecording = async () => {
+          throw raw;
+        };
+        showPage();
+        const user = userEvent.setup();
+        const [row] = await allRows();
+        await user.click(
+          within(row).getByRole("button", { name: /Verwerfen/ }),
+        );
+        const dialog = screen.getByRole("dialog");
+        await user.click(
+          within(dialog).getByRole("button", { name: "Verwerfen" }),
+        );
+
+        const alert = await within(dialog).findByRole("alert");
+        expect(alert.textContent).toBe(shown);
+        expect(warn).toHaveBeenCalledWith("Aufnahme nicht gelöscht:", raw);
+      } finally {
+        warn.mockRestore();
+      }
+    },
+  );
+
   it("updates while it is open: a job finishing and a recording deleted elsewhere", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {

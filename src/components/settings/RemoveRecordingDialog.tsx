@@ -1,15 +1,29 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "../../hooks/useTranslation";
+import type { TranslationKey } from "../../i18n";
 import { deleteRecording, type RecordingEntry } from "../../lib/recordingFile";
 import { FOCUS } from "./controls";
 import { type Removal, useEntryTitle } from "./RecordingRow";
+
+/**
+ * The refusals `delete_recording` can give, as the backend words them
+ * (`review_file.rs`), and the key that says the same in the UI. Anything
+ * else (a missing data folder, a file system error) gets the fallback; the
+ * raw text goes only to the log.
+ */
+const REFUSALS: Record<string, TranslationKey> = {
+  "Die Aufnahme läuft noch.": "recordings.refused_recording",
+  "Die Anleitung wird gerade erzeugt.": "recordings.refused_job_runs",
+  "Die Aufnahme ist gerade zur Prüfung geöffnet.":
+    "recordings.refused_under_review",
+};
 
 /**
  * The confirmation before a recording deletion (ADR-0007 point 3): the
  * recording is gone for good and its guide cannot be made again from the
  * original data, while a guide in the output folder and on the server stays.
  * Cancel holds the first focus; a refused deletion keeps the dialog open with
- * the reason as the backend words it. Where the focus goes afterwards is the
+ * the reason in German (`REFUSALS`). Where the focus goes afterwards is the
  * page's call.
  */
 export function RemoveRecordingDialog({
@@ -28,7 +42,7 @@ export function RemoveRecordingDialog({
   const dialog = useRef<HTMLDialogElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<TranslationKey | null>(null);
 
   useEffect(() => {
     const d = dialog.current;
@@ -44,7 +58,8 @@ export function RemoveRecordingDialog({
       await deleteRecording(entry.id);
       onRemoved(entry);
     } catch (e) {
-      setError(String(e));
+      console.warn("Aufnahme nicht gelöscht:", e);
+      setError(REFUSALS[String(e)] ?? "recordings.delete_failed");
       setBusy(false);
     }
   };
@@ -98,7 +113,7 @@ export function RemoveRecordingDialog({
           role="alert"
           className="mt-3 rounded-control bg-danger/10 px-3 py-2 text-xs leading-normal text-danger [overflow-wrap:anywhere]"
         >
-          {error}
+          {t(error)}
         </p>
       )}
       <div className="mt-5 flex flex-wrap justify-end gap-2">
