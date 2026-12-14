@@ -5,10 +5,13 @@ import {
   useRef,
   useState,
 } from "react";
+import { listen } from "@tauri-apps/api/event";
 import { useRecordings } from "../../hooks/useRecordings";
 import { useTranslation } from "../../hooks/useTranslation";
 import { formatBytes } from "../../lib/format";
 import type { RecordingEntry } from "../../lib/recordingFile";
+import { safeUnlisten } from "../../lib/safeUnlisten";
+import { OPEN_REFUSED_EVENT, type OpenRefused } from "../../lib/tauri";
 import { FOCUS, Icon, Status } from "./controls";
 import {
   JobRow,
@@ -30,6 +33,8 @@ const ALERT = (
 const isJob = (e: RecordingEntry) =>
   !e.broken && !e.too_new && (e.state === "processing" || e.state === "failed");
 
+type Notice = { text: string; n: number; failed?: boolean };
+
 /**
  * After a change on the list, one line at the bottom says what happened and
  * stays until closed or replaced (DESIGN: Notice). The region is always there,
@@ -40,7 +45,7 @@ function Notice({
   onClose,
   closeRef,
 }: {
-  notice: { text: string; n: number } | null;
+  notice: Notice | null;
   onClose: () => void;
   closeRef: RefObject<HTMLButtonElement | null>;
 }) {
@@ -53,7 +58,9 @@ function Notice({
       {notice && (
         <div
           key={notice.n}
-          className="pop-in pointer-events-auto flex max-w-[560px] items-center gap-2 rounded-pane bg-ink py-1.5 pr-1.5 pl-4 text-sm text-pane shadow-float"
+          className={`pop-in pointer-events-auto flex max-w-[560px] items-center gap-2 rounded-pane py-1.5 pr-1.5 pl-4 text-sm shadow-float ${
+            notice.failed ? "bg-pane text-danger" : "bg-ink text-pane"
+          }`}
         >
           <span className="min-w-0 [overflow-wrap:anywhere]">
             {notice.text}
@@ -63,7 +70,7 @@ function Notice({
             type="button"
             aria-label={t("recordings.close_notice")}
             onClick={onClose}
-            className={`flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-row border-none bg-transparent text-pane/70 hover:bg-pane/15 hover:text-pane ${FOCUS}`}
+            className={`flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-row border-none bg-transparent opacity-70 hover:bg-hover/20 hover:opacity-100 ${FOCUS}`}
           >
             <Icon size={16}>
               <path d="M18 6 6 18M6 6l12 12" />
@@ -88,9 +95,7 @@ export function RecordingsPage() {
     entry: RecordingEntry;
     removal: Removal;
   } | null>(null);
-  const [notice, setNotice] = useState<{ text: string; n: number } | null>(
-    null,
-  );
+  const [notice, setNotice] = useState<Notice | null>(null);
   // Deleted here: gone from the page at once, before the next read confirms it.
   const [removed, setRemoved] = useState<string[]>([]);
   const allHeading = useRef<HTMLHeadingElement>(null);
@@ -99,6 +104,28 @@ export function RecordingsPage() {
   // Where the focus goes once the dialog is gone and the page is no longer
   // inert behind it.
   const focusNext = useRef<(() => void) | null>(null);
+
+  // The main window would not open a recording ("Öffnen", "Erneut senden"):
+  // its reason goes in the notice.
+  useEffect(() => {
+    let cancelled = false;
+    let unlisten: (() => void) | undefined;
+    void listen<OpenRefused>(OPEN_REFUSED_EVENT, (e) =>
+      setNotice((n) => ({
+        text: e.payload.reason,
+        n: (n?.n ?? 0) + 1,
+        failed: true,
+      })),
+    ).then((fn) => {
+      if (cancelled) safeUnlisten(fn);
+      else unlisten = fn;
+    });
+    return () => {
+      cancelled = true;
+      if (unlisten) safeUnlisten(unlisten);
+      unlisten = undefined;
+    };
+  }, []);
 
   useEffect(() => {
     if (removing || !focusNext.current) return;

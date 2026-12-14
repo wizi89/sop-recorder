@@ -120,14 +120,22 @@ export async function catchUpJobs(): Promise<void> {
 
 /**
  * Ask the main window to open recording `id` on its review screen: "Öffnen"
- * and "Erneut senden" on the recordings screen. The main window answers, or
- * refuses while it records, reviews or sends.
+ * and "Erneut senden" on the recordings screen. The main window opens it, or
+ * refuses while it records, reviews or sends and says why with
+ * `OPEN_REFUSED_EVENT`.
  *
  * TODO(#197): the main window's listener for this event comes with #197;
  * until then nothing answers it.
  */
 export async function openRecordingOnReview(id: string): Promise<void> {
-  await emitTo("main", "recordings:open", id);
+  await emitTo("main", "recordings:open", { id });
+}
+
+/** The main window's answer when it will not open a recording. */
+export const OPEN_REFUSED_EVENT = "recordings:open_refused";
+export interface OpenRefused {
+  id: string;
+  reason: string;
 }
 
 /** Stop offering a recording at startup. Its files stay on disk. */

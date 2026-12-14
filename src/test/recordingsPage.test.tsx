@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { invoke } from "@tauri-apps/api/core";
-import { emitTo } from "@tauri-apps/api/event";
+import { emitTo, listen } from "@tauri-apps/api/event";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { SettingsPage } from "../components/SettingsPage";
 import type { RecordingEntry, RecordingList } from "../lib/recordingFile";
@@ -108,7 +108,9 @@ describe("the Aufnahmen page", () => {
     await userEvent
       .setup()
       .click(within(failedRow).getByRole("button", { name: /Erneut senden/ }));
-    expect(emitTo).toHaveBeenCalledWith("main", "recordings:open", failed.id);
+    expect(emitTo).toHaveBeenCalledWith("main", "recordings:open", {
+      id: failed.id,
+    });
   });
 
   it("cuts a long server text to three lines until Mehr anzeigen", async () => {
@@ -127,6 +129,23 @@ describe("the Aufnahmen page", () => {
     expect(
       screen.getByRole("button", { name: "Weniger anzeigen" }),
     ).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("shows why the main window would not open a recording", async () => {
+    recordings = () => listOf([recording({ title: "Entwurf" })]);
+    showPage();
+    await allRows();
+    const call = vi
+      .mocked(listen)
+      .mock.calls.find((c) => c[0] === "recordings:open_refused");
+    if (!call) throw new Error("nobody listens to recordings:open_refused");
+    const handler = call[1] as (e: {
+      payload: { id: string; reason: string };
+    }) => void;
+    act(() =>
+      handler({ payload: { id: "x", reason: "Eine Aufnahme läuft gerade." } }),
+    );
+    expect(screen.getByText("Eine Aufnahme läuft gerade.")).toBeVisible();
   });
 
   it("says so when the server gave no reason for a failed job", async () => {
@@ -207,7 +226,7 @@ describe("the Aufnahmen page", () => {
 
     const user = userEvent.setup();
     await user.click(within(rows[0]).getByRole("button", { name: /Öffnen/ }));
-    expect(emitTo).toHaveBeenCalledWith("main", "recordings:open", "a");
+    expect(emitTo).toHaveBeenCalledWith("main", "recordings:open", { id: "a" });
     await user.click(
       within(rows[4]).getByRole("button", {
         name: /Anleitungsordner anzeigen/,
