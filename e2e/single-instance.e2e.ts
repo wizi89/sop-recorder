@@ -68,15 +68,19 @@ test("closing the main window keeps the app in the tray, and the next launch sho
   const stubs = await startStubs();
   const first = await launchApp(stubs);
   try {
+    // As above: a late show() on mount could undo the close and pass the
+    // final check by itself, so close until the window stays hidden (T4).
     await expect(first.page.getByRole("button").first()).toBeVisible();
-    await invoke(first.page, "plugin:window|close", { label: "main" }).catch(
-      () => {},
-    );
-    await expect
-      .poll(() => mainVisible(first.page), {
-        message: "closing did not hide the main window",
-      })
-      .toBe(false);
+    await expect(async () => {
+      await invoke(first.page, "plugin:window|close", { label: "main" }).catch(
+        () => {},
+      );
+      await first.page.waitForTimeout(1_000);
+      expect(
+        await mainVisible(first.page),
+        "closing did not keep the main window hidden",
+      ).toBe(false);
+    }).toPass({ timeout: 10_000 });
     const code = await Promise.race([
       first.exited,
       new Promise<string>((r) => setTimeout(() => r("still running"), 3_000)),
