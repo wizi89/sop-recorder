@@ -10,6 +10,7 @@ import { useElapsedTime } from "../hooks/useElapsedTime";
 import { useProcessingProgress } from "../hooks/useProcessingProgress";
 import type { RecorderStatus } from "../hooks/useRecorder";
 import type { RateLimitInfo } from "../lib/serverErrors";
+import { userErrorText } from "../lib/userError";
 import type {
   Quota,
   MicPermissionState,
@@ -137,7 +138,7 @@ export function RecorderScreen({
   // Full-size mode
   const isBusy = status === "processing";
   const displayMessage = (() => {
-    if (error) return error;
+    if (error) return userErrorText(error);
     if (statusMessage === "no_clicks") return t("status.no_clicks");
     if (statusMessage === "handed_off") return t("status.handed_off");
     if (statusMessage) return statusMessage;

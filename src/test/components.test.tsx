@@ -224,18 +224,42 @@ describe("RecorderScreen", () => {
         outputDir="C:\\Users\\test\\output"
       />,
     );
-    expect(screen.getByText("Upload failed")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Die Aufnahme konnte nicht gesendet werden. Bitte versuche es erneut.",
+      ),
+    ).toBeInTheDocument();
     // New label is "Aus Aufnahme erneut versuchen" which matches /erneut/i
     expect(
       screen.getByRole("button", { name: /erneut versuchen/i }),
     ).toBeInTheDocument();
   });
 
+  it("shows the offline upload failure in German, not the Rust text", () => {
+    render(
+      <RecorderScreen
+        {...defaults}
+        status="error"
+        error="Server not reachable. Check your connection."
+      />,
+    );
+    expect(
+      screen.getByText(
+        "Server nicht erreichbar. Prüfe die Verbindung und versuche es erneut.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/not reachable/)).toBeNull();
+  });
+
   it("does not show retry-from-disk button when outputDir is null", () => {
     render(
       <RecorderScreen {...defaults} status="error" error="Upload failed" />,
     );
-    expect(screen.getByText("Upload failed")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Die Aufnahme konnte nicht gesendet werden. Bitte versuche es erneut.",
+      ),
+    ).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: /erneut versuchen/i }),
     ).toBeNull();
