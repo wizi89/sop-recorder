@@ -62,7 +62,10 @@ fn quit(app: tauri::AppHandle) {
                 if let Err(e) =
                     crate::commands::recording::stop_recording(app.clone(), app.state()).await
                 {
+                    // Another Stop may have taken over between reading the
+                    // status and this task running; let it finish too.
                     log::error!("Stop on Beenden failed: {e}");
+                    wait_for_stop(&app.state::<AppState>().stopping).await;
                 }
             }
             QuitPlan::WaitForStopThenExit => {
@@ -78,7 +81,8 @@ fn quit(app: tauri::AppHandle) {
 
 /// Longer than the Stop's own cap on waiting for in-flight captures, so a Stop
 /// that drains normally always finishes first; a hung one can't block quitting.
-const STOP_WAIT_CAP: Duration = Duration::from_secs(30);
+const STOP_WAIT_CAP: Duration =
+    Duration::from_secs(crate::commands::recording::CAPTURE_DRAIN_TIMEOUT.as_secs() * 2);
 
 async fn wait_for_stop(stopping: &AtomicBool) {
     let start = std::time::Instant::now();
