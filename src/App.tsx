@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { listen, TauriEvent } from "@tauri-apps/api/event";
+import { TauriEvent } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { getVersion } from "@tauri-apps/api/app";
 import { LoginScreen } from "./components/LoginScreen";
@@ -20,10 +20,10 @@ import { useQuota } from "./hooks/useQuota";
 import { useCompactMode } from "./hooks/useCompactMode";
 import { usePermissions } from "./hooks/usePermissions";
 import { usePublishReportPhase } from "./hooks/usePublishReportPhase";
+import { useWindowEvents } from "./hooks/useWindowEvents";
 import { phaseForScreen } from "./lib/errorPhase";
 import {
   getSettings,
-  deleteLastScreenshot,
   restartApp,
   saveSettings,
   type ErrorReportMode,
@@ -268,34 +268,7 @@ function MainApp() {
     await recorder.stop();
   }, [recorder]);
 
-  const handleUndoLastScreenshot = useCallback(async () => {
-    try {
-      await deleteLastScreenshot();
-      // Rust side decrements the counter; the useCaptureCount hook will
-      // reflect the new value on the next step_captured event. To keep the
-      // UI snappy we also optimistically re-render by reading the returned
-      // count, but the hook-driven path is authoritative.
-    } catch (e) {
-      console.warn("Undo failed:", e);
-    }
-  }, []);
-
-  // The bar's three controls, arriving from the other window.
-  //
-  // The bar deliberately holds no recording state: it emits, and this window --
-  // hidden but still running -- performs the same actions it always did. One
-  // owner of the recorder means the two webviews cannot disagree about what is
-  // happening, and the bar stays a remote control rather than a second brain.
-  useEffect(() => {
-    const unlisten = Promise.all([
-      listen("bar:stop", () => void handleStop()),
-      listen("bar:cancel", () => void recorder.cancel()),
-      listen("bar:undo", () => void handleUndoLastScreenshot()),
-    ]);
-    return () => {
-      void unlisten.then((fns) => fns.forEach(safeUnlisten));
-    };
-  }, [handleStop, handleUndoLastScreenshot, recorder]);
+  useWindowEvents({ stop: handleStop, cancel: recorder.cancel });
 
   // The error state carries a button, not a modal: the user is already looking
   // at an error and choosing what to do next, and a modal on top of it would be
