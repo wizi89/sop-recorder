@@ -358,15 +358,28 @@ export function useRecorder() {
   const openRecording = useCallback(
     async (id: string): Promise<string | null> => {
       const busy = statusRef.current;
-      if (busy === "recording") return t("recordings.open_refused_recording");
+      // A recording starting, or being stopped (processing, no id yet).
+      if (
+        busy === "recording" ||
+        startingRef.current ||
+        (busy === "processing" && !recordingIdRef.current)
+      )
+        return t("recordings.open_refused_recording");
       if (busy === "processing") return t("recordings.open_refused_sending");
-      if (busy !== "idle") return t("recordings.open_refused_reviewing");
+      if (busy === "review") return t("recordings.open_refused_reviewing");
+      if (busy !== "idle") return t("recordings.open_refused_busy");
       // Taken before the await, so a second open meanwhile is refused.
       if (openingRef.current) return t("recordings.open_refused_reviewing");
       openingRef.current = true;
+      // Held before the file is read, so no other window deletes it between
+      // the read and the review screen.
+      underReviewSent.current = id;
       try {
+        await setRecordingUnderReview(id);
         await recordingSteps(id);
       } catch (e) {
+        underReviewSent.current = null;
+        void setRecordingUnderReview(null).catch(() => {});
         return String(e);
       } finally {
         openingRef.current = false;
