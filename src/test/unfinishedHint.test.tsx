@@ -40,6 +40,7 @@ const props = {
   onDismissRateLimit: vi.fn(),
   onConfirmGeneration: vi.fn(),
   onCancelFromReview: vi.fn(),
+  onLaterFromReview: vi.fn(),
   version: "0.0.0",
 };
 

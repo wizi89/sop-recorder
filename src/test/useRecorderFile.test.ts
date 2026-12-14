@@ -200,6 +200,31 @@ describe("useRecorder on a recording file", () => {
     );
   });
 
+  it("Später keeps the file and clears the id under review", async () => {
+    const id = "0b8e7a52-6d1f-4c3e-9a2b-5f4d3c2b1a09";
+    mockCommands(stopsInto(id));
+    const { result } = renderHook(() => useRecorder());
+    await act(async () => {
+      await result.current.start();
+    });
+    await act(async () => {
+      await result.current.stop();
+    });
+    await act(async () => {
+      result.current.laterFromReview();
+    });
+
+    expect(result.current.status).toBe("idle");
+    expect(result.current.recordingId).toBeNull();
+    expect(mockInvoke).toHaveBeenLastCalledWith("set_recording_under_review", {
+      recordingId: null,
+    });
+    const called = commandsCalled();
+    expect(called).not.toContain("delete_recording");
+    expect(called).not.toContain("discard_recording");
+    expect(called).not.toContain("run_generation");
+  });
+
   it("Retry after a failed send generates the same recording file again", async () => {
     const id = "0b8e7a52-6d1f-4c3e-9a2b-5f4d3c2b1a09";
     let sends = 0;

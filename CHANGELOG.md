@@ -31,9 +31,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The review screen now says "(eventuell auch der Klick danach)" after the names of programs that could not be recorded: the step after such a program may be missing, but when you leave it with Alt+Tab, that step is recorded.
 - A recording that is open on the review screen, or being sent from it, can no longer be deleted from another window; "Verwerfen" on the review screen still deletes it.
 - "Aus Ordner generieren" is gone: to make a guide again, use "Erneut senden" or open the recording on the "Aufnahmen" page.
+- The review screen has a new "Später" button: it returns to the start screen without sending or deleting the recording. The recording stays "unfertig" on the "Aufnahmen" page and in the start-screen hint, so you can open it again later.
 
 ### Fixed
 
+- When a guide cannot be sent or made (no internet, a timeout, a server error), the start screen now says so in German, for example "Server nicht erreichbar. Prüfe die Verbindung und versuche es erneut." instead of an English message.
 - An error report no longer carries the part of a guide title after its first space when a log line names the recording's folder, nor the internal id of a recording.
 - More security updates for the libraries the app is built on, among them its network, JSON and async runtime libraries.
 - Security updates for the libraries the app is built on: one app window can no longer read data meant for another window, links and files are opened without the risk of injected commands, and secure connections no longer trust a revoked certificate authority.

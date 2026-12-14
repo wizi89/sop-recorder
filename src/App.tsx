@@ -447,6 +447,7 @@ function MainApp() {
           onDismissRateLimit={recorder.dismissRateLimit}
           onConfirmGeneration={recorder.confirmGeneration}
           onCancelFromReview={recorder.cancelFromReview}
+          onLaterFromReview={recorder.laterFromReview}
           micPermission={micPermission}
           screenRecordingPermission={screenRecordingPermission}
           accessibilityPermission={accessibilityPermission}

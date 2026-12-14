@@ -185,6 +185,7 @@ describe("RecorderScreen", () => {
     onDismissRateLimit: vi.fn(),
     onConfirmGeneration: vi.fn(),
     onCancelFromReview: vi.fn(),
+    onLaterFromReview: vi.fn(),
     version: APP_VERSION,
   };
 
@@ -223,18 +224,42 @@ describe("RecorderScreen", () => {
         recordingId="0b8e7a52-6d1f-4c3e-9a2b-5f4d3c2b1a09"
       />,
     );
-    expect(screen.getByText("Upload failed")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Die Aufnahme konnte nicht gesendet werden. Bitte versuche es erneut.",
+      ),
+    ).toBeInTheDocument();
     // New label is "Aus Aufnahme erneut versuchen" which matches /erneut/i
     expect(
       screen.getByRole("button", { name: /erneut versuchen/i }),
     ).toBeInTheDocument();
   });
 
+  it("shows the offline upload failure in German, not the Rust text", () => {
+    render(
+      <RecorderScreen
+        {...defaults}
+        status="error"
+        error="Server not reachable. Check your connection."
+      />,
+    );
+    expect(
+      screen.getByText(
+        "Server nicht erreichbar. Prüfe die Verbindung und versuche es erneut.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/not reachable/)).toBeNull();
+  });
+
   it("does not show the retry button without a recording file", () => {
     render(
       <RecorderScreen {...defaults} status="error" error="Upload failed" />,
     );
-    expect(screen.getByText("Upload failed")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Die Aufnahme konnte nicht gesendet werden. Bitte versuche es erneut.",
+      ),
+    ).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: /erneut versuchen/i }),
     ).toBeNull();

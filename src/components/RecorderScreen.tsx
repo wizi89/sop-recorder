@@ -10,6 +10,7 @@ import { useElapsedTime } from "../hooks/useElapsedTime";
 import { useProcessingProgress } from "../hooks/useProcessingProgress";
 import type { RecorderStatus } from "../hooks/useRecorder";
 import type { RateLimitInfo } from "../lib/serverErrors";
+import { userErrorText } from "../lib/userError";
 import type {
   Quota,
   MicPermissionState,
@@ -46,6 +47,7 @@ interface RecorderScreenProps {
   onDismissRateLimit: () => void;
   onConfirmGeneration: () => void;
   onCancelFromReview: () => void;
+  onLaterFromReview: () => void;
   onUpgradeQuota?: () => void;
   /** Set when the current error is one worth reporting (design D6). Renders a
    *  button beside the message rather than a modal on top of it: the user is
@@ -80,6 +82,7 @@ export function RecorderScreen({
   onDismissRateLimit,
   onConfirmGeneration,
   onCancelFromReview,
+  onLaterFromReview,
   onUpgradeQuota,
   onSendErrorReport,
   version,
@@ -122,6 +125,7 @@ export function RecorderScreen({
         uploadError={reviewError}
         onConfirm={onConfirmGeneration}
         onCancel={onCancelFromReview}
+        onLater={onLaterFromReview}
       />
     );
   }
@@ -129,7 +133,7 @@ export function RecorderScreen({
   // Full-size mode
   const isBusy = status === "processing";
   const displayMessage = (() => {
-    if (error) return error;
+    if (error) return userErrorText(error);
     if (statusMessage === "no_clicks") return t("status.no_clicks");
     if (statusMessage === "handed_off") return t("status.handed_off");
     if (statusMessage) return statusMessage;

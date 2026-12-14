@@ -72,6 +72,7 @@ const de = {
   "review.upload_notice":
     "Deine Aufnahme wird verschlüsselt übertragen und nach der Verarbeitung vom Server gelöscht.",
   "review.cancel": "Verwerfen",
+  "review.later": "Später",
   "review.pipeline_label": "Art der Anleitung",
   "review.pipeline_default": "Standard",
   "review.pipeline_default_description":
@@ -217,6 +218,17 @@ const de = {
   "network.server_closed":
     "Server hat die Verbindung geschlossen, ohne ein Ergebnis zu senden.",
   "network.signin_failed": "Anmeldung fehlgeschlagen",
+  "network.timeout":
+    "Der Server hat nicht rechtzeitig geantwortet. Bitte versuche es erneut.",
+  "network.busy": "Es wird bereits eine Anleitung erstellt.",
+  "network.poll_failed":
+    "Der Stand der Anleitung konnte nicht abgefragt werden. Bitte versuche es erneut.",
+  "network.save_failed":
+    "Die Anleitung konnte nicht heruntergeladen oder gespeichert werden.",
+  "network.server_error":
+    "Der Server hat einen Fehler gemeldet. Bitte versuche es erneut.",
+  "network.upload_failed":
+    "Die Aufnahme konnte nicht gesendet werden. Bitte versuche es erneut.",
 
   // Quota / rate limit
   "quota.used": "{count} / {limit} Anleitungen",
@@ -235,6 +247,7 @@ const de = {
 
   // Errors
   "error.prefix": "Fehler: {message}",
+  "error.generic": "Etwas ist schiefgelaufen. Bitte versuche es erneut.",
 
   // Error reports
   "report.title": "Fehlerbericht senden?",
