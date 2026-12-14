@@ -2,6 +2,7 @@ import { useRecordings } from "../hooks/useRecordings";
 import { useTranslation } from "../hooks/useTranslation";
 import type { RecordingEntry } from "../lib/recordingFile";
 import { openSettingsWindow } from "../lib/settingsWindow";
+import { ALERT_ICON } from "./icons";
 
 /** A recording that waits for the user: never sent, or its job failed. A
  *  running job needs nothing from them, and a broken or too new file cannot
@@ -50,7 +51,7 @@ export function UnfinishedHint({ active }: { active: boolean }) {
         strokeLinejoin="round"
         className={`shrink-0 ${failed ? "text-danger" : "text-warning-ink"}`}
       >
-        <path d="M12 8v4M12 16h.01M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0z" />
+        {ALERT_ICON}
       </svg>
       <p className="min-w-0 flex-1 [overflow-wrap:anywhere]">{text}</p>
       <button

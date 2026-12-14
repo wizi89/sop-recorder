@@ -12,6 +12,7 @@ import { formatBytes } from "../../lib/format";
 import type { RecordingEntry } from "../../lib/recordingFile";
 import { safeUnlisten } from "../../lib/safeUnlisten";
 import { OPEN_REFUSED_EVENT, type OpenRefused } from "../../lib/tauri";
+import { ALERT_ICON, RECORDINGS_ICON } from "../icons";
 import { FOCUS, Icon, Status } from "./controls";
 import {
   JobRow,
@@ -23,11 +24,6 @@ import { RemoveRecordingDialog } from "./RemoveRecordingDialog";
 
 const LIST = "flex flex-col gap-0.5 overflow-hidden rounded-pane";
 const LABEL = "mb-2 text-xs font-semibold text-ink-muted";
-
-const RECORDINGS = <path d="M12 12H3M16 6H3M12 18H3M16 12l5 3-5 3z" />;
-const ALERT = (
-  <path d="M12 8v4M12 16h.01M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0z" />
-);
 
 /** A job the user should see at the top: it runs, or it failed. */
 const isJob = (e: RecordingEntry) =>
@@ -183,7 +179,7 @@ export function RecordingsPage() {
     body = (
       <Status
         alert
-        icon={ALERT}
+        icon={ALERT_ICON}
         title={t("recordings.failed_title")}
         body={t("recordings.failed")}
         action={
@@ -219,7 +215,7 @@ export function RecordingsPage() {
   } else if (shown.length === 0) {
     body = (
       <Status
-        icon={RECORDINGS}
+        icon={RECORDINGS_ICON}
         title={t("recordings.empty_title")}
         body={t("recordings.empty")}
       />

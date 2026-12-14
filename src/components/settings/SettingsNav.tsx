@@ -2,6 +2,7 @@ import { Fragment, type KeyboardEvent, type ReactNode, useRef } from "react";
 import { useTranslation } from "../../hooks/useTranslation";
 import type { TranslationKey } from "../../i18n";
 import { type SettingsSection, VIEW_SECTIONS } from "../../lib/settingsWindow";
+import { RECORDINGS_ICON } from "../icons";
 import { FOCUS } from "./controls";
 
 const LABELS: Record<SettingsSection, TranslationKey> = {
@@ -15,7 +16,7 @@ const LABELS: Record<SettingsSection, TranslationKey> = {
 
 // One stroke set: 24 grid, 1.75 stroke, round caps (DESIGN.md).
 const ICONS: Record<SettingsSection, ReactNode> = {
-  recordings: <path d="M12 12H3M16 6H3M12 18H3M16 12l5 3-5 3z" />,
+  recordings: RECORDINGS_ICON,
   glossary: (
     <>
       <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20" />
