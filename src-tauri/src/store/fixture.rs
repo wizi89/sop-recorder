@@ -19,6 +19,7 @@ pub fn started(data_dir: &Path) -> Writer {
             state: RecordingState::Recording,
             generated: false,
             guide_folder: None,
+            upload_key: None,
         }))
         .unwrap();
     writer

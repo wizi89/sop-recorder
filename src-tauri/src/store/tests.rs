@@ -129,6 +129,7 @@ fn started() -> Recording {
         state: RecordingState::Recording,
         generated: false,
         guide_folder: None,
+        upload_key: None,
     }
 }
 
@@ -423,6 +424,73 @@ fn a_recording_stays_generated_once_a_job_completed() {
     assert!(generated());
     let conn = open(data.path(), ID).unwrap();
     assert_eq!(read::job(&conn).unwrap(), Some(job("b", JobState::Failed)));
+}
+
+/// The upload key stays while its send has no ended job (a 202 without a job
+/// id, a job still running) and goes once that job completes or fails.
+#[test]
+fn the_upload_key_goes_when_its_job_completes_or_fails() {
+    let data = tempfile::tempdir().unwrap();
+    let writer = writer(&data);
+    writer.write(Msg::Start(started())).unwrap();
+    let key = || {
+        let conn = open(data.path(), ID).unwrap();
+        read::recording(&conn).unwrap().unwrap().upload_key
+    };
+    let ended = |state| Msg::JobEnded {
+        job_id: "a".to_string(),
+        state,
+        server_text: None,
+        generated: false,
+    };
+
+    writer.write(Msg::UploadKey("k-1".to_string())).unwrap();
+    assert_eq!(key().as_deref(), Some("k-1"));
+    writer
+        .write(Msg::Job(Job {
+            job_id: "a".to_string(),
+            created_at: "2026-12-13T10:00:00+01:00".to_string(),
+            state: JobState::Processing,
+            server_text: None,
+            ended: false,
+        }))
+        .unwrap();
+    writer.write(ended(JobState::Processing)).unwrap();
+    assert_eq!(key().as_deref(), Some("k-1"), "the job may still run");
+    for state in [JobState::Failed, JobState::Completed] {
+        writer.write(Msg::UploadKey("k-2".to_string())).unwrap();
+        writer.write(ended(state)).unwrap();
+        assert_eq!(key(), None, "{state:?}");
+    }
+}
+
+/// A redaction or a deleted step changes what is sent, so a re-send after it
+/// must not carry the old key: the server would answer with the job it made
+/// from the unredacted content.
+#[test]
+fn an_edit_on_the_review_screen_drops_the_upload_key() {
+    let data = tempfile::tempdir().unwrap();
+    let writer = writer(&data);
+    writer.write(Msg::Start(started())).unwrap();
+    writer.write(Msg::Step(step(1, 10))).unwrap();
+    writer.write(Msg::Step(step(2, 10))).unwrap();
+    let key = || {
+        let conn = open(data.path(), ID).unwrap();
+        read::recording(&conn).unwrap().unwrap().upload_key
+    };
+
+    for edit in [
+        Msg::Boxes {
+            step: 1,
+            boxes: vec![[1, 2, 3, 4]],
+        },
+        Msg::ResetBoxes,
+        Msg::DeleteStep(2),
+    ] {
+        writer.write(Msg::UploadKey("k-1".to_string())).unwrap();
+        writer.write(edit.clone()).unwrap();
+        assert_eq!(key(), None, "{edit:?}");
+    }
 }
 
 #[test]

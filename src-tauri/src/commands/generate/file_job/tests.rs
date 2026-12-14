@@ -65,6 +65,54 @@ fn the_hand_off_is_recorded_in_the_file() {
     assert!(chrono::DateTime::parse_from_rfc3339(&job.created_at).is_ok());
 }
 
+/// One send keeps its key until its job ends; a re-send after a send that got
+/// no job id gets the same key, a send after a failed job a new one.
+#[tokio::test]
+async fn the_upload_key_is_stored_before_the_send_and_kept_until_its_job_ends() {
+    let tmp = tempdir().unwrap();
+    drop(fixture::started(&tmp.path().join("data")));
+    let rec = FileRecording {
+        data_dir: tmp.path().join("data"),
+        id: fixture::ID.to_string(),
+        output_dir: tmp.path().join("Anleitungen"),
+    };
+    let on_disk = || {
+        let conn = store::open(&rec.data_dir, &rec.id).unwrap();
+        read::recording(&conn).unwrap().unwrap().upload_key
+    };
+
+    let first = upload_key(&rec).unwrap();
+    assert_eq!(on_disk().as_deref(), Some(first.as_str()));
+    assert!(uuid::Uuid::parse_str(&first).is_ok(), "{first}");
+    // The send got no job id: the unfinished recording sends again.
+    assert_eq!(upload_key(&rec).unwrap(), first);
+
+    record_job(&rec, "job-1");
+    let failed = Err(JobError::Failed("Kein Ton".into()));
+    finish_job(&rec, "job-1", failed, WEB, no_pdf).await;
+
+    let second = upload_key(&rec).unwrap();
+    assert_ne!(second, first);
+    assert_eq!(on_disk(), Some(second));
+}
+
+/// A stored key that is no UUID would fail every send as a header value.
+#[test]
+fn a_damaged_upload_key_is_replaced() {
+    let tmp = tempdir().unwrap();
+    drop(fixture::started(&tmp.path().join("data")));
+    let rec = FileRecording {
+        data_dir: tmp.path().join("data"),
+        id: fixture::ID.to_string(),
+        output_dir: tmp.path().join("Anleitungen"),
+    };
+    write(&rec, Msg::UploadKey("bad\r\nX-Evil: 1".into())).unwrap();
+
+    let key = upload_key(&rec).unwrap();
+
+    assert!(uuid::Uuid::parse_str(&key).is_ok(), "{key}");
+}
+
 #[tokio::test]
 async fn a_completed_job_saves_the_guide_into_its_guide_folder() {
     let (_tmp, rec) = handed_off();

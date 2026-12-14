@@ -22,6 +22,25 @@ pub(super) struct FileRecording {
     pub output_dir: PathBuf,
 }
 
+/// The upload key for a send of the recording: the stored one while its
+/// send's job has not ended (that send got no job id, or a re-send of it), or a
+/// new one, written to the file before it is returned, so it is on disk
+/// before the first request goes out.
+pub(super) fn upload_key(rec: &FileRecording) -> Result<String, String> {
+    let (recording, _) = current(rec)?;
+    // A key that is no UUID (a damaged file) would fail every send as a
+    // header; a new one is safe.
+    if let Some(key) = recording
+        .upload_key
+        .filter(|k| uuid::Uuid::parse_str(k).is_ok())
+    {
+        return Ok(key);
+    }
+    let key = uuid::Uuid::new_v4().to_string();
+    write(rec, Msg::UploadKey(key.clone()))?;
+    Ok(key)
+}
+
 /// Record the job, `processing`, before the app is told it can go on.
 pub(super) fn record_job(rec: &FileRecording, job_id: &str) {
     let job = store::Job {
