@@ -41,6 +41,9 @@ what Generate makes. The recordings screen replaces "Aus Ordner generieren".
      permission error, or a failed migration keeps the file, and the next check tries again.
      Automatic deletion fails safe: a passing error never costs a generated recording. The user
      can still delete any such file by hand.
+   - The check skips a file from a newer app, the recording being recorded, the one open for
+     review and one whose job runs; a recording whose job cannot be read at that moment stays
+     for the next check.
    - Recording deletion ("Löschen" on the recordings screen, "Verwerfen" for an unfinished
      recording) deletes the file for good. It is confirmed in a dialog that says the guide in the
      output folder and on the server stays, and that the guide can no longer be made again from the

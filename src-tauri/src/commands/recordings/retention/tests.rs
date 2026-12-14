@@ -280,3 +280,19 @@ fn keeps_a_database_that_cannot_be_read_whatever_its_age() {
     assert_eq!(sweep(data.path(), at(START) + 365 * DAY, idle), 0);
     assert!(file(data.path(), OLD).is_file());
 }
+
+#[test]
+fn keeps_a_recording_whose_job_cannot_be_read_at_deletion() {
+    let data = tempfile::tempdir().unwrap();
+    drop(stopped(data.path(), OLD));
+    let lock = rusqlite::Connection::open(file(data.path(), OLD)).unwrap();
+    lock.execute_batch("BEGIN EXCLUSIVE;").unwrap();
+
+    assert!(delete_unless_job_may_run(data.path(), OLD, false).is_err());
+    assert!(file(data.path(), OLD).is_file());
+
+    lock.execute_batch("ROLLBACK;").unwrap();
+    drop(lock);
+    assert!(delete_unless_job_may_run(data.path(), OLD, false).is_ok());
+    assert!(!file(data.path(), OLD).exists());
+}

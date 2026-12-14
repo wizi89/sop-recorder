@@ -8,11 +8,11 @@ use std::time::{Duration, SystemTime};
 use super::{list_entries, RecordingEntry};
 use tauri::Manager;
 
-use crate::commands::review_file::{self, delete_unless_job_runs};
+use crate::commands::review_file::{self, delete_unless_job_may_run};
 use crate::state::AppState;
 use crate::store;
 
-/// How long an unfinished recording stays after its due time.
+/// How long an unfinished recording stays after its retention start.
 pub(crate) const MAX_AGE: Duration = Duration::from_secs(30 * 24 * 60 * 60);
 
 /// How often the sweep runs while the app runs.
@@ -40,8 +40,9 @@ fn retention_start(data_dir: &Path, entry: &RecordingEntry) -> Option<SystemTime
 }
 
 /// Deletes every due recording in `data_dir` not `busy`; returns how many went.
-/// `busy` names the one being recorded and the one under review; a running job
-/// is refused by `delete_unless_job_runs`, the guard the user's deletion uses.
+/// `busy` names the one being recorded and the one under review, asked last,
+/// just before the deletion; a running job is refused by
+/// `delete_unless_job_may_run`, on the same job check the user's deletion uses.
 /// Logs only the count, never a title or an id.
 pub(crate) fn sweep(data_dir: &Path, now: SystemTime, busy: impl Fn(&str) -> bool) -> usize {
     let list = match list_entries(data_dir, false) {
@@ -54,9 +55,10 @@ pub(crate) fn sweep(data_dir: &Path, now: SystemTime, busy: impl Fn(&str) -> boo
     let deleted = list
         .recordings
         .iter()
-        .filter(|e| !e.too_new && !e.generated && !busy(&e.id))
+        .filter(|e| !e.too_new && !e.generated)
         .filter(|e| retention_start(data_dir, e).is_some_and(|start| now >= start + MAX_AGE))
-        .filter(|e| delete_unless_job_runs(data_dir, &e.id).is_ok())
+        .filter(|e| !busy(&e.id))
+        .filter(|e| delete_unless_job_may_run(data_dir, &e.id, e.broken).is_ok())
         .count();
     log::info!("retention: {deleted} recordings deleted");
     deleted

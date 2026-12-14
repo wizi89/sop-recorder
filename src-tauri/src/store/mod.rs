@@ -166,6 +166,9 @@ pub fn is_corrupt(data_dir: &Path, id: &str) -> bool {
     let Ok(conn) = Connection::open_with_flags(path, flags) else {
         return false;
     };
+    if conn.busy_timeout(std::time::Duration::ZERO).is_err() {
+        return false;
+    }
     match conn.query_row("PRAGMA quick_check", [], |row| row.get::<_, String>(0)) {
         Ok(result) => result != "ok",
         Err(e) => matches!(

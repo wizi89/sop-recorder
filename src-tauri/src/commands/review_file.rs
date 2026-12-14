@@ -52,16 +52,18 @@ pub(crate) fn job_runs(job: Option<&store::Job>, now: SystemTime) -> bool {
     matches!(job.state, JobState::Queued | JobState::Processing) && !job.ended && fresh
 }
 
+/// Whether the recording's job runs; `None` when its file cannot be opened
+/// or its job cannot be read (gone, a lock, an I/O error).
+fn job_runs_in(data_dir: &Path, id: &str) -> Option<bool> {
+    let conn = open_existing(data_dir, id).ok()?;
+    let job = read::job(&conn).ok()?;
+    Some(job_runs(job.as_ref(), SystemTime::now()))
+}
+
 /// Refused while the recording's job runs. A file that is gone or cannot be
 /// read refuses nothing here; the read or edit itself says why it fails.
 fn refuse_while_job_runs(data_dir: &Path, id: &str) -> Result<(), String> {
-    let Ok(conn) = open_existing(data_dir, id) else {
-        return Ok(());
-    };
-    let Ok(job) = read::job(&conn) else {
-        return Ok(());
-    };
-    if job_runs(job.as_ref(), SystemTime::now()) {
+    if job_runs_in(data_dir, id) == Some(true) {
         return Err(JOB_RUNS.into());
     }
     Ok(())
@@ -339,6 +341,24 @@ pub(crate) fn under_review(state: &AppState, recording_id: &str) -> bool {
 /// job that the user's deletion and the retention sweep share.
 pub(crate) fn delete_unless_job_runs(data_dir: &Path, recording_id: &str) -> Result<(), String> {
     refuse_while_job_runs(data_dir, recording_id)?;
+    delete_recording_in(data_dir, recording_id)
+}
+
+/// Retention's deletion fails safe (ADR-0007 point 3): the recording goes only
+/// when its job is read and does not run. A file whose job cannot be read (a
+/// lock, an I/O error) stays for the next sweep, unless it is `corrupt`, which
+/// has no job left to read.
+pub(crate) fn delete_unless_job_may_run(
+    data_dir: &Path,
+    recording_id: &str,
+    corrupt: bool,
+) -> Result<(), String> {
+    match job_runs_in(data_dir, recording_id) {
+        Some(false) => {}
+        None if corrupt => {}
+        Some(true) => return Err(JOB_RUNS.into()),
+        None => return Err("retention: job cannot be read".into()),
+    }
     delete_recording_in(data_dir, recording_id)
 }
 
