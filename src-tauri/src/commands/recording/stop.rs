@@ -2,17 +2,14 @@
 
 use super::*;
 
-/// What a stopped recording leaves behind: where it was written, and how much
-/// of it did not survive. The count travels with the folder rather than only as
-/// an event, so the review screen cannot show a complete-looking recording
-/// because it missed a notification.
+/// What a stopped recording leaves behind: its recording file, and how much
+/// of it did not survive. The count travels with the recording rather than
+/// only as an event, so the review screen cannot show a complete-looking
+/// recording because it missed a notification.
 #[derive(serde::Serialize)]
 pub struct StoppedRecording {
-    pub output_dir: String,
+    pub recording_id: String,
     pub failed_captures: u32,
-    /// Set when the recording went to its recording file: there is no
-    /// folder to review yet, and `output_dir` was never created.
-    pub recording_id: Option<String>,
 }
 
 #[tauri::command]
@@ -56,15 +53,7 @@ pub(super) async fn stop_recording_inner(
     }
 
     // Extract everything from the session in one scoped block
-    let (
-        in_flight_counter,
-        failed_counter,
-        audio,
-        output_dir_path,
-        guide_title,
-        steps,
-        recording_id,
-    ) = {
+    let (in_flight_counter, failed_counter, audio, steps, recording_id) = {
         let mut session_guard = state
             .current_session
             .lock()
@@ -89,8 +78,6 @@ pub(super) async fn stop_recording_inner(
             session.in_flight.take(),
             session.failed_captures.take(),
             session.audio_handle.take(),
-            session.output_dir.clone(),
-            session.guide_title.clone(),
             session.steps.take(),
             session.recording_id.clone(),
         )
@@ -132,20 +119,12 @@ pub(super) async fn stop_recording_inner(
         .lock()
         .unwrap_or_else(|e| e.into_inner()) = in_flight_counter;
 
-    match steps {
-        // The recording file gets the Stop time and the state; it stays
-        // unfinished. The writer closes once the last capture holding it is
-        // done.
-        Some(StepSink::Store(writer)) => {
-            sink::stop_file(&writer, &Local::now().to_rfc3339())?;
-        }
-        // Write pending.json. Per-step metadata lives in step_NN.json sidecars
-        // alongside each PNG, so pending.json only needs the guide title.
-        _ => pending::write_pending(&output_dir_path, &guide_title)
-            .map_err(|e| format!("Failed to write pending marker: {}", e))?,
-    }
+    // The recording file gets the Stop time and the state; it stays
+    // unfinished. The writer closes once the last capture holding it is done.
+    let writer = steps.ok_or("No active session")?;
+    sink::stop_file(&writer, &Local::now().to_rfc3339())?;
+    let recording_id = recording_id.ok_or("No active session")?;
 
-    let output_dir = output_dir_path.to_string_lossy().to_string();
     // Read after the in-flight wait above, so a capture that failed while the
     // queue drained is included rather than raced past.
     let failed_captures = failed_counter
@@ -155,19 +134,14 @@ pub(super) async fn stop_recording_inner(
     stopped(&state.current_session);
     let _ = app.emit("recording:stopped", ());
     if failed_captures > 0 {
-        log::warn!(
-            "Recording stopped with {} failed capture(s). Output: {}",
-            failed_captures,
-            output_dir
-        );
+        log::warn!("Recording {recording_id} stopped with {failed_captures} failed capture(s)");
     } else {
-        log::info!("Recording stopped. Output: {}", output_dir);
+        log::info!("Recording {recording_id} stopped");
     }
 
     Ok(StoppedRecording {
-        output_dir,
-        failed_captures,
         recording_id,
+        failed_captures,
     })
 }
 

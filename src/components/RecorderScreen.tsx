@@ -26,8 +26,7 @@ interface RecorderScreenProps {
   piiFindings?: unknown | null;
   rateLimit?: RateLimitInfo | null;
   quota?: Quota | null;
-  outputDir: string | null;
-  /** The recording file to review, when the recording went to one. */
+  /** The recording file to review, or kept for a retry. */
   recordingId?: string | null;
   skipPiiCheck?: boolean;
   /** Captures that failed during the recording just stopped. */
@@ -50,9 +49,6 @@ interface RecorderScreenProps {
   onCancelFromReview: () => void;
   onLaterFromReview: () => void;
   onUpgradeQuota?: () => void;
-  /** When provided, renders a secondary button to run generation against a
-   *  picked recording folder (regenerate an existing recording). */
-  onGenerateFromFolder?: () => void;
   /** Set when the current error is one worth reporting (design D6). Renders a
    *  button beside the message rather than a modal on top of it: the user is
    *  already looking at an error and choosing what to do next, and a modal
@@ -69,7 +65,6 @@ export function RecorderScreen({
   piiFindings: _piiFindings,
   rateLimit,
   quota,
-  outputDir,
   recordingId = null,
   skipPiiCheck,
   failedCaptures = 0,
@@ -89,7 +84,6 @@ export function RecorderScreen({
   onCancelFromReview,
   onLaterFromReview,
   onUpgradeQuota,
-  onGenerateFromFolder,
   onSendErrorReport,
   version,
 }: RecorderScreenProps) {
@@ -120,9 +114,7 @@ export function RecorderScreen({
   // screenshots before committing to a generation.
   const recording: RecordingRef | null = recordingId
     ? { kind: "file", id: recordingId }
-    : outputDir
-      ? { kind: "folder", path: outputDir }
-      : null;
+    : null;
   if (status === "review" && recording) {
     return (
       <ReviewScreen
@@ -341,10 +333,10 @@ export function RecorderScreen({
               {t("report.send_button")}
             </button>
           )}
-          {/* Retry-from-disk: visible whenever a preserved session dir exists
-              in an idle-ish state, so the user never loses a captured recording
-              after a transient failure (network, rate limit, server 5xx). */}
-          {outputDir && (status === "error" || status === "idle") && (
+          {/* Retry: visible whenever a recording file is kept in an idle-ish
+              state, so the user never loses a captured recording after a
+              transient failure (network, rate limit, server 5xx). */}
+          {recordingId && (status === "error" || status === "idle") && (
             <button
               onClick={onRetry}
               className="btn-secondary w-56 py-2.5 text-sm"
@@ -376,18 +368,6 @@ export function RecorderScreen({
               {t("status.start")}
             </button>
           )}
-          {/* Secondary action: generate against an existing recording folder,
-              skipping the record step. The primary CTA above always stays
-              "Aufnahme starten". Reuses the selected model/pipeline. */}
-          {onGenerateFromFolder &&
-            (status === "idle" || status === "done" || status === "error") && (
-              <button
-                onClick={onGenerateFromFolder}
-                className="btn-secondary w-56 py-3 text-sm"
-              >
-                {t("status.generate_from_folder")}
-              </button>
-            )}
         </div>
       </div>
 

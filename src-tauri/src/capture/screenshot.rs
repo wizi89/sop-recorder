@@ -1,5 +1,4 @@
 use image::{DynamicImage, RgbaImage};
-use std::path::Path;
 use xcap::Monitor;
 
 use super::window_area::{self, Geometry, Rect, Snapshot};
@@ -444,30 +443,14 @@ fn finish_image(
     (resized, saved_marker)
 }
 
-/// Phase B after the password check: finish the image and write the PNG.
+/// Phase B after the password check: finish the image and encode it as PNG
+/// bytes for the recording file. Masks are filled before the encoding, so no
+/// unmasked image ever leaves this function.
 ///
 /// Returns the marker box in the coordinate space of the **saved** image, or
 /// `None` when no marker was drawn. The crop offset, scale factor and
 /// virtual-screen offset are known only here, so this is the only place the
 /// box can be expressed in the pixels the server will actually receive.
-pub fn finish_and_save(
-    held: HeldStep,
-    output_dir: &Path,
-    step_number: u32,
-    click_position: Option<(i32, i32)>,
-    masks: &[Rect],
-) -> Result<Option<MarkerBox>, String> {
-    let (png, marker) = finish_and_encode(held, click_position, masks)?;
-    let path = output_dir.join(format!("step_{:02}.png", step_number));
-    std::fs::write(&path, png).map_err(|e| format!("Failed to save screenshot: {}", e))?;
-    log::info!("Screenshot saved: {}", path.display());
-    Ok(marker)
-}
-
-/// Phase B after the password check, for the recording file: finish the image
-/// and encode it as PNG bytes. Masks are filled before the encoding, so no
-/// unmasked image ever leaves this function. The marker box as in
-/// `finish_and_save`.
 pub fn finish_and_encode(
     held: HeldStep,
     click_position: Option<(i32, i32)>,

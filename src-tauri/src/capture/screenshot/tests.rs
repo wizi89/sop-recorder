@@ -445,12 +445,13 @@ fn live_two_phase() {
         let read = capture_step(step, None, monitor_mode).unwrap();
         let held = frame_step(read, step, None, monitor_mode);
         println!("step {step}: scope {:?}", held.scope);
-        finish_and_save(held, &dir, step, None, &[]).unwrap();
+        let (png, _) = finish_and_encode(held, None, &[]).unwrap();
+        std::fs::write(dir.join(format!("step_{step:02}.png")), png).unwrap();
     }
 }
 
 /// The recording file gets the image as bytes, never a file: masked before it
-/// is encoded, like the PNG the folder gets.
+/// is encoded.
 #[test]
 fn the_encoded_screenshot_is_the_masked_image() {
     let held = HeldStep {

@@ -76,9 +76,9 @@ The full text, in German, is [docs/PRIVACY.md](docs/PRIVACY.md). In short:
 - Audio recording (16kHz mono WAV, resampled from the device's native rate through an anti-aliasing filter)
 - Single running instance: launching the app again brings the running one to the front
 - Server-side AI pipeline with SSE progress streaming
-- Local copy of each guide: markdown, plus the server-rendered PDF
+- Local copy of each guide in its own folder: markdown, the server-rendered PDF and its images
 - Sign-in through the user's browser (loopback redirect with PKCE), session in the OS keyring
-- Recovery by hand: a stopped recording stays on disk and can be generated again from its folder
+- Recordings kept by the app (one file each, unfinished ones deleted after 30 days); the Aufnahmen page reopens, sends again or deletes them
 - Auto-updater via GitHub Releases, with an opt-in beta channel
 - German UI (i18n)
 - Per-user NSIS installer on Windows (no admin rights)

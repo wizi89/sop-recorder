@@ -7,25 +7,21 @@ const DEVICE_RATES: [u32; 3] = [44_100, 48_000, 96_000];
 #[test]
 #[ignore]
 fn live_microphone() {
-    let path = std::env::temp_dir().join("live-mic.wav");
-    let handle = AudioHandle::start(AudioSink::Wav(path.clone())).expect("audio start");
+    use crate::store::{self, fixture};
+    let data = tempfile::tempdir().unwrap();
+    let writer = Arc::new(fixture::started(data.path()));
+    let handle = AudioHandle::start(AudioSink::Store(writer.clone())).expect("audio start");
     std::thread::sleep(std::time::Duration::from_secs(2));
     handle.stop().expect("audio stop");
-    let frames = hound::WavReader::open(&path).unwrap().duration();
-    println!("recorded {frames} frames to {}", path.display());
+    drop(writer);
+    let conn = store::open(data.path(), fixture::ID).unwrap();
+    let frames: usize = store::read::narration(&conn)
+        .unwrap()
+        .iter()
+        .map(|c| c.samples.len())
+        .sum();
+    println!("recorded {frames} frames");
     assert!(frames > 16_000);
-}
-
-#[test]
-fn the_silent_stand_in_is_a_valid_recording_of_one_second_of_silence() {
-    let path = std::env::temp_dir().join(format!("silent-{}.wav", std::process::id()));
-    write_silent_wav(&path).unwrap();
-    let mut reader = hound::WavReader::open(&path).unwrap();
-    assert_eq!(reader.spec(), wav_spec());
-    let samples: Vec<i16> = reader.samples::<i16>().map(Result::unwrap).collect();
-    let _ = std::fs::remove_file(&path);
-    assert_eq!(samples.len(), TARGET_SAMPLE_RATE as usize);
-    assert!(samples.iter().all(|&s| s == 0));
 }
 
 fn sine(freq: f32, rate: u32, seconds: f32) -> Vec<f32> {

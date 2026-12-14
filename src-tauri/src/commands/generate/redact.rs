@@ -1,8 +1,6 @@
 //! The screenshots as they will be uploaded, with the review screen's boxes
 //! burned in (review-redaction D2).
 
-use std::path::{Path, PathBuf};
-
 use crate::network::upload;
 
 /// Marks an upload refused because of the review screen's boxes, so the
@@ -14,60 +12,8 @@ fn refuse(msg: String) -> String {
     format!("{REDACTION_REFUSAL}{msg}")
 }
 
-/// The screenshots exactly as they will be uploaded, built once before the
-/// upload loop (review-redaction D2): steps with boxes are decoded, filled and
-/// re-encoded in memory; every other step is its file's bytes unchanged. Every
-/// attempt, including the 401 retry, sends this list, so no retry can reach
-/// the originals on disk.
-///
-/// Refuses, naming the step, when the boxes cannot be read, a screenshot with
-/// boxes cannot be decoded, or a box entry or sidecar has no screenshot (a
-/// delete that failed part way: the box may belong to a step that would
-/// otherwise go out unredacted).
-pub(super) fn build_upload_screenshots(
-    screenshots_dir: &Path,
-    screenshots: &[(u32, PathBuf)],
-) -> Result<Vec<upload::UploadScreenshot>, String> {
-    let boxes = crate::output::redactions::read(screenshots_dir).map_err(|e| {
-        refuse(format!(
-            "Die Schwärzungen dieser Aufnahme sind nicht lesbar, es wurde nichts hochgeladen. ({e})"
-        ))
-    })?;
-    let present: std::collections::BTreeSet<u32> = screenshots.iter().map(|(n, _)| *n).collect();
-    if let Some(step) =
-        crate::commands::review::leftover_steps(screenshots_dir, &present, Some(&boxes)).first()
-    {
-        return Err(refuse(format!(
-            "Schritt {step} wurde nicht vollständig gelöscht, es wurde nichts hochgeladen. \
-             Bitte den Schritt erneut löschen."
-        )));
-    }
-
-    screenshots
-        .iter()
-        .map(|(order, path)| {
-            let bytes = std::fs::read(path)
-                .map_err(|e| format!("Failed to read screenshot {}: {}", order, e))?;
-            let bytes = match boxes.get(order) {
-                Some(list) if !list.is_empty() => burn(&bytes, list).map_err(|e| {
-                    refuse(format!(
-                        "Schritt {order} konnte nicht geschwärzt werden, es wurde nichts \
-                         hochgeladen. ({e})"
-                    ))
-                })?,
-                _ => bytes,
-            };
-            Ok(upload::UploadScreenshot {
-                order: *order,
-                path: Some(path.clone()),
-                bytes,
-            })
-        })
-        .collect()
-}
-
 /// The screenshots of a recording file's `steps` as they will be uploaded,
-/// boxes burned in as for a folder. Refuses, naming the step, when its boxes
+/// boxes burned in (review-redaction D2). Refuses, naming the step, when its boxes
 /// cannot be read (ADR-0003) or its screenshot with boxes cannot be decoded.
 pub(super) fn build_file_screenshots(
     conn: &rusqlite::Connection,
@@ -78,7 +24,6 @@ pub(super) fn build_file_screenshots(
         .map(|step| {
             Ok(upload::UploadScreenshot {
                 order: step.order,
-                path: None,
                 bytes: redacted_step(conn, step.order)?,
             })
         })

@@ -120,8 +120,8 @@ export function BoxOverlay({
  * the user has seen what they actually captured, so "what am I recording" is
  * answered with knowledge rather than intent, and the control sits next to the
  * action that consumes it. The idle screen is one button and stays that way.
- * This also covers regenerating from an existing recording folder, which has no
- * record-time moment to choose at.
+ * This also covers generating again from a recording on the "Aufnahmen" page,
+ * which has no record-time moment to choose at.
  *
  * It is a separate control from `pipeline_version` and the model picker, which
  * are engineering knobs gated per org in the Settings window. Those answer
