@@ -48,7 +48,8 @@ pub struct AppState {
     /// immediately in stop_recording without waiting for the session lock.
     pub capture_stop_flag: Arc<AtomicBool>,
     /// The recording file open on the main window's review screen, set by
-    /// that window (`set_recording_under_review`); its deletion is refused.
+    /// that window (`set_recording_under_review`); retention skips it, and its
+    /// deletion is refused while it is sent.
     pub under_review: Mutex<Option<String>>,
 }
 

@@ -34,8 +34,8 @@ pub(crate) const STILL_RECORDING: &str = "Die Aufnahme läuft noch.";
 /// A review, an edit or a deletion while the recording's job runs.
 pub(crate) const JOB_RUNS: &str = "Die Anleitung wird gerade erzeugt.";
 
-/// A deletion while the recording is open on the review screen.
-pub(crate) const UNDER_REVIEW: &str = "Die Aufnahme ist gerade zur Prüfung geöffnet.";
+/// A deletion of the recording open on the review screen while it is sent.
+pub(crate) const SENDING: &str = "Die Aufnahme wird gerade gesendet.";
 
 /// How far ahead of `now` a hand-off may lie and still count as fresh: a
 /// clock moved back must never lock a recording.
@@ -323,25 +323,16 @@ fn set_under_review(state: &AppState, recording_id: Option<String>) {
     *state.under_review.lock().unwrap_or_else(|e| e.into_inner()) = recording_id;
 }
 
-/// Refused while the recording is open on the review screen. Only deletion
-/// asks this: the review screen reads and edits its own recording. Compared
-/// as UUIDs, like the session check.
-fn refuse_while_under_review(state: &AppState, recording_id: &str) -> Result<(), String> {
-    if under_review(state, recording_id) {
-        return Err(UNDER_REVIEW.into());
-    }
-    Ok(())
-}
-
 /// The review screen shows that recording.
 pub(crate) fn under_review(state: &AppState, recording_id: &str) -> bool {
+    let held = state.under_review.lock().unwrap_or_else(|e| e.into_inner());
+    names(held.as_deref(), recording_id)
+}
+
+/// `held` names `recording_id`, compared as UUIDs.
+fn names(held: Option<&str>, recording_id: &str) -> bool {
     let wanted = uuid::Uuid::parse_str(recording_id).ok();
-    state
-        .under_review
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .as_deref()
-        .is_some_and(|id| wanted.is_some() && uuid::Uuid::parse_str(id).ok() == wanted)
+    held.is_some_and(|id| wanted.is_some() && uuid::Uuid::parse_str(id).ok() == wanted)
 }
 
 /// Retention's deletion fails safe (ADR-0007 point 3): the recording goes only
@@ -363,22 +354,48 @@ pub(crate) fn delete_unless_job_may_run(
 }
 
 /// Refused while it is recorded, while its job runs, and while it is under
-/// review; otherwise deleted.
-fn delete_checked(state: &AppState, data_dir: &Path, recording_id: &str) -> Result<(), String> {
+/// review and being sent (`generating`: Generate runs; after the hand-off
+/// its job runs). The recording under review is deleted too: its edits are
+/// on disk, so the review screen loses nothing; the hold is released.
+fn delete_checked(
+    state: &AppState,
+    data_dir: &Path,
+    recording_id: &str,
+    generating: bool,
+) -> Result<(), String> {
     refuse_while_recording_or_job_runs(state, data_dir, recording_id)?;
-    refuse_while_under_review(state, recording_id)?;
+    // Checked, deleted and released under one lock: a switch to another
+    // recording meanwhile keeps its hold, and a failed deletion keeps this one.
+    let mut held = state.under_review.lock().unwrap_or_else(|e| e.into_inner());
+    let is_held = names(held.as_deref(), recording_id);
+    if is_held && generating {
+        return Err(SENDING.into());
+    }
     delete_recording_in(data_dir, recording_id)?;
+    if is_held {
+        *held = None;
+    }
+    drop(held);
     log::info!("review: recording {recording_id} deleted");
     Ok(())
 }
 
+/// Deletes the recording; `recordings:deleted` tells the main window, whose
+/// review screen returns to the start screen if it showed it.
 #[tauri::command]
 pub async fn delete_recording(
     app: tauri::AppHandle,
     state: State<'_, AppState>,
     recording_id: String,
 ) -> Result<(), String> {
-    delete_checked(&state, &data_dir(&app)?, &recording_id)
+    use tauri::Emitter;
+    let generating = crate::commands::generate::generating();
+    delete_checked(&state, &data_dir(&app)?, &recording_id, generating)?;
+    let _ = app.emit(
+        "recordings:deleted",
+        serde_json::json!({ "id": recording_id }),
+    );
+    Ok(())
 }
 
 #[cfg(test)]

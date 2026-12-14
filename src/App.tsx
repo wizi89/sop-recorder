@@ -269,6 +269,7 @@ function MainApp() {
     onStop: handleStop,
     onCancel: recorder.cancel,
     openRecording: recorder.openRecording,
+    closeDeleted: recorder.closeDeleted,
   });
 
   // The error state carries a button, not a modal: the user is already looking

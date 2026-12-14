@@ -118,6 +118,9 @@ export function RecorderScreen({
   if (status === "review" && recording) {
     return (
       <ReviewScreen
+        // A switch to another recording starts a fresh screen: no steps or
+        // boxes carried over.
+        key={recording.id}
         recording={recording}
         captureCount={captureCount}
         elapsedSec={elapsedSec}

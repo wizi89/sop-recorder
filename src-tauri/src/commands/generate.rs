@@ -20,6 +20,11 @@ pub use redact::REDACTION_REFUSAL;
 
 static GENERATING: AtomicBool = AtomicBool::new(false);
 
+/// Generate runs: a recording is being sent.
+pub(crate) fn generating() -> bool {
+    GENERATING.load(Ordering::SeqCst)
+}
+
 /// How a generation the server accepted went on.
 #[derive(serde::Serialize, Debug, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
