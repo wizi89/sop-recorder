@@ -39,6 +39,26 @@ describe("userErrorText", () => {
     ["network/export.rs", "Failed to read PDF response body: eof"],
     ["network/export.rs", "Failed to write PDF file: access denied"],
     ["commands/generate.rs", "Generation already in progress"],
+    ["commands/generate.rs", "Not logged in"],
+    ["commands/generate.rs", "No recording folder"],
+    ["commands/generate/inputs.rs", "Audio file not found"],
+    [
+      "commands/generate/inputs.rs",
+      "Failed to read audio file: Der Prozess kann nicht auf die Datei zugreifen.",
+    ],
+    [
+      "commands/generate/inputs.rs",
+      "Failed to read C:\\Users\\Jürgen\\Die Anleitung\\screenshots: Das System kann den Pfad nicht finden.",
+    ],
+    [
+      "commands/generate/save.rs",
+      "Failed to save markdown: Zugriff verweigert",
+    ],
+    [
+      "commands/generate/redact.rs",
+      "Failed to read screenshot C:\\Users\\Jürgen\\1.png: nicht gefunden",
+    ],
+    ["network/jobs.rs", "Generation failed on server"],
     ["unknown", "Something nobody mapped went wrong"],
   ];
 

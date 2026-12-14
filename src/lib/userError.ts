@@ -37,7 +37,10 @@ const SERVER_REFUSAL = /^\(\d{3}[^)]*\) /;
 
 /**
  * Text that is already German: the server's own messages (the contract says
- * they are German) and the few errors Rust words in German.
+ * they are German) and the few errors Rust words in German. Only the part
+ * before the first colon is judged, so an English error that wraps a path
+ * (`Failed to read C:\Users\Jürgen\...`) or a German OS error stays English
+ * to this check and gets the generic text.
  */
 const GERMAN =
   /[äöüÄÖÜß„]|\b(der|die|das|deine?|nicht|bitte|ist|und|wurde|konnte|keine?|erkannt|abgebrochen|abgelaufen)\b/i;
@@ -46,6 +49,6 @@ export function userErrorText(raw: string): string {
   if (SERVER_REFUSAL.test(raw)) return raw.replace(SERVER_REFUSAL, "");
   const hit = KNOWN.find(([re]) => re.test(raw));
   if (hit) return t(hit[1]);
-  if (GERMAN.test(raw)) return raw;
+  if (GERMAN.test(raw.split(":")[0])) return raw;
   return t("error.generic");
 }
