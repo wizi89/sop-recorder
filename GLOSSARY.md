@@ -177,7 +177,8 @@ recording). Its guide in the output folder and on the server stays.
 
 **Generation job**:
 The server's run that turns one recording into a guide. The recorder can follow it again after its
-connection drops.
+connection drops. A generation job runs while it is queued or processing, the server has
+not finished it, and it was handed off within the last week (at most an hour ahead of the clock).
 
 **Pipeline**:
 A named way of generating a guide that the server offers and the user can pick.

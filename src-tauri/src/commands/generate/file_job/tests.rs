@@ -259,3 +259,15 @@ async fn the_listing_skips_ended_old_unnamed_and_too_new_files() {
     // No data folder at all is no error either.
     assert!(list_jobs(&rec.output_dir, std::time::SystemTime::now()).is_empty());
 }
+
+#[tokio::test]
+async fn the_listing_names_a_generated_recording_sent_again() {
+    let (_tmp, rec) = handed_off();
+    finish_job(&rec, "job-1", Ok(completed()), WEB, pdf_saved).await;
+    assert!(list_jobs(&rec.data_dir, std::time::SystemTime::now()).is_empty());
+
+    record_job(&rec, "job-2");
+
+    let listed = list_jobs(&rec.data_dir, std::time::SystemTime::now());
+    assert_eq!(listed, vec![(fixture::ID.to_string(), "job-2".to_string())]);
+}

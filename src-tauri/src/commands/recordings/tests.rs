@@ -44,11 +44,17 @@ fn step(number: u32, seconds: f64) -> Msg {
 }
 
 fn job(state: JobState) -> Msg {
+    job_at(state, chrono::Utc::now())
+}
+
+/// Job-1 in `state`, handed off at `created_at`.
+fn job_at(state: JobState, created_at: chrono::DateTime<chrono::Utc>) -> Msg {
     Msg::Job(Job {
         job_id: "job-1".to_string(),
-        created_at: "2026-12-13T11:00:00+01:00".to_string(),
+        created_at: created_at.to_rfc3339(),
         state,
         server_text: None,
+        ended: false,
     })
 }
 
@@ -197,6 +203,28 @@ fn list_recordings_state_processing_for_a_generated_recording_sent_again() {
     writer.write(job(JobState::Processing)).unwrap();
     drop(writer);
     assert_eq!(only(data.path()).state, ListState::Processing);
+}
+
+#[test]
+fn list_recordings_state_not_processing_for_a_job_handed_off_over_a_week_ago() {
+    let data = tempfile::tempdir().unwrap();
+    let writer = started(data.path(), OLD, "2026-12-13T10:00:00+01:00");
+    let old = chrono::Utc::now() - chrono::Duration::days(8);
+    writer.write(job_at(JobState::Processing, old)).unwrap();
+    drop(writer);
+    assert_eq!(only(data.path()).state, ListState::NotSent);
+}
+
+#[test]
+fn list_recordings_state_done_for_a_guide_generated_but_not_saved() {
+    let data = tempfile::tempdir().unwrap();
+    let writer = started(data.path(), OLD, "2026-12-13T10:00:00+01:00");
+    writer.write(job(JobState::Processing)).unwrap();
+    writer
+        .write(ended(JobState::Processing, None, true))
+        .unwrap();
+    drop(writer);
+    assert_eq!(only(data.path()).state, ListState::Done);
 }
 
 #[test]

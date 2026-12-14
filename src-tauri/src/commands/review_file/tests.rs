@@ -189,16 +189,16 @@ fn verwerfen_is_refused_while_recording_or_stopping_and_allowed_once_stopped() {
     let data = recording();
     let dir = data.path();
     let recording = session(ID, RecordingStatus::Recording);
-    assert!(refuse_while_recording(&recording, dir, ID).is_err());
+    assert!(refuse_while_recording_or_job_runs(&recording, dir, ID).is_err());
     // The same id written another way names the same file.
-    assert!(refuse_while_recording(&recording, dir, &ID.to_uppercase()).is_err());
+    assert!(refuse_while_recording_or_job_runs(&recording, dir, &ID.to_uppercase()).is_err());
 
     // A Stop in progress still names the recording; a finished one does not,
     // although the status stays Processing until a guide is generated.
     let stopping = session(ID, RecordingStatus::Processing);
-    assert!(refuse_while_recording(&stopping, dir, ID).is_err());
+    assert!(refuse_while_recording_or_job_runs(&stopping, dir, ID).is_err());
     crate::commands::recording::stopped(&stopping.current_session);
-    assert!(refuse_while_recording(&stopping, dir, ID).is_ok());
+    assert!(refuse_while_recording_or_job_runs(&stopping, dir, ID).is_ok());
 }
 
 /// Recording `ID`, stopped, its job `state` handed off `created_at`.
@@ -211,6 +211,7 @@ fn with_job(state: crate::output::job::JobState, created_at: &str) -> tempfile::
             created_at: created_at.into(),
             state,
             server_text: None,
+            ended: false,
         }))
         .unwrap();
     data
@@ -227,7 +228,7 @@ fn review_edit_and_verwerfen_are_refused_while_the_job_runs() {
     for state in [JobState::Queued, JobState::Processing] {
         let data = with_job(state, &fresh());
         assert_eq!(
-            refuse_while_recording(&idle, data.path(), ID).unwrap_err(),
+            refuse_while_recording_or_job_runs(&idle, data.path(), ID).unwrap_err(),
             JOB_RUNS
         );
     }
@@ -239,12 +240,12 @@ fn an_ended_old_or_generated_job_refuses_nothing() {
     let idle = AppState::default();
     for state in [JobState::Completed, JobState::Failed] {
         let data = with_job(state, &fresh());
-        assert!(refuse_while_recording(&idle, data.path(), ID).is_ok());
+        assert!(refuse_while_recording_or_job_runs(&idle, data.path(), ID).is_ok());
     }
     // Handed off more than a week ago: the catch-up no longer follows it.
     let old = chrono::Utc::now() - chrono::Duration::days(8);
     let data = with_job(JobState::Processing, &old.to_rfc3339());
-    assert!(refuse_while_recording(&idle, data.path(), ID).is_ok());
+    assert!(refuse_while_recording_or_job_runs(&idle, data.path(), ID).is_ok());
     // A guide generated but not saved keeps `processing` and never locks it.
     let data = with_job(JobState::Processing, &fresh());
     let writer = Writer::spawn(crate::store::open(data.path(), ID).unwrap()).unwrap();
@@ -257,11 +258,47 @@ fn an_ended_old_or_generated_job_refuses_nothing() {
         })
         .unwrap();
     drop(writer);
-    assert!(refuse_while_recording(&idle, data.path(), ID).is_ok());
+    assert!(refuse_while_recording_or_job_runs(&idle, data.path(), ID).is_ok());
     // No job, and no file at all: nothing to refuse.
     let data = recording();
-    assert!(refuse_while_recording(&idle, data.path(), ID).is_ok());
+    assert!(refuse_while_recording_or_job_runs(&idle, data.path(), ID).is_ok());
     delete_recording_in(data.path(), ID).unwrap();
-    assert!(refuse_while_recording(&idle, data.path(), ID).is_ok());
+    assert!(refuse_while_recording_or_job_runs(&idle, data.path(), ID).is_ok());
     assert!(!crate::store::path(data.path(), ID).unwrap().exists());
+}
+
+#[test]
+fn a_recording_sent_again_is_refused_while_its_new_job_runs() {
+    use crate::output::job::JobState;
+    let idle = AppState::default();
+    let data = with_job(JobState::Completed, &fresh());
+    let writer = Writer::spawn(crate::store::open(data.path(), ID).unwrap()).unwrap();
+    writer
+        .write(Msg::Job(crate::store::Job {
+            job_id: "job-2".into(),
+            created_at: fresh(),
+            state: JobState::Processing,
+            server_text: None,
+            ended: false,
+        }))
+        .unwrap();
+    drop(writer);
+    assert_eq!(
+        refuse_while_recording_or_job_runs(&idle, data.path(), ID).unwrap_err(),
+        JOB_RUNS
+    );
+}
+
+#[test]
+fn a_job_handed_off_more_than_an_hour_ahead_of_the_clock_refuses_nothing() {
+    use crate::output::job::JobState;
+    let idle = AppState::default();
+    let ahead = |minutes| (chrono::Utc::now() + chrono::Duration::minutes(minutes)).to_rfc3339();
+    let data = with_job(JobState::Processing, &ahead(30));
+    assert_eq!(
+        refuse_while_recording_or_job_runs(&idle, data.path(), ID).unwrap_err(),
+        JOB_RUNS
+    );
+    let data = with_job(JobState::Processing, &ahead(61));
+    assert!(refuse_while_recording_or_job_runs(&idle, data.path(), ID).is_ok());
 }

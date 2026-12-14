@@ -3,7 +3,7 @@
 //! number.
 
 use std::path::{Path, PathBuf};
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 use tauri::{Manager, State};
 
@@ -21,26 +21,32 @@ use super::review::LoadedRedactions;
 /// A read or an edit of a recording that is no longer there.
 pub(crate) const GONE: &str = "Diese Aufnahme gibt es nicht mehr.";
 
+/// A review, an edit or a deletion while the recording is recorded or stopped.
+pub(crate) const STILL_RECORDING: &str = "Die Aufnahme läuft noch.";
+
 /// A review, an edit or a deletion while the recording's job runs.
 pub(crate) const JOB_RUNS: &str = "Die Anleitung wird gerade erzeugt.";
 
-/// The job runs as far as the app knows: `queued` or `processing`, no guide
-/// generated yet, and handed off within `UNFINISHED_MAX_AGE` of `now`. The
-/// same set the catch-up follows, so a job the server forgot, or one whose
-/// guide was generated but not saved, never locks the recording for good.
-pub(crate) fn job_runs(
-    recording: &store::Recording,
-    job: Option<&store::Job>,
-    now: SystemTime,
-) -> bool {
+/// How far ahead of `now` a hand-off may lie and still count as fresh: a
+/// clock moved back must never lock a recording.
+const CLOCK_SKEW: Duration = Duration::from_secs(60 * 60);
+
+/// The job runs as far as the app knows: `queued` or `processing`, not
+/// `ended`, and handed off within `UNFINISHED_MAX_AGE` before `now` (or at
+/// most `CLOCK_SKEW` after it). The same set the catch-up follows, so a job
+/// the server forgot, or one whose guide was generated but not saved, never
+/// locks the recording for good. `generated` is sticky and plays no part: a
+/// recording sent again runs while its new job does.
+pub(crate) fn job_runs(job: Option<&store::Job>, now: SystemTime) -> bool {
     let Some(job) = job else { return false };
     let Ok(created) = chrono::DateTime::parse_from_rfc3339(&job.created_at) else {
         return false;
     };
-    let fresh = now.duration_since(created.into()).map_or(true, |age| {
-        age <= crate::commands::recording::UNFINISHED_MAX_AGE
-    });
-    matches!(job.state, JobState::Queued | JobState::Processing) && !recording.generated && fresh
+    let fresh = match now.duration_since(created.into()) {
+        Ok(age) => age <= crate::commands::recording::UNFINISHED_MAX_AGE,
+        Err(ahead) => ahead.duration() <= CLOCK_SKEW,
+    };
+    matches!(job.state, JobState::Queued | JobState::Processing) && !job.ended && fresh
 }
 
 /// Refused while the recording's job runs. A file that is gone or cannot be
@@ -49,10 +55,10 @@ fn refuse_while_job_runs(data_dir: &Path, id: &str) -> Result<(), String> {
     let Ok(conn) = open_existing(data_dir, id) else {
         return Ok(());
     };
-    let (Ok(Some(recording)), Ok(job)) = (read::recording(&conn), read::job(&conn)) else {
+    let Ok(job) = read::job(&conn) else {
         return Ok(());
     };
-    if job_runs(&recording, job.as_ref(), SystemTime::now()) {
+    if job_runs(job.as_ref(), SystemTime::now()) {
         return Err(JOB_RUNS.into());
     }
     Ok(())
@@ -193,7 +199,7 @@ pub async fn recording_steps(
     recording_id: String,
 ) -> Result<Vec<RecordingStep>, String> {
     let dir = data_dir(&app)?;
-    refuse_while_recording(&state, &dir, &recording_id)?;
+    refuse_while_recording_or_job_runs(&state, &dir, &recording_id)?;
     steps_in(&dir, &recording_id)
 }
 
@@ -232,7 +238,7 @@ pub async fn save_recording_boxes(
     boxes: Vec<PixelBox>,
 ) -> Result<Vec<PixelBox>, String> {
     let dir = data_dir(&app)?;
-    refuse_while_recording(&state, &dir, &recording_id)?;
+    refuse_while_recording_or_job_runs(&state, &dir, &recording_id)?;
     save_boxes_in(&dir, &recording_id, step, boxes)
 }
 
@@ -243,7 +249,7 @@ pub async fn reset_recording_boxes(
     recording_id: String,
 ) -> Result<(), String> {
     let dir = data_dir(&app)?;
-    refuse_while_recording(&state, &dir, &recording_id)?;
+    refuse_while_recording_or_job_runs(&state, &dir, &recording_id)?;
     reset_boxes_in(&dir, &recording_id)
 }
 
@@ -255,7 +261,7 @@ pub async fn delete_recording_step(
     step: u32,
 ) -> Result<(), String> {
     let dir = data_dir(&app)?;
-    refuse_while_recording(&state, &dir, &recording_id)?;
+    refuse_while_recording_or_job_runs(&state, &dir, &recording_id)?;
     delete_step_in(&dir, &recording_id, step)
 }
 
@@ -263,7 +269,7 @@ pub async fn delete_recording_step(
 /// session names it until its Stop has finished (`stop.rs` clears it). The
 /// ids are compared as UUIDs, the way `store::path` names the file. Also
 /// refused while its job runs (`job_runs`).
-fn refuse_while_recording(
+fn refuse_while_recording_or_job_runs(
     state: &AppState,
     data_dir: &Path,
     recording_id: &str,
@@ -284,7 +290,7 @@ fn refuse_while_recording(
         RecordingStatus::Recording | RecordingStatus::Processing
     );
     if active && busy {
-        return Err("Die Aufnahme läuft noch.".into());
+        return Err(STILL_RECORDING.into());
     }
     refuse_while_job_runs(data_dir, recording_id)
 }
@@ -296,7 +302,7 @@ pub async fn delete_recording(
     recording_id: String,
 ) -> Result<(), String> {
     let dir = data_dir(&app)?;
-    refuse_while_recording(&state, &dir, &recording_id)?;
+    refuse_while_recording_or_job_runs(&state, &dir, &recording_id)?;
     delete_recording_in(&dir, &recording_id)
 }
 

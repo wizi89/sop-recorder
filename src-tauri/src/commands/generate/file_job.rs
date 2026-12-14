@@ -29,6 +29,7 @@ pub(super) fn record_job(rec: &FileRecording, job_id: &str) {
         created_at: chrono::Utc::now().to_rfc3339(),
         state: job::JobState::Processing,
         server_text: None,
+        ended: false,
     };
     // The server has the job either way; following it is still worth it.
     if let Err(e) = write(rec, Msg::Job(job)) {
@@ -85,9 +86,8 @@ pub(super) fn list_jobs(data_dir: &Path, now: SystemTime) -> Vec<(String, String
             let conn = open_existing(data_dir, &id)
                 .inspect_err(|e| log::warn!("catch-up: recording {id} skipped: {e}"))
                 .ok()?;
-            let recording = read::recording(&conn).ok()??;
             let job = read::job(&conn).ok()??;
-            job_runs(&recording, Some(&job), now).then_some((id, job.job_id))
+            job_runs(Some(&job), now).then_some((id, job.job_id))
         })
         .collect()
 }
