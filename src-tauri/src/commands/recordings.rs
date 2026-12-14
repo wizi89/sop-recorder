@@ -153,6 +153,12 @@ fn started(entry: &RecordingEntry) -> Option<chrono::DateTime<chrono::FixedOffse
 }
 
 pub(crate) fn list_in(data_dir: &Path) -> Result<RecordingList, String> {
+    list_entries(data_dir, true)
+}
+
+/// `list_in`; `log_broken: false` leaves out the per-file line for a broken
+/// file, which names its id (retention logs only its count).
+pub(crate) fn list_entries(data_dir: &Path, log_broken: bool) -> Result<RecordingList, String> {
     let dir = data_dir.join(store::DIR);
     let files = match std::fs::read_dir(&dir) {
         Ok(files) => files,
@@ -188,7 +194,9 @@ pub(crate) fn list_in(data_dir: &Path) -> Result<RecordingList, String> {
             Ok(None) => {}
             // Still on disk with its screenshots, so the user can see and delete it.
             Err(e) => {
-                log::warn!("recordings: {stem} cannot be read: {e}");
+                if log_broken {
+                    log::warn!("recordings: {stem} cannot be read: {e}");
+                }
                 recordings.push(bare(id, size_on_disk(&path), false, true));
             }
         }
@@ -207,6 +215,8 @@ pub(crate) fn list_in(data_dir: &Path) -> Result<RecordingList, String> {
 pub async fn list_recordings(app: tauri::AppHandle) -> Result<RecordingList, String> {
     list_in(&super::review_file::data_dir(&app)?)
 }
+
+pub(crate) mod retention;
 
 #[cfg(test)]
 mod tests;

@@ -54,8 +54,10 @@ The small always-on-top window shown while recording. It is not part of any scre
 
 **Unfinished recording**:
 A recording the server has not finished a guide for yet. The start screen offers to pick it up
-again. It is deleted 30 days after Stop, or after its last step if the app closed before Stop. The
-start-screen hint shows only the unfinished recordings that need the user (not sent, failed); a
+again. It is deleted 30 days after Stop, or after its last step (Start if it has none) if the app
+closed before Stop. A broken file goes 30 days after its modification time only when it is
+corrupt (not a SQLite database, or a damaged one), generated or not; any other broken file
+stays. The start-screen hint shows only the unfinished recordings that need the user (not sent, failed); a
 running one shows only on the Aufnahmen page.
 
 ### Capture

@@ -160,6 +160,7 @@ pub fn run() {
                 });
             }
             error_reports::set_phase(error_reports::Phase::Idle);
+            recordings::retention::spawn(app.handle().clone());
             // Built here, not on demand: the bar can only join another app's
             // fullscreen Space if it is created under an accessory activation
             // policy, and that is a property of the window from birth.
