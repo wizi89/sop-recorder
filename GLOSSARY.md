@@ -54,7 +54,9 @@ The small always-on-top window shown while recording. It is not part of any scre
 
 **Unfinished recording**:
 A recording the server has not finished a guide for yet. The start screen offers to pick it up
-again. It is deleted 30 days after Stop, or after its last step if the app closed before Stop.
+again. It is deleted 30 days after Stop, or after its last step if the app closed before Stop. The
+start-screen hint shows only the unfinished recordings that need the user (not sent, failed); a
+running one shows only on the Aufnahmen page.
 
 ### Capture
 

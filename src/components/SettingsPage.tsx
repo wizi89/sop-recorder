@@ -33,6 +33,7 @@ import { FOCUS } from "./settings/controls";
 import { GeneralPage } from "./settings/GeneralPage";
 import { GlossaryPage } from "./settings/GlossaryPage";
 import { PrivacyPage } from "./settings/PrivacyPage";
+import { RecordingsPage } from "./settings/RecordingsPage";
 import { SettingsNav, panelId, tabId } from "./settings/SettingsNav";
 
 interface SettingsPageProps {
@@ -42,6 +43,7 @@ interface SettingsPageProps {
 }
 
 const TITLES: Record<SettingsSection, TranslationKey> = {
+  recordings: "settings.page_recordings",
   glossary: "settings.page_glossary",
   capture: "settings.page_capture",
   privacy: "settings.page_privacy",
@@ -217,7 +219,7 @@ export function SettingsPage({ isDev, section }: SettingsPageProps) {
       </div>
 
       <div className="flex min-w-0 flex-1 py-2 pr-2">
-        <div className="flex min-h-0 flex-1 flex-col rounded-pane bg-pane shadow-pane">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col rounded-pane bg-pane shadow-pane">
           <section
             id={panelId}
             role="tabpanel"
@@ -227,6 +229,7 @@ export function SettingsPage({ isDev, section }: SettingsPageProps) {
             <h1 className="mb-4 text-headline font-bold text-ink">
               {t(TITLES[shown])}
             </h1>
+            {shown === "recordings" && <RecordingsPage />}
             {shown === "glossary" && <GlossaryPage />}
             {shown === "capture" && <CapturePage {...page} />}
             {shown === "privacy" && (
