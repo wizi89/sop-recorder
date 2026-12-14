@@ -105,12 +105,19 @@ impl Scrubber {
     }
 }
 
-/// A recording id after `recording ` (a log line about a recording) or
-/// `recordings/` (a recording file's path) becomes `<Aufnahme-ID>`. Other
+/// A recording id after `recording ` (a log line about a recording),
+/// `recordings: ` (the recordings listing) or `recordings/` (a recording
+/// file's path) becomes `<Aufnahme-ID>`. Other
 /// UUIDs, such as job ids, are the diagnosis and survive.
 fn scrub_recording_ids(line: &str) -> String {
     let mut out = line.to_string();
-    for marker in ["recording ", "Recording ", "recordings/", "recordings\\"] {
+    for marker in [
+        "recording ",
+        "Recording ",
+        "recordings: ",
+        "recordings/",
+        "recordings\\",
+    ] {
         let mut done = String::with_capacity(out.len());
         let mut rest = out.as_str();
         while let Some(at) = rest.find(marker) {

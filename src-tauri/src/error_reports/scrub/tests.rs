@@ -100,6 +100,13 @@ fn a_bare_recording_id_is_removed() {
 }
 
 #[test]
+fn a_recording_listing_line_loses_the_id() {
+    // commands/recordings.rs:198
+    let out = scrubber().scrub(&format!("recordings: {ID} cannot be read: bad header"));
+    assert_eq!(out, "recordings: <Aufnahme-ID> cannot be read: bad header");
+}
+
+#[test]
 fn a_uuid_that_is_no_recording_id_survives() {
     let line = format!("generate: handed off as job {ID}");
     assert_eq!(scrubber().scrub(&line), line);
