@@ -350,6 +350,26 @@ export function useRecorder() {
   }, []);
 
   /**
+   * "Später" on the review screen: back to idle without discarding or
+   * sending. The recording file stays an unfinished recording; going idle
+   * clears the id under review through the effect above.
+   */
+  const laterFromReview = useCallback(() => {
+    setState({
+      status: "idle",
+      statusMessage: "",
+      outputDir: null,
+      recordingId: null,
+      failedCaptures: 0,
+      error: null,
+      errorJobId: null,
+      piiFindings: null,
+      rateLimit: null,
+      reviewError: null,
+    });
+  }, []);
+
+  /**
    * Open a recording file on the review screen, for another window's
    * `recordings:open`. Only from idle; resolves to why not otherwise. A file
    * from a newer app, one still recorded or one whose job runs is refused
@@ -540,6 +560,7 @@ export function useRecorder() {
     confirmGeneration,
     generateFromDir,
     cancelFromReview,
+    laterFromReview,
     openRecording,
     cancel,
     reset,

@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The title bars of the recorder windows follow the light or dark look.
 - The review screen now says "(eventuell auch der Klick danach)" after the names of programs that could not be recorded: the step after such a program may be missing, but when you leave it with Alt+Tab, that step is recorded.
 - A recording that is open on the review screen, or being sent from it, can no longer be deleted from another window; "Verwerfen" on the review screen still deletes it.
+- The review screen has a new "Später" button: it returns to the start screen without sending or deleting the recording. The recording stays "unfertig" on the "Aufnahmen" page and in the start-screen hint, so you can open it again later.
 
 ### Fixed
 

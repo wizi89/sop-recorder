@@ -48,6 +48,7 @@ interface RecorderScreenProps {
   onDismissRateLimit: () => void;
   onConfirmGeneration: () => void;
   onCancelFromReview: () => void;
+  onLaterFromReview: () => void;
   onUpgradeQuota?: () => void;
   /** When provided, renders a secondary button to run generation against a
    *  picked recording folder (regenerate an existing recording). */
@@ -86,6 +87,7 @@ export function RecorderScreen({
   onDismissRateLimit,
   onConfirmGeneration,
   onCancelFromReview,
+  onLaterFromReview,
   onUpgradeQuota,
   onGenerateFromFolder,
   onSendErrorReport,
@@ -131,6 +133,7 @@ export function RecorderScreen({
         uploadError={reviewError}
         onConfirm={onConfirmGeneration}
         onCancel={onCancelFromReview}
+        onLater={onLaterFromReview}
       />
     );
   }
