@@ -23,7 +23,7 @@ fn handed_off() -> (TempDir, FileRecording) {
 fn completed() -> sse::SSEResultPayload {
     sse::SSEResultPayload {
         enriched: Vec::new(),
-        markdown: "# Rechnung buchen".into(),
+        markdown: GUIDE.into(),
         job_id: Some("job-1".into()),
         pdf_url: Some("/guides/g-1/export/guide.pdf".into()),
         guide_id: Some("g-1".into()),
@@ -51,7 +51,15 @@ async fn no_pdf(_: String, _: PathBuf) -> Result<export::PdfOutcome, String> {
     panic!("no PDF is fetched here")
 }
 
-const FOLDER: &str = "2026-12-13 10-00 SOP 2026-12-13 10-00-00";
+/// A guide as the server sends it: its title in the front matter.
+const GUIDE: &str = "---\ntitle: Rechnung buchen\n---\n# Rechnung buchen";
+const FOLDER: &str = "2026-12-13 10-00 Rechnung buchen";
+
+/// The recording's title in its file.
+fn title(rec: &FileRecording) -> String {
+    let conn = store::open(&rec.data_dir, &rec.id).unwrap();
+    read::recording(&conn).unwrap().unwrap().title
+}
 
 #[test]
 fn the_hand_off_is_recorded_in_the_file() {
@@ -120,10 +128,7 @@ async fn a_completed_job_saves_the_guide_into_its_guide_folder() {
     let notice = finish_job(&rec, "job-1", Ok(completed()), WEB, pdf_saved).await;
 
     let folder = rec.output_dir.join(FOLDER);
-    assert_eq!(
-        fs::read_to_string(folder.join("guide.md")).unwrap(),
-        "# Rechnung buchen"
-    );
+    assert_eq!(fs::read_to_string(folder.join("guide.md")).unwrap(), GUIDE);
     assert!(folder.join("guide.pdf").exists());
     let (job, generated, guide_folder) = stored(&rec);
     assert_eq!((job.state, generated), (JobState::Completed, true));
@@ -132,7 +137,8 @@ async fn a_completed_job_saves_the_guide_into_its_guide_folder() {
         Some(folder.as_path())
     );
     let notice = notice.expect("a notice");
-    assert_eq!(notice.title, "Anleitung fertig: SOP 2026-12-13 10-00-00");
+    assert_eq!(notice.title, "Anleitung fertig: Rechnung buchen");
+    assert_eq!(title(&rec), "Rechnung buchen");
     assert_eq!(
         notice.url.as_deref(),
         Some("https://app.example/chat?guideId=g-1")
@@ -145,18 +151,63 @@ async fn generating_again_writes_into_the_same_guide_folder() {
     finish_job(&rec, "job-1", Ok(completed()), WEB, pdf_saved).await;
     record_job(&rec, "job-2");
     let mut second = completed();
-    second.markdown = "# Neu".into();
+    second.markdown = "---\ntitle: Rechnung buchen\n---\n# Neu".into();
     second.pdf_url = None;
 
     finish_job(&rec, "job-2", Ok(second), WEB, no_pdf).await;
 
     let folder = rec.output_dir.join(FOLDER);
-    assert_eq!(
-        fs::read_to_string(folder.join("guide.md")).unwrap(),
-        "# Neu"
-    );
+    assert!(fs::read_to_string(folder.join("guide.md"))
+        .unwrap()
+        .ends_with("# Neu"));
     assert!(!folder.join("guide.pdf").exists());
     assert_eq!(fs::read_dir(&rec.output_dir).unwrap().count(), 1);
+}
+
+#[tokio::test]
+async fn generating_again_with_a_new_title_renames_the_guide_folder() {
+    let (_tmp, rec) = handed_off();
+    finish_job(&rec, "job-1", Ok(completed()), WEB, pdf_saved).await;
+    record_job(&rec, "job-2");
+    let mut second = completed();
+    second.markdown = "---\ntitle: Gutschrift buchen\n---\n# Neu".into();
+    second.pdf_url = None;
+
+    let notice = finish_job(&rec, "job-2", Ok(second), WEB, no_pdf).await;
+
+    let folder = rec.output_dir.join("2026-12-13 10-00 Gutschrift buchen");
+    assert!(folder.join("guide.md").exists());
+    assert!(!rec.output_dir.join(FOLDER).exists());
+    let (_, _, guide_folder) = stored(&rec);
+    assert_eq!(
+        guide_folder.as_deref().map(Path::new),
+        Some(folder.as_path())
+    );
+    assert_eq!(title(&rec), "Gutschrift buchen");
+    assert_eq!(
+        notice.expect("a notice").title,
+        "Anleitung fertig: Gutschrift buchen"
+    );
+}
+
+#[tokio::test]
+async fn a_guide_without_a_title_keeps_the_recordings_name() {
+    let (_tmp, rec) = handed_off();
+    let mut result = completed();
+    result.markdown = "# Rechnung buchen".into();
+
+    let notice = finish_job(&rec, "job-1", Ok(result), WEB, pdf_saved).await;
+
+    assert!(rec
+        .output_dir
+        .join("2026-12-13 10-00 Neue Aufnahme")
+        .join("guide.md")
+        .exists());
+    assert_eq!(title(&rec), "Neue Aufnahme");
+    assert_eq!(
+        notice.expect("a notice").title,
+        "Anleitung fertig: Neue Aufnahme"
+    );
 }
 
 #[tokio::test]
@@ -195,10 +246,7 @@ async fn a_failed_job_keeps_the_servers_text() {
         (JobState::Failed, Some(text), false)
     );
     let notice = notice.expect("a notice");
-    assert_eq!(
-        notice.title,
-        "Anleitung fehlgeschlagen: SOP 2026-12-13 10-00-00"
-    );
+    assert_eq!(notice.title, "Anleitung fehlgeschlagen: Neue Aufnahme");
     assert_eq!(notice.body.as_deref(), Some(text));
 }
 
@@ -303,9 +351,10 @@ fn boxed_step(n: u32, screenshot: Vec<u8>) -> Vec<Msg> {
 /// A guide for steps 1 to 3 whose image links point at the server's files.
 fn with_images() -> sse::SSEResultPayload {
     let mut result = completed();
-    result.markdown = "# Rechnung buchen\n\n![Schritt 1](images/step_01.png)\n\
+    result.markdown =
+        "---\ntitle: Rechnung buchen\n---\n# Rechnung buchen\n\n![Schritt 1](images/step_01.png)\n\
         ![Schritt 2](https://cdn.example/g-1/step_02.png)\n![Schritt 3](step_03.png)\n"
-        .into();
+            .into();
     result.pdf_url = None;
     result
 }
@@ -343,7 +392,7 @@ async fn a_completed_job_writes_the_redacted_images_and_links_the_guide_to_them(
     let guide = fs::read_to_string(folder.join("guide.md")).unwrap();
     assert_eq!(
         guide,
-        "# Rechnung buchen\n\n![Schritt 1](bilder/step_01.png)\n\
+        "---\ntitle: Rechnung buchen\n---\n# Rechnung buchen\n\n![Schritt 1](bilder/step_01.png)\n\
         ![Schritt 2](bilder/step_02.png)\n![Schritt 3](bilder/step_03.png)\n"
     );
 }

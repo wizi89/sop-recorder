@@ -12,7 +12,7 @@ pub fn started(data_dir: &Path) -> Writer {
     writer
         .write(Msg::Start(Recording {
             id: ID.to_string(),
-            title: "SOP 2026-12-13 10-00-00".to_string(),
+            title: "Neue Aufnahme".to_string(),
             started_at: "2026-12-13T10:00:00+01:00".to_string(),
             stopped_at: None,
             capture_settings: r#"{"capture_area":"window","mask_passwords":true}"#.to_string(),

@@ -87,7 +87,11 @@ const APP_ID: &str = "com.cogniclone.recorder";
 /// Only the Windows app shows a notification.
 #[cfg(not(windows))]
 pub(crate) fn show(notice: Notice) {
-    log::info!("notify: {} (no toast on this platform)", notice.title);
+    // Not the title: it names the guide, which a report must never carry.
+    log::info!(
+        "notify: notice ready, link: {} (no toast on this platform)",
+        notice.url.is_some()
+    );
 }
 
 #[cfg(test)]
