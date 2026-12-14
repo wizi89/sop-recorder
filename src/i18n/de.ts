@@ -297,8 +297,6 @@ const de = {
     "Eine andere Aufnahme wird gerade geöffnet.",
   "recordings.open_refused_sending":
     "Die Aufnahme kann nicht geöffnet werden, solange eine andere Aufnahme gesendet wird.",
-  "recordings.open_refused_busy":
-    "Die Aufnahme kann nicht geöffnet werden, solange das Hauptfenster eine Meldung zeigt.",
   // Tray
   "tray.show": "Anzeigen",
   "tray.hide": "Ausblenden",

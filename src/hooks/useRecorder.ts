@@ -311,10 +311,13 @@ export function useRecorder() {
 
   /**
    * Open a recording file on the review screen, for another window's
-   * `recordings:open`. From idle, or from review: then it replaces the
-   * recording on screen, whose edits are already on disk. Resolves to why
-   * not otherwise. A file from a newer app, one still recorded or one whose
-   * job runs is refused with `recording_steps`' own message.
+   * `recordings:open`. From idle; from review, where it replaces the
+   * recording on screen, whose edits are already on disk; or from an outcome
+   * (done, error, pii_blocked, rate_limited), which it closes; its recording
+   * stays on the recordings screen. Resolves to why not while a recording
+   * runs, a send runs or another open runs. A file from a newer app, one
+   * still recorded or one whose job runs is refused with `recording_steps`'
+   * own message.
    */
   const openRecording = useCallback(
     async (id: string): Promise<string | null> => {
@@ -327,12 +330,12 @@ export function useRecorder() {
       )
         return t("recordings.open_refused_recording");
       if (busy === "processing") return t("recordings.open_refused_sending");
-      if (busy !== "idle" && busy !== "review")
-        return t("recordings.open_refused_busy");
       // Taken before the await, so a second open meanwhile is refused.
       if (openingRef.current) return t("recordings.open_refused_opening");
-      const prev = busy === "review" ? recordingIdRef.current : null;
-      if (id === prev) return null;
+      // An outcome holds its recording too: a refused open holds it again.
+      // Only review short-circuits the recording already on screen.
+      const prev = busy === "idle" ? null : recordingIdRef.current;
+      if (busy === "review" && id === prev) return null;
       openingRef.current = true;
       // Held before the file is read, so no other window deletes it between
       // the read and the review screen. A refusal holds the previous one again.
