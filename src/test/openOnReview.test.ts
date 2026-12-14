@@ -134,4 +134,30 @@ describe("recordings:open, the open-on-review event", () => {
     expect(result.current.recordingId).toBeNull();
     refusedWith(ID, update);
   });
+
+  it("of two opens at once, only the first opens; the second is refused", async () => {
+    let answer: (steps: never[]) => void = () => {};
+    mockCommands({
+      recording_steps: () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+    });
+    const { result } = mainWindow();
+    const calls = vi
+      .mocked(listen)
+      .mock.calls.filter((c) => c[0] === "recordings:open");
+    const handler = calls[calls.length - 1][1] as (e: {
+      payload: { id: string };
+    }) => Promise<void>;
+    await act(async () => {
+      const first = handler({ payload: { id: OTHER } });
+      const second = handler({ payload: { id: ID } });
+      answer([]);
+      await Promise.all([first, second]);
+    });
+
+    expect(result.current.recordingId).toBe(OTHER);
+    refusedWith(ID, t("recordings.open_refused_reviewing"));
+  });
 });

@@ -80,6 +80,7 @@ export function useRecorder() {
 
   const statusRef = useRef<RecorderStatus>("idle");
   statusRef.current = state.status;
+  const openingRef = useRef(false);
 
   // The backend refuses to delete the recording file this window holds
   // (review, sending, a failed send to retry). Sent only on a change, so a
@@ -360,14 +361,19 @@ export function useRecorder() {
       if (busy === "recording") return t("recordings.open_refused_recording");
       if (busy === "processing") return t("recordings.open_refused_sending");
       if (busy !== "idle") return t("recordings.open_refused_reviewing");
+      // Taken before the await, so a second open meanwhile is refused.
+      if (openingRef.current) return t("recordings.open_refused_reviewing");
+      openingRef.current = true;
       try {
         await recordingSteps(id);
       } catch (e) {
         return String(e);
+      } finally {
+        openingRef.current = false;
       }
+      statusRef.current = "review";
       outputDirRef.current = null;
       recordingIdRef.current = id;
-      statusRef.current = "review";
       setState({
         status: "review",
         statusMessage: "",

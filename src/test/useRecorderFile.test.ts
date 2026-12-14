@@ -206,4 +206,32 @@ describe("useRecorder on a recording file", () => {
     });
     expect(commandsCalled()).not.toContain("set_recording_under_review");
   });
+
+  it("dismissing the quota notice after a send of a recording file clears the id under review", async () => {
+    const id = "0b8e7a52-6d1f-4c3e-9a2b-5f4d3c2b1a09";
+    mockCommands({
+      ...stopsInto(id),
+      run_generation: () => {
+        throw "Generation limit reached (5/5)";
+      },
+    });
+    const { result } = renderHook(() => useRecorder());
+    await act(async () => {
+      await result.current.start();
+    });
+    await act(async () => {
+      await result.current.stop();
+    });
+    await act(async () => {
+      await result.current.confirmGeneration();
+    });
+    expect(result.current.status).toBe("rate_limited");
+    act(() => {
+      result.current.dismissRateLimit();
+    });
+
+    expect(mockInvoke).toHaveBeenLastCalledWith("set_recording_under_review", {
+      recordingId: null,
+    });
+  });
 });
