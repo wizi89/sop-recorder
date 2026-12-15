@@ -117,7 +117,7 @@ const rel = (f) => path.relative(process.cwd(), path.resolve(f)).split(path.sep)
 // The lines the branch added or changed, per file: only survivors there are listed.
 const changed = {};
 let lines;
-const diff = execFileSync("git", ["diff", "-U0", "--no-renames", "--src-prefix=a/", "--dst-prefix=b/", `${process.argv[3]}...HEAD`, "--", "src"], { encoding: "utf8", maxBuffer: 1 << 28 });
+const diff = execFileSync("git", ["-c", "core.quotePath=false", "diff", "-U0", "--no-renames", "--src-prefix=a/", "--dst-prefix=b/", `${process.argv[3]}...HEAD`, "--", "src"], { encoding: "utf8", maxBuffer: 1 << 28 });
 for (const line of diff.split("\n")) {
   if (line.startsWith("+++ ")) lines = changed[line.slice(6)] ??= new Set();
   const hunk = /^@@ -\S+ \+(\d+)(?:,(\d+))? @@/.exec(line);
