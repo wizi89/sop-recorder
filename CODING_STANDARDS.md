@@ -145,7 +145,7 @@ Wanted in two or more Reviews (2026-12-06 to 2026-12-14):
   [#206](https://github.com/wizi89/sop-recorder/pull/206#issuecomment-7686016960),
   [#221](https://github.com/wizi89/sop-recorder/pull/221#issuecomment-7708760046)).
 - CHANGELOG lines: whether a change behind a hidden setting needs one, whether `### Removed` is allowed
-  under `[Unreleased]`, and that a line about behaviour that waits on a server change says so
+  in a `changelog.d/` entry, and that a line about behaviour that waits on a server change says so
   ([#195](https://github.com/wizi89/sop-recorder/pull/195#issuecomment-7681746983),
   [#202](https://github.com/wizi89/sop-recorder/pull/202#issuecomment-7682925745),
   [#209](https://github.com/wizi89/sop-recorder/pull/209#issuecomment-7688221139),
