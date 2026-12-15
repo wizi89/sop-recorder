@@ -302,11 +302,15 @@ async fn a_401_without_a_session_is_returned() {
 }
 
 /// The person sees the server's own text, as before the typed error.
-#[test]
-fn a_refusal_shows_the_servers_text() {
-    let err = UploadError::Status {
-        code: reqwest::StatusCode::BAD_REQUEST,
-        text: "(400 Bad Request) Ungültige Aufnahme".into(),
-    };
+#[tokio::test]
+async fn a_refusal_shows_the_servers_text() {
+    let (url, _) = serve_once(
+        "400 Bad Request",
+        "application/json",
+        r#"{"error":"bad_recording","message":"Ungültige Aufnahme"}"#,
+    );
+
+    let err = upload(&url).await.expect_err("the server refuses");
+
     assert_eq!(err.to_string(), "(400 Bad Request) Ungültige Aufnahme");
 }
