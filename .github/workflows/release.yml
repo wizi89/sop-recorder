@@ -274,24 +274,6 @@ jobs:
           xcrun stapler validate "$DMG"
           gh release upload "$GITHUB_REF_NAME" "$DMG" --clobber --repo "$GITHUB_REPOSITORY"
 
-      - name: Deploy installer to server
-        if: runner.os == 'Windows'
-        shell: bash
-        env:
-          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
-          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
-          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
-        run: |
-          set -euo pipefail
-          mkdir -p ~/.ssh
-          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
-          chmod 600 ~/.ssh/deploy_key
-          EXE_FILE=$(ls src-tauri/target/release/bundle/nsis/*-setup.exe)
-          scp -o StrictHostKeyChecking=no -i ~/.ssh/deploy_key \
-            "$EXE_FILE" \
-            "$DEPLOY_USER@$DEPLOY_HOST:$DEPLOY_PATH/"
-
   # Both platforms are done and uploaded. Make the release visible, then move
   # the beta channel onto it.
   publish:
