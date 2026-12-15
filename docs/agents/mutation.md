@@ -37,7 +37,10 @@ This is information for the author, not a gate. A survivor never fails a run.
 ## Reading the report
 
 The report counts each tool's results and lists up to 30 survivors per
-language: file, line and the mutation.
+language: file, line and the mutation. The TypeScript list holds only the
+survivors on lines the branch added or changed; its counts cover every mutant
+Stryker made, and its summary says how many of the survivors are on changed
+lines.
 
 For each survivor:
 
