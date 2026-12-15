@@ -1,4 +1,5 @@
 use reqwest::multipart;
+use std::future::Future;
 use std::time::Duration;
 
 use crate::output::step_meta::StepMeta;
@@ -53,7 +54,7 @@ pub async fn upload_multipart(
     access_token: &str,
     api_url: Option<&str>,
     upload: &Upload<'_>,
-) -> Result<Accepted, String> {
+) -> Result<Accepted, UploadError> {
     let Upload {
         audio,
         screenshots,
@@ -156,16 +157,17 @@ pub async fn upload_multipart(
         // Every refusal the server authors carries {"error": code, "message":
         // German text} written for the person at the keyboard. Show that text
         // instead of the raw JSON; the body stays in the log for support.
-        // The "(4xx" prefix is load-bearing: upload_with_retry matches on it to
-        // decide what not to retry.
+        // The status code travels with the text: upload_with_retry and
+        // upload_refreshing_once decide on the code, never on the text.
         let message = serde_json::from_str::<serde_json::Value>(&body)
             .ok()
             .and_then(|v| v["message"].as_str().map(str::to_string))
             .filter(|m| !m.is_empty());
-        return Err(match message {
+        let text = match message {
             Some(m) => format!("({}) {}", status, m),
             None => format!("Server error ({}): {}", status, body),
-        });
+        };
+        return Err(UploadError::Status { code: status, text });
     }
 
     if status == reqwest::StatusCode::ACCEPTED {
@@ -174,10 +176,42 @@ pub async fn upload_multipart(
             Some(job_id) => Ok(Accepted::HandedOff {
                 job_id: job_id.to_string(),
             }),
-            None => Err(format!("{NO_JOB_ID} {body}")),
+            None => Err(UploadError::Other(format!("{NO_JOB_ID} {body}"))),
         };
     }
     Ok(Accepted::Stream(response))
+}
+
+/// Why an upload failed. `Display` is the text the person sees.
+#[derive(Debug)]
+pub enum UploadError {
+    /// The server answered with a non-2xx status.
+    Status {
+        code: reqwest::StatusCode,
+        text: String,
+    },
+    /// Anything else: no answer, a timeout, a 202 without a job id.
+    Other(String),
+}
+
+impl UploadError {
+    pub fn is_unauthorized(&self) -> bool {
+        matches!(self, UploadError::Status { code, .. } if *code == reqwest::StatusCode::UNAUTHORIZED)
+    }
+}
+
+impl std::fmt::Display for UploadError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            UploadError::Status { text, .. } | UploadError::Other(text) => f.write_str(text),
+        }
+    }
+}
+
+impl From<String> for UploadError {
+    fn from(text: String) -> Self {
+        UploadError::Other(text)
+    }
 }
 
 /// A 202 whose body names no job: the server queued one all the same.
@@ -187,8 +221,13 @@ const NO_JOB_ID: &str = "Server accepted the upload without a job id (202):";
 /// attempt: the upload key makes the server answer a repeat with the job it
 /// already queued. Other 4xx are not, and 401 goes back at once so the caller
 /// can refresh the token and retry.
-fn is_retryable(error: &str) -> bool {
-    !(error.contains("(401)") || (error.contains("(4") && !error.contains("(429)")))
+fn is_retryable(error: &UploadError) -> bool {
+    match error {
+        UploadError::Status { code, .. } => {
+            *code == reqwest::StatusCode::TOO_MANY_REQUESTS || !code.is_client_error()
+        }
+        UploadError::Other(_) => true,
+    }
 }
 
 /// Retry logic with exponential backoff for transient errors.
@@ -197,35 +236,57 @@ pub async fn upload_with_retry(
     api_url: Option<&str>,
     max_retries: u32,
     upload: &Upload<'_>,
-) -> Result<Accepted, String> {
-    let mut last_err = String::new();
+) -> Result<Accepted, UploadError> {
     let delays = [1, 2, 4]; // seconds
-
-    for attempt in 0..=max_retries {
-        match upload_multipart(access_token, api_url, upload).await {
+    let mut attempt = 0;
+    loop {
+        let e = match upload_multipart(access_token, api_url, upload).await {
             Ok(resp) => return Ok(resp),
-            Err(e) => {
-                last_err = e.clone();
+            Err(e) => e,
+        };
+        if !is_retryable(&e) || attempt >= max_retries {
+            return Err(e);
+        }
+        let delay = delays.get(attempt as usize).copied().unwrap_or(4);
+        log::warn!(
+            "Upload attempt {} failed: {}. Retrying in {}s...",
+            attempt + 1,
+            e,
+            delay
+        );
+        tokio::time::sleep(Duration::from_secs(delay)).await;
+        attempt += 1;
+    }
+}
 
-                if !is_retryable(&e) {
-                    return Err(e);
-                }
-
-                if attempt < max_retries {
-                    let delay = delays.get(attempt as usize).copied().unwrap_or(4);
-                    log::warn!(
-                        "Upload attempt {} failed: {}. Retrying in {}s...",
-                        attempt + 1,
-                        e,
-                        delay
-                    );
-                    tokio::time::sleep(Duration::from_secs(delay)).await;
+/// `upload_with_retry`, and on a 401 one token refresh and one more send.
+/// `refresh` is called at most once and yields the new access token (`None`:
+/// no session to refresh, and the 401 comes back). A 401 on the fresh token
+/// comes back too, so the caller can ask the person to sign in again.
+pub async fn upload_refreshing_once<F, Fut>(
+    access_token: &str,
+    api_url: Option<&str>,
+    upload: &Upload<'_>,
+    refresh: F,
+) -> Result<Accepted, UploadError>
+where
+    F: FnOnce() -> Fut,
+    Fut: Future<Output = Result<Option<String>, String>>,
+{
+    match upload_with_retry(access_token, api_url, 3, upload).await {
+        Err(e) if e.is_unauthorized() => {
+            log::warn!("Upload returned 401 -- attempting second token refresh");
+            match refresh().await {
+                Ok(Some(fresh)) => upload_with_retry(&fresh, api_url, 1, upload).await,
+                Ok(None) => Err(e),
+                Err(why) => {
+                    log::warn!("Token refresh after upload 401 failed: {why}");
+                    Err(e)
                 }
             }
         }
+        other => other,
     }
-
-    Err(last_err)
 }
 
 #[cfg(test)]

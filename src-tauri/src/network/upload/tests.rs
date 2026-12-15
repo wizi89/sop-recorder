@@ -85,7 +85,7 @@ fn request(upload_key: &str) -> Upload<'_> {
     }
 }
 
-async fn upload(url: &str) -> Result<Accepted, String> {
+async fn upload(url: &str) -> Result<Accepted, UploadError> {
     let shots = shots();
     let upload = Upload {
         screenshots: &shots,
@@ -177,16 +177,25 @@ async fn every_attempt_sends_the_same_idempotency_key() {
     }
 }
 
-/// Which errors get another attempt: a 202 without a job id, 5xx and
+/// Which errors get another attempt: a 202 without a job id, 429, 5xx and
 /// network errors do; 401 and every other 4xx do not.
 #[test]
 fn only_transient_errors_and_a_202_without_a_job_id_are_retried() {
+    use reqwest::StatusCode;
+    let status = |code: StatusCode| UploadError::Status {
+        code,
+        text: format!("({code}) Bitte warten"),
+    };
     for (error, retried) in [
-        (format!("{NO_JOB_ID} {{}}"), true),
-        ("Server error (503 Service Unavailable): busy".into(), true),
-        ("Server not reachable. Check your connection.".into(), true),
-        ("(401 Unauthorized) Bitte anmelden".into(), false),
-        ("(400 Bad Request) Ungültige Aufnahme".into(), false),
+        (UploadError::Other(format!("{NO_JOB_ID} {{}}")), true),
+        (status(StatusCode::SERVICE_UNAVAILABLE), true),
+        (status(StatusCode::TOO_MANY_REQUESTS), true),
+        (
+            UploadError::Other("Server not reachable. Check your connection.".into()),
+            true,
+        ),
+        (status(StatusCode::UNAUTHORIZED), false),
+        (status(StatusCode::BAD_REQUEST), false),
     ] {
         assert_eq!(is_retryable(&error), retried, "{error}");
     }
@@ -209,4 +218,95 @@ async fn a_202_without_a_job_id_is_retried() {
         matches!(&accepted, Accepted::HandedOff { job_id } if job_id == "job-7"),
         "{accepted:?}"
     );
+}
+
+/// A busy server answers 429 with its real status line; the upload waits and
+/// tries again instead of failing at once.
+#[tokio::test]
+async fn a_429_is_retried() {
+    let (url, _) = serve(vec![
+        (
+            "429 Too Many Requests",
+            "application/json",
+            r#"{"error":"busy","message":"Bitte warten"}"#,
+        ),
+        ("202 Accepted", "application/json", r#"{"job_id":"job-7"}"#),
+    ]);
+
+    let accepted = upload_with_retry("token", Some(&url), 1, &request("key-1"))
+        .await
+        .expect("the retry is accepted");
+
+    assert!(
+        matches!(&accepted, Accepted::HandedOff { job_id } if job_id == "job-7"),
+        "{accepted:?}"
+    );
+}
+
+/// A 401 asks for a fresh token once and sends again with it.
+#[tokio::test]
+async fn a_401_refreshes_the_token_once_and_sends_again() {
+    let (url, requests) = serve(vec![
+        ("401 Unauthorized", "application/json", r#"{"message":"x"}"#),
+        ("202 Accepted", "application/json", r#"{"job_id":"job-7"}"#),
+    ]);
+    let refreshes = std::sync::atomic::AtomicU32::new(0);
+
+    let accepted = upload_refreshing_once("old", Some(&url), &request("key-1"), || async {
+        refreshes.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Ok(Some("fresh".to_string()))
+    })
+    .await
+    .expect("the second send is accepted");
+
+    assert!(
+        matches!(&accepted, Accepted::HandedOff { job_id } if job_id == "job-7"),
+        "{accepted:?}"
+    );
+    assert_eq!(refreshes.load(std::sync::atomic::Ordering::SeqCst), 1);
+    let (first, _) = requests.recv().unwrap();
+    let (second, _) = requests.recv().unwrap();
+    assert!(first.contains(&"authorization: bearer old".to_string()));
+    assert!(second.contains(&"authorization: bearer fresh".to_string()));
+}
+
+/// The fresh token is refused too: the 401 comes back, with no third send.
+#[tokio::test]
+async fn a_second_401_is_returned() {
+    let (url, requests) = serve(vec![
+        ("401 Unauthorized", "text/plain", ""),
+        ("401 Unauthorized", "text/plain", ""),
+    ]);
+
+    let err = upload_refreshing_once("old", Some(&url), &request("key-1"), || async {
+        Ok(Some("fresh".to_string()))
+    })
+    .await
+    .expect_err("the fresh token is refused");
+
+    assert!(err.is_unauthorized(), "{err}");
+    assert_eq!(requests.iter().count(), 2);
+}
+
+/// No session to refresh: the 401 comes back after one send.
+#[tokio::test]
+async fn a_401_without_a_session_is_returned() {
+    let (url, requests) = serve(vec![("401 Unauthorized", "text/plain", "")]);
+
+    let err = upload_refreshing_once("old", Some(&url), &request("key-1"), || async { Ok(None) })
+        .await
+        .expect_err("nothing to refresh");
+
+    assert!(err.is_unauthorized(), "{err}");
+    assert_eq!(requests.iter().count(), 1);
+}
+
+/// The person sees the server's own text, as before the typed error.
+#[test]
+fn a_refusal_shows_the_servers_text() {
+    let err = UploadError::Status {
+        code: reqwest::StatusCode::BAD_REQUEST,
+        text: "(400 Bad Request) Ungültige Aufnahme".into(),
+    };
+    assert_eq!(err.to_string(), "(400 Bad Request) Ungültige Aufnahme");
 }
