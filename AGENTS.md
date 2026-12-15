@@ -11,7 +11,8 @@
 - A change a user can notice adds its own file `changelog.d/<branch name, / as ->.md`, never a
   line in `CHANGELOG.md`, where parallel PRs conflict: a Keep a Changelog heading (`### Added`,
   `### Changed`, `### Fixed`) and the line under it, written for the user. A release moves every
-  file into the new version's section of `CHANGELOG.md` and deletes it.
+  entry file (all but `changelog.d/README.md`) into the new version's section of `CHANGELOG.md`
+  and deletes it.
 - PR titles (the squash commit) use Conventional Commits: `fix:`, `feat(<area>):`, `docs:`,
   `chore:`, `chore(deps):`.
 - Prototype code lives only on `prototype/*` branches and never reaches `main`. What a prototype

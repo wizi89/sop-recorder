@@ -199,7 +199,7 @@ Wanted once:
 - A comment cites only references that resolve in the repo; a test's doc comment claims only what
   holds now ([#121](https://github.com/wizi89/sop-recorder/pull/121#issuecomment-7188022757)). Wanted again 2026-12-06 to 2026-12-14: #153, #194.
 - R3 also covers Tauri's window `scale_factor()`/`outer_size()` paired with another monitor's
-  `work_area()`; whether an owner-accepted behaviour change needs a `CHANGELOG.md` line
+  `work_area()`; whether an owner-accepted behaviour change needs a `changelog.d/` entry
   ([#122](https://github.com/wizi89/sop-recorder/pull/122#issuecomment-7191563809)).
 - A privacy claim about server behaviour cites its source
   ([#125](https://github.com/wizi89/sop-recorder/pull/125#issuecomment-7205005929)). Wanted again 2026-12-06 to 2026-12-14: #153.
