@@ -145,7 +145,7 @@ Wanted in two or more Reviews (2026-12-06 to 2026-12-14):
   [#206](https://github.com/wizi89/sop-recorder/pull/206#issuecomment-7686016960),
   [#221](https://github.com/wizi89/sop-recorder/pull/221#issuecomment-7708760046)).
 - CHANGELOG lines: whether a change behind a hidden setting needs one, whether `### Removed` is allowed
-  under `[Unreleased]`, and that a line about behaviour that waits on a server change says so
+  in a `changelog.d/` entry, and that a line about behaviour that waits on a server change says so
   ([#195](https://github.com/wizi89/sop-recorder/pull/195#issuecomment-7681746983),
   [#202](https://github.com/wizi89/sop-recorder/pull/202#issuecomment-7682925745),
   [#209](https://github.com/wizi89/sop-recorder/pull/209#issuecomment-7688221139),
@@ -199,7 +199,7 @@ Wanted once:
 - A comment cites only references that resolve in the repo; a test's doc comment claims only what
   holds now ([#121](https://github.com/wizi89/sop-recorder/pull/121#issuecomment-7188022757)). Wanted again 2026-12-06 to 2026-12-14: #153, #194.
 - R3 also covers Tauri's window `scale_factor()`/`outer_size()` paired with another monitor's
-  `work_area()`; whether an owner-accepted behaviour change needs a `CHANGELOG.md` line
+  `work_area()`; whether an owner-accepted behaviour change needs a `changelog.d/` entry
   ([#122](https://github.com/wizi89/sop-recorder/pull/122#issuecomment-7191563809)).
 - A privacy claim about server behaviour cites its source
   ([#125](https://github.com/wizi89/sop-recorder/pull/125#issuecomment-7205005929)). Wanted again 2026-12-06 to 2026-12-14: #153.

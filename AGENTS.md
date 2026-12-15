@@ -8,8 +8,11 @@
 - The whole product (backlog, pilot plan, server docs): `../9_sop-sorcery/docs/index.md`.
 - The default branch here is `main`; the server repo's is `master`.
 - The code rules a PR is reviewed against: `CODING_STANDARDS.md`.
-- A change a user can notice adds a line under `## [Unreleased]` in `CHANGELOG.md`, in the Keep a
-  Changelog sections (`Added`, `Changed`, `Fixed`), written for the user.
+- A change a user can notice adds its own file `changelog.d/<branch name, / as ->.md`, never a
+  line in `CHANGELOG.md`, where parallel PRs conflict: a Keep a Changelog heading (`### Added`,
+  `### Changed`, `### Fixed`) and the line under it, written for the user. A release moves every
+  entry file (all but `changelog.d/README.md`) into the new version's section of `CHANGELOG.md`
+  and deletes it.
 - PR titles (the squash commit) use Conventional Commits: `fix:`, `feat(<area>):`, `docs:`,
   `chore:`, `chore(deps):`.
 - Prototype code lives only on `prototype/*` branches and never reaches `main`. What a prototype

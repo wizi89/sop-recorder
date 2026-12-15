@@ -51,7 +51,7 @@ Read the diff against these hotspots first. They are where this repo's rules bre
 - a side effect placed beside the call sites instead of inside the state change (R4);
 - a `listen` cleanup without the `cancelled` guard, or one that breaks on a second teardown (F3);
 - UI text outside `t()` and `src/i18n/de.ts`, or German without real umlauts (F2);
-- a user-visible change with no `CHANGELOG.md` line under `## [Unreleased]`, or a PR title that isn't a Conventional Commit (`AGENTS.md`).
+- a user-visible change with no `changelog.d/<branch>.md` entry (or a new line in `CHANGELOG.md` instead of one), or a PR title that isn't a Conventional Commit (`AGENTS.md`).
 
 On top of the documented rules, the Standards axis always carries the **smell baseline** below:
 

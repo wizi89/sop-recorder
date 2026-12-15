@@ -40,7 +40,7 @@ Use this template for the body:
 
 ## Changelog
 
-<the line added under `## [Unreleased]` in CHANGELOG.md, or "none: not user-visible">
+<the content of the `changelog.d/` file this PR adds, or "none: not user-visible">
 
 ## Merge Danger
 
