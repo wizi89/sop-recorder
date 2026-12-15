@@ -11,6 +11,310 @@ Older entries (2026-09 and earlier): [findings/2026-09-and-earlier.md](./finding
 
 ---
 
+## 2026-12-15 The cloud setup says "node_modules ready" but `@cogniclone/brand` is missing
+
+**Symptom:** since 2026-12-13, `npm test` and Stryker fail in cloud sessions with `Failed to resolve
+import "@cogniclone/brand/theme.js"` (8 to 13 files), also on clean `main`, although the SessionStart
+hook printed "node_modules ready". 46 runs: [#177](https://github.com/wizi89/sop-recorder/issues/177#issuecomment-7675690010), [#193](https://github.com/wizi89/sop-recorder/pull/193#issuecomment-7675815118), [#178](https://github.com/wizi89/sop-recorder/issues/178#issuecomment-7676968230), [#194](https://github.com/wizi89/sop-recorder/pull/194#issuecomment-7677213990), [#179](https://github.com/wizi89/sop-recorder/issues/179#issuecomment-7681616657), [#195](https://github.com/wizi89/sop-recorder/pull/195#issuecomment-7681746983), [#181](https://github.com/wizi89/sop-recorder/issues/181#issuecomment-7682222958), [#173](https://github.com/wizi89/sop-recorder/issues/173#issuecomment-7682394339), [#200](https://github.com/wizi89/sop-recorder/pull/200#issuecomment-7682399417), [#199](https://github.com/wizi89/sop-recorder/pull/199#issuecomment-7682517682), [#200](https://github.com/wizi89/sop-recorder/pull/200#issuecomment-7682610303), [#200](https://github.com/wizi89/sop-recorder/pull/200#issuecomment-7682785464), [#180](https://github.com/wizi89/sop-recorder/issues/180#issuecomment-7682794937), [#196](https://github.com/wizi89/sop-recorder/issues/196#issuecomment-7682837001), [#196](https://github.com/wizi89/sop-recorder/issues/196#issuecomment-7683205704), [#197](https://github.com/wizi89/sop-recorder/issues/197#issuecomment-7683722623), [#204](https://github.com/wizi89/sop-recorder/pull/204#issuecomment-7683872291), [#205](https://github.com/wizi89/sop-recorder/pull/205#issuecomment-7684286721), [#198](https://github.com/wizi89/sop-recorder/issues/198#issuecomment-7684358009), [#205](https://github.com/wizi89/sop-recorder/pull/205#issuecomment-7684588852), [#205](https://github.com/wizi89/sop-recorder/pull/205#issuecomment-7684646107), [#206](https://github.com/wizi89/sop-recorder/pull/206#issuecomment-7685014153), [#198](https://github.com/wizi89/sop-recorder/issues/198#issuecomment-7685265372), [#206](https://github.com/wizi89/sop-recorder/pull/206#issuecomment-7686016960), [#180](https://github.com/wizi89/sop-recorder/issues/180#issuecomment-7686805327), [#185](https://github.com/wizi89/sop-recorder/issues/185#issuecomment-7688064963), [#173](https://github.com/wizi89/sop-recorder/issues/173#issuecomment-7688072235), [#209](https://github.com/wizi89/sop-recorder/pull/209#issuecomment-7688221139), [#210](https://github.com/wizi89/sop-recorder/issues/210#issuecomment-7690140529), [#212](https://github.com/wizi89/sop-recorder/issues/212#issuecomment-7690746140), [#214](https://github.com/wizi89/sop-recorder/issues/214#issuecomment-7690970758), [#215](https://github.com/wizi89/sop-recorder/pull/215#issuecomment-7691179359), [#216](https://github.com/wizi89/sop-recorder/pull/216#issuecomment-7691192480), [#209](https://github.com/wizi89/sop-recorder/pull/209#issuecomment-7691472532), [#209](https://github.com/wizi89/sop-recorder/pull/209#issuecomment-7691623074), [#213](https://github.com/wizi89/sop-recorder/issues/213#issuecomment-7691724637), [#199](https://github.com/wizi89/sop-recorder/pull/199#issuecomment-7693322799), [#214](https://github.com/wizi89/sop-recorder/issues/214#issuecomment-7693749230), [#216](https://github.com/wizi89/sop-recorder/pull/216#issuecomment-7693908119), [#216](https://github.com/wizi89/sop-recorder/pull/216#issuecomment-7695424052), [#216](https://github.com/wizi89/sop-recorder/pull/216#issuecomment-7695669653), [#217](https://github.com/wizi89/sop-recorder/pull/217#issuecomment-7704763592), [#218](https://github.com/wizi89/sop-recorder/issues/218#issuecomment-7706653207), [#219](https://github.com/wizi89/sop-recorder/pull/219#issuecomment-7706722716), [#220](https://github.com/wizi89/sop-recorder/issues/220#issuecomment-7708285817), [#221](https://github.com/wizi89/sop-recorder/pull/221#issuecomment-7708760046).
+
+**Cause:** `.claude/hooks/cloud-setup.sh:43` runs `npm ci` only `if [ ! -d node_modules ]`, and line
+51 prints "node_modules ready" either way. The sessions' `node_modules` predates `195d6db`, which added
+`"@cogniclone/brand": "github:wizi89/cogniclone-brand#v0.3.0"` (`package.json:24`). A manual `npm ci`
+(#177, #178, #197, #205, #210, #218) or `npm install --no-save` (#212, #215) fixed it. Runs that didn't
+do that left vitest and Stryker to CI.
+
+**Rule:** candidate: the hook reruns `npm ci` when `package-lock.json` differs from
+`node_modules/.package-lock.json`, and says ready only when every dependency in `package.json` resolves
+(e.g. `node_modules/@cogniclone/brand` exists).
+
+---
+
+## 2026-12-15 Parallel v0.22.0 PRs needed seven merge-only rework rounds
+
+**Symptom:** on 2026-12-14 the owner asked seven times for "merge `origin/main` ... no behaviour change"
+on PRs Review had passed: [#201](https://github.com/wizi89/sop-recorder/pull/201#issuecomment-7686585336),
+[#199](https://github.com/wizi89/sop-recorder/pull/199#issuecomment-7687683153) (twice),
+[#209](https://github.com/wizi89/sop-recorder/pull/209#issuecomment-7691011294),
+[#216](https://github.com/wizi89/sop-recorder/pull/216#issuecomment-7692985324) (twice),
+[#217](https://github.com/wizi89/sop-recorder/pull/217#issuecomment-7704397993). #220's retry was a merge
+too. Each round was a full Implement run ([#180](https://github.com/wizi89/sop-recorder/issues/180#issuecomment-7686805327), [#173](https://github.com/wizi89/sop-recorder/issues/173#issuecomment-7688072235), [#209](https://github.com/wizi89/sop-recorder/pull/209#issuecomment-7691472532), [#214](https://github.com/wizi89/sop-recorder/issues/214#issuecomment-7693749230), [#199](https://github.com/wizi89/sop-recorder/pull/199#issuecomment-7693322799), [#216](https://github.com/wizi89/sop-recorder/pull/216#issuecomment-7695424052), [#217](https://github.com/wizi89/sop-recorder/pull/217#issuecomment-7704763592), [#220](https://github.com/wizi89/sop-recorder/issues/220#issuecomment-7708541202))
+plus a full Review ([#201](https://github.com/wizi89/sop-recorder/pull/201#issuecomment-7686919020), [#199](https://github.com/wizi89/sop-recorder/pull/199#issuecomment-7688206680), [#209](https://github.com/wizi89/sop-recorder/pull/209#issuecomment-7691623074), [#216](https://github.com/wizi89/sop-recorder/pull/216#issuecomment-7693908119), [#199](https://github.com/wizi89/sop-recorder/pull/199#issuecomment-7693548202), [#216](https://github.com/wizi89/sop-recorder/pull/216#issuecomment-7695669653), [#217](https://github.com/wizi89/sop-recorder/pull/217#issuecomment-7704952406)).
+That is about 1.4M peak tokens. The merges were not mechanical:
+- clippy found three missing-field errors that `git merge` did not report (#173);
+- a doc comment's word changed meaning (`ended`, #199);
+- main's code written against a union the branch narrowed was left behind (#209);
+- hands-on items and PR body evidence went stale (#217, #216, #199);
+- #181 merging under #202 turned an owner answer into a required change
+  ([#202](https://github.com/wizi89/sop-recorder/pull/202#issuecomment-7682925745)).
+
+**Cause:** about 17 PRs of one milestone ran in parallel within 27 hours and touched the same files. The
+merges into `main` from 2026-12-13 12:00 changed `CHANGELOG.md` 15 times, `src/i18n/de.ts` 11,
+`src-tauri/src/lib.rs` and `docs/ARCHITECTURE.md` 9 each. Blocked-by links carried only logical order,
+not file overlap. One-way-door PRs waited hours for the owner's merge after hands-on tests: #201 passed
+Review at 23:50 and merged at 04:20, after four siblings. Every PR adds its CHANGELOG line at the top of
+the same `[Unreleased]` subsection, so any two parallel PRs conflict there
+([#159](https://github.com/wizi89/sop-recorder/pull/159#issuecomment-7655208301),
+[#220](https://github.com/wizi89/sop-recorder/issues/220#issuecomment-7708541202)).
+
+**Rule:** candidate: a CHANGELOG scheme two parallel PRs cannot conflict on (e.g. one entry file per PR,
+collected at release). Explore lists the open milestone PRs that touch the same code files and adds a
+blocked-by for them. A merge-only refresh runs the full check set and a short diff-of-the-merge review,
+not a fresh Implement and Review pair.
+
+Pattern candidate: parallel factory PRs on shared files go stale while one-way-door PRs wait for the
+owner, and each refresh costs a full Implement and Review pair.
+
+---
+
+## 2026-12-15 A PR that conflicts with `main` gets no CI, and Implement waited 45 minutes for it
+
+**Symptom:** Implement saw no check runs on #221's `21ef6a1` for 45+ minutes, took Actions to be down
+and set `agent:blocked`
+([#220](https://github.com/wizi89/sop-recorder/issues/220#issuecomment-7708285817)). The retry found
+`mergeable_state: dirty`, a CHANGELOG conflict with #219
+([#220](https://github.com/wizi89/sop-recorder/issues/220#issuecomment-7708541202)). Review also found
+#159 `dirty` ([#159](https://github.com/wizi89/sop-recorder/pull/159#issuecomment-7655208301)).
+
+**Cause:** GitHub starts no `pull_request` runs for a PR that cannot be merged into its base, and the
+station's CI wait polls only for check runs.
+
+**Rule:** candidate: before waiting for CI, read `mergeable_state` from
+`gh api repos/<repo>/pulls/<n>`. On `dirty`, merge `origin/main` first.
+
+Pattern candidate: Implement waits for CI on a PR that conflicts with its base, where GitHub starts no
+runs.
+
+---
+
+## 2026-12-15 Implement runs passed 150K tokens on tickets that span 20+ files
+
+**Symptom:** these runs passed 150K peak tokens:
+- [#185](https://github.com/wizi89/sop-recorder/issues/185#issuecomment-7688064963): 324K, 67 files, +823/-3462;
+- [#179](https://github.com/wizi89/sop-recorder/issues/179#issuecomment-7681616657): 197K, 24 files, +1449;
+- [#178](https://github.com/wizi89/sop-recorder/issues/178#issuecomment-7676968230): 184K, 22 files, +1152;
+- [#177](https://github.com/wizi89/sop-recorder/issues/177#issuecomment-7675690010): 181K, 22 files, +867.
+
+**Cause:** each went to Implement as one ticket:
+- #185 switched on the recording file and removed the whole folder path in one PR, with four owner
+  answers and a `ReviewScreen.tsx` block that no plan named;
+- #179's Explore cut off slice 2 (#196), but slice 1 still spanned upload parts, guide folder, job
+  record and contract;
+- #178 and #177 each spanned Rust commands and the frontend.
+
+The same runs also spent context on whole-module Stryker survivor lists, a manual `npm ci`, token-cap
+split commits and cold builds (see the other 2026-12-15 entries).
+
+**Rule:** candidate: Explore slices an issue whose plan touches more than about 15 files, or both
+`src-tauri/` and `src/` with new behaviour on each side. Removing an old path is its own slice after the
+switch.
+
+Pattern candidate: Explore hands Implement tickets that span 20+ files, and the run passes 150K tokens.
+
+---
+
+## 2026-12-15 `scripts/mutation_diff.sh` lists survivors of whole modules, not of the changed lines
+
+**Symptom:** runs had to filter `reports/mutation/mutation.json` by the diff by hand:
+- 570 mutants for a one-string change, past the 120 s Bash timeout ([#130](https://github.com/wizi89/sop-recorder/issues/130#issuecomment-7495229159));
+- 549 survivors ([#147](https://github.com/wizi89/sop-recorder/issues/147#issuecomment-7649805375));
+- 359 ([#155](https://github.com/wizi89/sop-recorder/issues/155#issuecomment-7651841441));
+- 487 ([#157](https://github.com/wizi89/sop-recorder/issues/157#issuecomment-7654873459));
+- 628 ([#178](https://github.com/wizi89/sop-recorder/issues/178#issuecomment-7676968230));
+- 496, about 7 minutes, for a rework ([#205](https://github.com/wizi89/sop-recorder/pull/205#issuecomment-7684588852));
+- 287 lines of `LoginScreen.tsx` noise ([#210](https://github.com/wizi89/sop-recorder/issues/210#issuecomment-7690617089));
+- 641 ([#212](https://github.com/wizi89/sop-recorder/issues/212#issuecomment-7690746140));
+- 106 ([#218](https://github.com/wizi89/sop-recorder/issues/218#issuecomment-7706653207)).
+
+**Cause:** Stryker mutates every changed file in full. Since #142 it also mutates every module a changed
+test imports. A rework run mutates the whole PR diff against `main`, not its own commits.
+
+**Rule:** candidate: the script prints only survivors on lines the diff changed (for a rework, the
+rework's commits), with the full count on one summary line.
+
+---
+
+## 2026-12-15 A background `cargo test` compiled whatever the tree held when it got there
+
+**Symptom:** cold cargo builds pass the 120 s foreground Bash timeout and move to the background
+([#151](https://github.com/wizi89/sop-recorder/issues/151#issuecomment-7652185491), [#177](https://github.com/wizi89/sop-recorder/issues/177#issuecomment-7675690010), [#179](https://github.com/wizi89/sop-recorder/issues/179#issuecomment-7681616657), [#195](https://github.com/wizi89/sop-recorder/pull/195#issuecomment-7681746983), [#196](https://github.com/wizi89/sop-recorder/issues/196#issuecomment-7682837001), [#196](https://github.com/wizi89/sop-recorder/issues/196#issuecomment-7683205704), [#202](https://github.com/wizi89/sop-recorder/pull/202#issuecomment-7683317805), [#214](https://github.com/wizi89/sop-recorder/issues/214#issuecomment-7690970758)).
+Four runs then got a wrong result:
+- a red run compiled half-edited sources and showed a compile error ([#152](https://github.com/wizi89/sop-recorder/issues/152#issuecomment-7655063383));
+- two red runs compiled after the fix was written and went green ([#198](https://github.com/wizi89/sop-recorder/issues/198#issuecomment-7685265372), [#217](https://github.com/wizi89/sop-recorder/pull/217#issuecomment-7692678004));
+- a Review test written mid-run was reported as a failure ([#201](https://github.com/wizi89/sop-recorder/pull/201#issuecomment-7686919020)).
+
+**Cause:** the run kept editing while the background build ran, and cargo compiles each file as it is
+when the build reaches it.
+
+**Rule:** candidate: warm the build first (`cargo test --lib --no-run`, background is fine). Then run red
+and green in the foreground with a longer tool timeout, and don't edit `src-tauri/` while a test run is
+in the background.
+
+---
+
+## 2026-12-15 Review's sub-agents share the station's checkout
+
+**Symptom:** a Spec sub-agent reverted `entry.rs` to prove a test fails on the old rule while the
+station's `cargo test --lib` ran. That run reported `410 passed; 1 failed`, and a Stop hook asked to
+commit the temporary revert ([#144](https://github.com/wizi89/sop-recorder/pull/144#issuecomment-7599203319)).
+Another Spec sub-agent ran `cargo test` on the station's half-written fix and reported it red
+([#191](https://github.com/wizi89/sop-recorder/pull/191#issuecomment-7674780551)).
+
+**Cause:** `code-review` starts its sub-agents in the station's worktree, and nothing stops one from
+editing files or running tests while the station edits.
+
+**Rule:** candidate: Review's sub-agents only read. A sub-agent that must revert code to prove a test
+does it in its own worktree under `.claude/worktrees/`.
+
+Pattern candidate: sub-agents and parallel runs share one checkout, so one's temporary edits land in
+another's test run.
+
+---
+
+## 2026-12-15 Station skill steps that fail or mislead in a cloud session
+
+**Symptom:**
+- `git rev-parse --short HEAD origin/main` fails with "Needed a single revision"
+  ([#201](https://github.com/wizi89/sop-recorder/pull/201#issuecomment-7682917793), [#185](https://github.com/wizi89/sop-recorder/issues/185#issuecomment-7687623017), [#199](https://github.com/wizi89/sop-recorder/pull/199#issuecomment-7688206680), [#217](https://github.com/wizi89/sop-recorder/pull/217#issuecomment-7692097798), [#216](https://github.com/wizi89/sop-recorder/pull/216#issuecomment-7695669653)).
+- The auto-mode classifier refuses `git reset --hard origin/<branch>` at checkout
+  ([#200](https://github.com/wizi89/sop-recorder/pull/200#issuecomment-7682785464), [#205](https://github.com/wizi89/sop-recorder/pull/205#issuecomment-7684646107), [#206](https://github.com/wizi89/sop-recorder/pull/206#issuecomment-7686016960), [#201](https://github.com/wizi89/sop-recorder/pull/201#issuecomment-7686919020), [#209](https://github.com/wizi89/sop-recorder/pull/209#issuecomment-7691623074), [#217](https://github.com/wizi89/sop-recorder/pull/217#issuecomment-7692859420)).
+- The skill says REST cannot take a PR out of draft, so four runs left "owner: mark ready"
+  ([#191](https://github.com/wizi89/sop-recorder/pull/191#issuecomment-7674780551), [#195](https://github.com/wizi89/sop-recorder/pull/195#issuecomment-7681746983), [#202](https://github.com/wizi89/sop-recorder/pull/202#issuecomment-7682925745), [#206](https://github.com/wizi89/sop-recorder/pull/206#issuecomment-7685014153)).
+  Two runs did it through REST `pulls/<n>/ccr/ready_for_review`
+  ([#199](https://github.com/wizi89/sop-recorder/pull/199#issuecomment-7682517682), [#219](https://github.com/wizi89/sop-recorder/pull/219#issuecomment-7706722716)).
+- `code-review` asks to paste the standards (36 kB) into sub-agent prompts, which can read them from
+  the repo ([#148](https://github.com/wizi89/sop-recorder/pull/148#issuecomment-7594983123), [#153](https://github.com/wizi89/sop-recorder/pull/153#issuecomment-7649909978), [#217](https://github.com/wizi89/sop-recorder/pull/217#issuecomment-7692097798), [#221](https://github.com/wizi89/sop-recorder/pull/221#issuecomment-7708760046)).
+- On a rework, removing `owner-merge` returns 404 when the PR doesn't carry it
+  ([#173](https://github.com/wizi89/sop-recorder/issues/173#issuecomment-7688072235), [#199](https://github.com/wizi89/sop-recorder/pull/199#issuecomment-7693322799), [#216](https://github.com/wizi89/sop-recorder/pull/216#issuecomment-7695424052)).
+  A clean merge commit runs no pre-commit, so the Hooks line has nothing to quote (#216).
+
+**Cause:** the vendored station skills' text:
+- the Review "Reviewed" line asks for two shas, and runs pass both to one `rev-parse --short`;
+- the mark-ready step says GraphQL only;
+- `code-review` assumes sub-agents have no file access;
+- Implement removes `owner-merge` unconditionally.
+
+**Rule:** candidate:
+- one `rev-parse` per sha;
+- check out with `git checkout -B <branch> origin/<branch>`;
+- mark ready through `ccr/ready_for_review`, falling back to "owner: mark ready";
+- point sub-agents at the standards files;
+- remove a label only when the PR carries it;
+- a merge-only rework quotes the merge's check run instead of hook output.
+
+Pattern candidate: the Review skill's git and mark-ready steps fail in cloud sessions, and `code-review`
+pastes standards that sub-agents can read.
+
+---
+
+## 2026-12-15 Check scripts report a failure when cargo-deny or zizmor is missing
+
+**Symptom:** in cloud sessions, also on `main`, `scripts/check_dep_gates.sh` prints "FAIL: cargo-deny no
+longer reports RUSTSEC-2021-0003 on its fixture" and `check_zizmor.sh` fails the same way
+([#210](https://github.com/wizi89/sop-recorder/issues/210#issuecomment-7690617089), [#211](https://github.com/wizi89/sop-recorder/pull/211#issuecomment-7690894416), [#213](https://github.com/wizi89/sop-recorder/issues/213#issuecomment-7691724637), [#220](https://github.com/wizi89/sop-recorder/issues/220#issuecomment-7708285817)).
+Explore checked new crates' licences by reading them against `deny.toml`
+([#176](https://github.com/wizi89/sop-recorder/issues/176#issuecomment-7672539220)).
+
+**Cause:** the self-test in `scripts/check_dep_gates.sh:36` greps the tool's output for the fixture's
+advisory. A missing tool gives empty output, which reads as "no longer reports".
+
+**Rule:** candidate: each script checks `command -v` first and says "cargo-deny not installed; CI runs
+this gate", or the cloud setup hook installs both tools.
+
+---
+
+## 2026-12-15 Source-scanning guards trip on names, not behaviour
+
+**Symptom:** each of these cost a round:
+- `scripts/check_glossary_terms.py` read the test name `list_recordings_…` (then "lists") as the
+  avoided name of the Recordings screen ([#200](https://github.com/wizi89/sop-recorder/pull/200#issuecomment-7682610303),
+  [#200](https://github.com/wizi89/sop-recorder/pull/200#issuecomment-7682785464));
+- `state::tests::no_lock_panics_on_a_poisoned_mutex` failed on `.lock().unwrap()` in a new test
+  ([#129](https://github.com/wizi89/sop-recorder/issues/129#issuecomment-7490392623),
+  [#194](https://github.com/wizi89/sop-recorder/pull/194#issuecomment-7677213990));
+- Semgrep `direct-unlisten-call` flagged a destructured function named `stop` that is not an unlisten
+  ([#197](https://github.com/wizi89/sop-recorder/issues/197#issuecomment-7683722623));
+- `the_capture_callback_never_rereads_the_settings` fails on the word `store` anywhere in the capture
+  callback ([#177](https://github.com/wizi89/sop-recorder/issues/177#issuecomment-7675690010)).
+
+**Cause:** the guards match text. The glossary check turns `_` into spaces, and the mutex guard
+(`src-tauri/src/state.rs:81`) also scans test files.
+
+**Rule:** candidate: the glossary check skips identifiers (snake_case words). Each guard's failure
+message says what it matches and how to comply. CODING_STANDARDS says that tests count for the mutex
+guard.
+
+---
+
+## 2026-12-15 Tests that mock `invoke` in call order break when a command call is added
+
+**Symptom:** `useRecorderFile` tests broke on a new command call
+([#197](https://github.com/wizi89/sop-recorder/issues/197#issuecomment-7683722623)), and
+`useRecorder.test.ts` `mockResolvedValueOnce` chains broke silently once an extra
+`set_recording_under_review` invoke ran
+([#185](https://github.com/wizi89/sop-recorder/issues/185#issuecomment-7688064963)). A test that answered
+`recording_steps` synchronously timed out after the lock moved
+([#204](https://github.com/wizi89/sop-recorder/pull/204#issuecomment-7683872291)).
+
+**Cause:** a `mockResolvedValueOnce` chain answers by position, not by command name.
+
+**Rule:** frontend tests mock `invoke` through `src/test/mockCommands.ts`, which answers by command
+name, not through call-order chains.
+
+---
+
+## 2026-12-15 The door path list is behind ADR-0007
+
+**Symptom:** `capture/unrecorded.rs` is a door path by ADR-0007 and #177, but it is missing from
+`AGENTS.md` and `.github/workflows/one-way-door.yml`
+([#177](https://github.com/wizi89/sop-recorder/issues/177#issuecomment-7675338398),
+[#185](https://github.com/wizi89/sop-recorder/issues/185#issuecomment-7687623017)), so #193's label was set
+by hand ([#193](https://github.com/wizi89/sop-recorder/pull/193#issuecomment-7675815118)). Explore called
+deleting recordings two-way, and Implement made it one-way by the `pr` skill's Merge Danger
+([#178](https://github.com/wizi89/sop-recorder/issues/178#issuecomment-7676968230),
+[#198](https://github.com/wizi89/sop-recorder/issues/198#issuecomment-7684358009)). The retention sweep
+and `delete_recording_in` are on neither list
+([#206](https://github.com/wizi89/sop-recorder/pull/206#issuecomment-7685014153)).
+
+**Cause:** the lists in `AGENTS.md` and `one-way-door.yml` were not updated when ADR-0007 named new door
+paths, so the label depends on an agent reading the meaning.
+
+**Rule:** candidate: an ADR that names a door path updates both lists in the same PR (owner-owned files);
+code that deletes user data automatically is a door path.
+
+---
+
+## 2026-12-15 Explore plans missed code that pinned the old behaviour
+
+**Symptom:** `ReviewScreen.tsx` still blocked "Generieren" for every recording file, with a comment
+naming the closed #179. Neither the explore report nor the plan named it
+([#185](https://github.com/wizi89/sop-recorder/issues/185#issuecomment-7688064963)).
+`e2e/single-instance.e2e.ts` pinned "close quits", which cost a red CI round because e2e runs only on
+Windows CI. The plan's `lib.rs:241` line did not match the code
+([#213](https://github.com/wizi89/sop-recorder/issues/213#issuecomment-7691724637)).
+
+**Cause:** the explore leftover grep covered `src/` and `src-tauri/src/` code paths, not `e2e/` or
+comments that gate behaviour on another issue.
+
+**Rule:** candidate: Explore's leftover grep for a behaviour change also covers `e2e/` and comments that
+name the issue or the old behaviour.
+
+---
+
+## 2026-12-15 Windows-only Rust is first compiled by CI
+
+**Symptom:** `cargo check --target x86_64-pc-windows-msvc` fails in `ring`'s build script ("GNU
+compiler is not supported for this target") in cloud sessions, so the Windows code was first built by
+CI's Windows leg
+([#129](https://github.com/wizi89/sop-recorder/issues/129#issuecomment-7490392623), [#144](https://github.com/wizi89/sop-recorder/pull/144#issuecomment-7490608909), [#177](https://github.com/wizi89/sop-recorder/issues/177#issuecomment-7675690010)).
+
+**Cause:** the Linux session has no MSVC toolchain, and `ring` refuses to build with GCC for the MSVC
+target.
+
+**Rule:** candidate: push a Windows-only change early, so CI's Windows leg runs while the rest is
+built, and say in the report that Windows code was checked only by CI.
+
+---
+
 ## 2026-12-14 `Processing` doesn't mean a Stop is running
 
 **Symptom:** "Beenden" in the tray right after Stop quit before the in-flight captures and the

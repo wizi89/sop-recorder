@@ -114,7 +114,7 @@ Wanted in two or more Reviews (2026-11-24 to 2026-11-28):
   [#125](https://github.com/wizi89/sop-recorder/pull/125#issuecomment-7205005929); "warm-up",
   "query", "cache", "checked"
   [#127](https://github.com/wizi89/sop-recorder/pull/127#issuecomment-7236269038); Limbo
-  [#128](https://github.com/wizi89/sop-recorder/pull/128#issuecomment-7239536385)).
+  [#128](https://github.com/wizi89/sop-recorder/pull/128#issuecomment-7239536385)). Wanted again 2026-12-06 to 2026-12-14: #144, #153, #158, #160, #191, #200, #204, #215, #216, #217, #219, #221.
 - Where webview input is validated: a path built from it is checked before it is joined, at the
   `#[tauri::command]` or deeper
   ([#111](https://github.com/wizi89/sop-recorder/pull/111#issuecomment-7176462817),
@@ -122,7 +122,50 @@ Wanted in two or more Reviews (2026-11-24 to 2026-11-28):
 - A unit test waits on background work with a bounded wait, never a wall-clock sleep, and a later
   background job cannot satisfy it
   ([#127](https://github.com/wizi89/sop-recorder/pull/127#issuecomment-7205243901),
-  [#127](https://github.com/wizi89/sop-recorder/pull/127#issuecomment-7236269038)).
+  [#127](https://github.com/wizi89/sop-recorder/pull/127#issuecomment-7236269038)). Wanted again 2026-12-06 to 2026-12-14: #144 (twice).
+
+Wanted in two or more Reviews (2026-12-06 to 2026-12-14):
+
+- User-visible text built in Rust (errors a command returns to the UI, toasts, the tray menu) goes
+  through `t()`/`de.ts`, or reaches the frontend as a stable code, never as prose the frontend matches.
+  F2 covers only frontend text
+  ([#159](https://github.com/wizi89/sop-recorder/pull/159#issuecomment-7655208301),
+  [#191](https://github.com/wizi89/sop-recorder/pull/191#issuecomment-7674780551),
+  [#194](https://github.com/wizi89/sop-recorder/pull/194#issuecomment-7677213990),
+  [#195](https://github.com/wizi89/sop-recorder/pull/195#issuecomment-7681746983),
+  [#200](https://github.com/wizi89/sop-recorder/pull/200#issuecomment-7682785464),
+  [#202](https://github.com/wizi89/sop-recorder/pull/202#issuecomment-7682925745),
+  [#205](https://github.com/wizi89/sop-recorder/pull/205#issuecomment-7684646107),
+  [#211](https://github.com/wizi89/sop-recorder/pull/211#issuecomment-7690894416),
+  [#217](https://github.com/wizi89/sop-recorder/pull/217#issuecomment-7692097798)).
+- An owner decision or a behaviour change that narrows or changes an accepted ADR, or a `GLOSSARY.md`
+  entry, is written into it in the same PR, before code relies on it
+  ([#205](https://github.com/wizi89/sop-recorder/pull/205#issuecomment-7684646107),
+  [#206](https://github.com/wizi89/sop-recorder/pull/206#issuecomment-7685014153),
+  [#206](https://github.com/wizi89/sop-recorder/pull/206#issuecomment-7686016960),
+  [#221](https://github.com/wizi89/sop-recorder/pull/221#issuecomment-7708760046)).
+- CHANGELOG lines: whether a change behind a hidden setting needs one, whether `### Removed` is allowed
+  under `[Unreleased]`, and that a line about behaviour that waits on a server change says so
+  ([#195](https://github.com/wizi89/sop-recorder/pull/195#issuecomment-7681746983),
+  [#202](https://github.com/wizi89/sop-recorder/pull/202#issuecomment-7682925745),
+  [#209](https://github.com/wizi89/sop-recorder/pull/209#issuecomment-7688221139),
+  [#199](https://github.com/wizi89/sop-recorder/pull/199#issuecomment-7682517682)).
+- Whether a slice PR writes `Closes #N` for its parent issue while later slices carry the rest
+  ([#153](https://github.com/wizi89/sop-recorder/pull/153#issuecomment-7650000570),
+  [#200](https://github.com/wizi89/sop-recorder/pull/200#issuecomment-7682785464)).
+- Event names shared between windows (`recordings:open`, `recordings:deleted`) are one exported
+  constant, with their payloads written down like the server contract
+  ([#205](https://github.com/wizi89/sop-recorder/pull/205#issuecomment-7684646107),
+  [#216](https://github.com/wizi89/sop-recorder/pull/216#issuecomment-7691192480),
+  [#216](https://github.com/wizi89/sop-recorder/pull/216#issuecomment-7693908119)).
+- A PR body's evidence, check list and pseudo-code are renewed after every rework merge
+  ([#199](https://github.com/wizi89/sop-recorder/pull/199#issuecomment-7693548202),
+  [#216](https://github.com/wizi89/sop-recorder/pull/216#issuecomment-7693908119),
+  [#216](https://github.com/wizi89/sop-recorder/pull/216#issuecomment-7695669653)).
+- The door path list follows the ADRs: `capture/unrecorded.rs` (ADR-0007), and code that deletes user
+  data automatically
+  ([#193](https://github.com/wizi89/sop-recorder/pull/193#issuecomment-7675815118),
+  [#206](https://github.com/wizi89/sop-recorder/pull/206#issuecomment-7685014153)).
 
 Wanted once:
 
@@ -132,11 +175,11 @@ Wanted once:
   (#54, the first also
   [#126](https://github.com/wizi89/sop-recorder/pull/126#issuecomment-7205272561)).
 - A doc comment width; `docs/PRIVACY.md` kept in step with `docs/ARCHITECTURE.md` (#63; the second
-  also [#127](https://github.com/wizi89/sop-recorder/pull/127#issuecomment-7205243901)).
+  also [#127](https://github.com/wizi89/sop-recorder/pull/127#issuecomment-7205243901)). Wanted again 2026-12-06 to 2026-12-14: the second, #201.
 - Colours come from theme tokens, not hex (#76,
-  [#105](https://github.com/wizi89/sop-recorder/pull/105#issuecomment-7143978607)).
+  [#105](https://github.com/wizi89/sop-recorder/pull/105#issuecomment-7143978607)). Wanted again 2026-12-06 to 2026-12-14: #160.
 - A test's name claims only what it asserts (#87,
-  [#127](https://github.com/wizi89/sop-recorder/pull/127#issuecomment-7205243901)).
+  [#127](https://github.com/wizi89/sop-recorder/pull/127#issuecomment-7205243901)). Wanted again 2026-12-06 to 2026-12-14: #215.
 - A unit test lives next to the function it covers; user-facing CHANGELOG lines do not name internal
   files (#92; the first also
   [#114](https://github.com/wizi89/sop-recorder/pull/114#issuecomment-7185727509)).
@@ -152,16 +195,70 @@ Wanted once:
   ([#114](https://github.com/wizi89/sop-recorder/pull/114#issuecomment-7185727509)).
 - How a `docs/server-contract.md` line looks for an endpoint that needs the bearer, and whether
   moving a function updates its `Source:` pointers in the same PR
-  ([#117](https://github.com/wizi89/sop-recorder/pull/117#issuecomment-7186752362)).
+  ([#117](https://github.com/wizi89/sop-recorder/pull/117#issuecomment-7186752362)). Wanted again 2026-12-06 to 2026-12-14: `Source:` pointers, #199.
 - A comment cites only references that resolve in the repo; a test's doc comment claims only what
-  holds now ([#121](https://github.com/wizi89/sop-recorder/pull/121#issuecomment-7188022757)).
+  holds now ([#121](https://github.com/wizi89/sop-recorder/pull/121#issuecomment-7188022757)). Wanted again 2026-12-06 to 2026-12-14: #153, #194.
 - R3 also covers Tauri's window `scale_factor()`/`outer_size()` paired with another monitor's
   `work_area()`; whether an owner-accepted behaviour change needs a `CHANGELOG.md` line
   ([#122](https://github.com/wizi89/sop-recorder/pull/122#issuecomment-7191563809)).
 - A privacy claim about server behaviour cites its source
-  ([#125](https://github.com/wizi89/sop-recorder/pull/125#issuecomment-7205005929)).
+  ([#125](https://github.com/wizi89/sop-recorder/pull/125#issuecomment-7205005929)). Wanted again 2026-12-06 to 2026-12-14: #153.
 - A function named as a query does not start background work; how an accepted ADR is amended in
   place; a bounded cache states the bound a rule depends on
-  ([#127](https://github.com/wizi89/sop-recorder/pull/127#issuecomment-7236269038)).
+  ([#127](https://github.com/wizi89/sop-recorder/pull/127#issuecomment-7236269038)). Wanted again 2026-12-06 to 2026-12-14: the ADR amendment, #144, #195.
 - The PR body footer: `.claude/skills/pr/SKILL.md` states no attribution rule
-  ([#128](https://github.com/wizi89/sop-recorder/pull/128#issuecomment-7239536385)).
+  ([#128](https://github.com/wizi89/sop-recorder/pull/128#issuecomment-7239536385)). Wanted again 2026-12-06 to 2026-12-14: #201.
+- When a candidate moves from "Wanted once" to "Wanted in two or more", and whether two comments on one
+  PR count as two Reviews; whether a FINDINGS Rule may send agents to a door path
+  ([#140](https://github.com/wizi89/sop-recorder/pull/140#issuecomment-7461327963)).
+- Code in another language embedded in shell (`node -e '...'`) lives in a checked `scripts/*.mjs`; one
+  exclusion list per script ([#142](https://github.com/wizi89/sop-recorder/pull/142#issuecomment-7464078294)).
+- Whether G9's qualified `_Avoid_` entries apply to CHANGELOG lines and PR titles
+  ([#145](https://github.com/wizi89/sop-recorder/pull/145#issuecomment-7495270678)).
+- Who removes in-flight notes ("Under way: ... (#147)") from `docs/server-contract.md`
+  ([#148](https://github.com/wizi89/sop-recorder/pull/148#issuecomment-7594983123)).
+- Where the focused-field masking rule is written down
+  ([#144](https://github.com/wizi89/sop-recorder/pull/144#issuecomment-7599203319)).
+- UI text uses one form of address (Du or Sie), one ellipsis (`…` or `...`), and one look for a disabled
+  control; a user-facing privacy sentence names exactly what is deleted and matches `docs/PRIVACY.md`
+  ([#153](https://github.com/wizi89/sop-recorder/pull/153#issuecomment-7650000570),
+  [#156](https://github.com/wizi89/sop-recorder/pull/156#issuecomment-7651866025)).
+- Background tasks that may refresh the session share one refresh; a `server-contract` GET probe tells
+  "route missing" from "auth checked before routing"
+  ([#158](https://github.com/wizi89/sop-recorder/pull/158#issuecomment-7652314028)).
+- C2 for web app pages the recorder opens, a C3 row for browser opens, and server-issued values in URLs
+  are encoded ([#159](https://github.com/wizi89/sop-recorder/pull/159#issuecomment-7655208301)).
+- A reader of a stored enum refuses an unknown value instead of defaulting
+  ([#191](https://github.com/wizi89/sop-recorder/pull/191#issuecomment-7674780551)).
+- A permanent deletion shows its failure to the user; a Tauri command's state guard is tested through
+  the guard, not only through its `_in` helper
+  ([#194](https://github.com/wizi89/sop-recorder/pull/194#issuecomment-7677213990)).
+- What a list does with a file it cannot read
+  ([#200](https://github.com/wizi89/sop-recorder/pull/200#issuecomment-7682399417)).
+- State derived from what is sent (the upload key) ends when anything it was derived from changes: a
+  review edit, a writer `Msg` that changes the payload, settings outside the recording file; a doc
+  comment uses a word in the same sense as the column or glossary term of that name (three rounds of
+  #199: [1](https://github.com/wizi89/sop-recorder/pull/199#issuecomment-7682517682),
+  [2](https://github.com/wizi89/sop-recorder/pull/199#issuecomment-7688206680),
+  [3](https://github.com/wizi89/sop-recorder/pull/199#issuecomment-7693548202)).
+- A shared safety function's error text fits every caller; a test that sets global state restores it;
+  every log site that formats a recording id has a scrubber test or a Semgrep rule (two rounds of #201:
+  [1](https://github.com/wizi89/sop-recorder/pull/201#issuecomment-7682917793),
+  [2](https://github.com/wizi89/sop-recorder/pull/201#issuecomment-7686919020)).
+- Where a predicate shared by several command modules lives; one refusal guard or one per
+  `#[tauri::command]`; a claim that an unshipped schema version may change is checked against the
+  release tags ([#202](https://github.com/wizi89/sop-recorder/pull/202#issuecomment-7683317805)).
+- A hook keeps its listener subscription stable when its callbacks change every render
+  ([#204](https://github.com/wizi89/sop-recorder/pull/204#issuecomment-7683872291)).
+- Icons and SVG paths are defined once
+  ([#205](https://github.com/wizi89/sop-recorder/pull/205#issuecomment-7684286721)).
+- An automatic deletion treats "cannot read whether a job runs" as keep; no boolean flag parameters
+  ([#206](https://github.com/wizi89/sop-recorder/pull/206#issuecomment-7686016960)).
+- A PR that removes a feature fixes the comments elsewhere that describe it; a merge of `main` cleans up
+  main's code written against a union the branch narrowed (two rounds of #209:
+  [1](https://github.com/wizi89/sop-recorder/pull/209#issuecomment-7688221139),
+  [2](https://github.com/wizi89/sop-recorder/pull/209#issuecomment-7691623074)).
+- A timeout that must outlast another module's is tied by code, not a comment; a production wait uses a
+  notify, a channel or the existing bounded-wait helper, not a new sleep poll (two rounds of #217:
+  [1](https://github.com/wizi89/sop-recorder/pull/217#issuecomment-7692859420),
+  [2](https://github.com/wizi89/sop-recorder/pull/217#issuecomment-7704952406)).
