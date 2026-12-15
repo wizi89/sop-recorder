@@ -135,6 +135,16 @@ echo "$out" | grep -qE '^Killed [0-9]+, survived [0-9]+' || fail "a test-only br
 mutated="$(node -e 'console.log(Object.keys(require(process.argv[1]).files).sort().join(" "))' "$tmp/reports/mutation/mutation.json")"
 [ "$mutated" = "src/lib/agegate.ts src/lib/badge.tsx src/lib/greet/index.ts src/lib/shout.ts" ] \
   || fail "a test-only branch mutated [$mutated], not the four imported modules"
+
+# A branch that changes one line lists only the survivors on that line: the
+# `>=` survivor on line 1 is counted but not listed when only line 3 changed.
+sed -i.bak 's/"child");$/"child"); \/\/ one-line change/' src/lib/agegate.ts && rm src/lib/agegate.ts.bak
+grep -qF "// one-line change" src/lib/agegate.ts || fail "the one-line change did not apply"
+git add -A && git commit -qm one-line
+out="$(bash scripts/mutation_diff.sh HEAD~1 report-line.md 2>&1)" || fail "mutation_diff.sh exited non-zero on a one-line change"
+echo "$out" | grep -qE '^Killed [0-9]+, survived [0-9]+.* 0 of the 1 survivors are on changed lines\.$' \
+  || fail "a one-line change did not report 0 of the 1 survivors on changed lines"
+echo "$out" | grep -qF 'src/lib/agegate.ts:1' && fail "a one-line change listed the survivor on an unchanged line"
 # The readiness gate reads these two lines.
 echo "mutation selftest: the weak tests let a mutant through in Rust and TypeScript, as expected"
 echo "mutation selftest: checked $((caught + missed)) Rust and $((killed + survived)) TypeScript mutants"

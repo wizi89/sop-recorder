@@ -9,7 +9,8 @@
 # Rust: cargo-mutants mutates only the lines the diff touches in src-tauri/src.
 # TypeScript: Stryker mutates the src/ files the branch added or changed, plus
 # the src/ modules each changed test file imports directly (relative imports,
-# one level; not packages, .json or helpers in src/test/).
+# one level; not packages, .json or helpers in src/test/). The report lists
+# only the survivors on lines the diff changed; its summary line counts all.
 #
 # Information, not a gate: a surviving mutant never fails this script. It
 # fails only when a tool cannot run. cargo-mutants runs in place, so commit
@@ -108,20 +109,37 @@ else
   status=0
   npx stryker run --mutate "$(printf '%s' "$ts_files" | paste -sd, -)" >"$work/stryker.log" 2>&1 || status=$?
   if [ "$status" -eq 0 ] && [ -f "$json" ]; then
-    node - "$json" >>"$report" <<'EOF'
+    node - "$json" "$base" >>"$report" <<'EOF'
+const { execFileSync } = require("node:child_process");
+const path = require("node:path");
 const report = JSON.parse(require("node:fs").readFileSync(process.argv[2], "utf8"));
+const rel = (f) => path.relative(process.cwd(), path.resolve(f)).split(path.sep).join("/");
+// The lines the branch added or changed, per file: only survivors there are listed.
+const changed = {};
+let lines;
+const diff = execFileSync("git", ["-c", "core.quotePath=false", "diff", "-U0", "--no-renames", "--src-prefix=a/", "--dst-prefix=b/", `${process.argv[3]}...HEAD`, "--", "src"], { encoding: "utf8", maxBuffer: 1 << 28 });
+for (const line of diff.split("\n")) {
+  if (line.startsWith("+++ ")) lines = changed[line.slice(6)] ??= new Set();
+  const hunk = /^@@ -\S+ \+(\d+)(?:,(\d+))? @@/.exec(line);
+  if (hunk) for (let i = 0; i < Number(hunk[2] ?? 1); i++) lines.add(Number(hunk[1]) + i);
+}
 const counts = {};
 const left = [];
+let all = 0;
 for (const [file, { mutants }] of Object.entries(report.files)) {
+  const touched = changed[rel(file)] ?? new Set();
   for (const m of mutants) {
     counts[m.status] = (counts[m.status] ?? 0) + 1;
     if (m.status === "Survived" || m.status === "NoCoverage") {
-      left.push(`- \`${file}:${m.location.start.line}\` ${m.mutatorName}${m.status === "NoCoverage" ? " (no test runs it)" : ""}: \`${(m.replacement ?? "").replace(/\s+/g, " ").slice(0, 80)}\``);
+      all++;
+      let onChange = false;
+      for (let l = m.location.start.line; l <= m.location.end.line; l++) onChange ||= touched.has(l);
+      if (onChange) left.push(`- \`${file}:${m.location.start.line}\` ${m.mutatorName}${m.status === "NoCoverage" ? " (no test runs it)" : ""}: \`${(m.replacement ?? "").replace(/\s+/g, " ").slice(0, 80)}\``);
     }
   }
 }
 const c = (k) => counts[k] ?? 0;
-console.log(`Killed ${c("Killed")}, survived ${c("Survived")}, no coverage ${c("NoCoverage")}, timeout ${c("Timeout")}.`);
+console.log(`Killed ${c("Killed")}, survived ${c("Survived")}, no coverage ${c("NoCoverage")}, timeout ${c("Timeout")}. ${left.length} of the ${all} survivors are on changed lines.`);
 if (left.length) {
   console.log();
   console.log(left.slice(0, 30).join("\n"));
