@@ -6,9 +6,9 @@
 # lives outside the repo and is skipped when the environment cache exists.
 #
 # Runs only where CLAUDE_CODE_REMOTE=true (cloud sessions; CI's Linux test
-# leg sets it to prove this script). Idempotent: installed packages and an
-# existing node_modules are skipped. Never fails the session: it reports what
-# failed and exits 0, and CI is still the hard gate.
+# leg sets it to prove this script). Idempotent: installed packages and a
+# node_modules built from the current lockfile are skipped. Never fails the
+# session: it reports what failed and exits 0, and CI is still the hard gate.
 
 [ "${CLAUDE_CODE_REMOTE:-}" = "true" ] || exit 0
 cd "${CLAUDE_PROJECT_DIR:-.}" || exit 0
@@ -40,10 +40,16 @@ NO_PROXY="$(printf '%s' "${NO_PROXY:-${no_proxy:-}}" | tr ',' '\n' \
   | grep -vE 'pypi\.org|pythonhosted\.org|npmjs\.org' | grep -v '^$' | paste -sd, -)"
 export NO_PROXY no_proxy="$NO_PROXY"
 
-if [ ! -d node_modules ]; then
-  npm ci --no-audit --no-fund >/tmp/cloud-setup-npm.log 2>&1 \
-    || failed="$failed npm-ci(see /tmp/cloud-setup-npm.log)"
+# npm's own node_modules/.package-lock.json drops the root and other platforms'
+# optional packages, so it never equals package-lock.json; compare a copy instead.
+if ! cmp -s package-lock.json node_modules/.cloud-setup-lock; then
+  if npm ci --no-audit --no-fund >/tmp/cloud-setup-npm.log 2>&1; then
+    cp package-lock.json node_modules/.cloud-setup-lock
+  else
+    failed="$failed npm-ci(see /tmp/cloud-setup-npm.log)"
+  fi
 fi
+npm ls --depth=0 >/dev/null 2>&1 || failed="$failed npm-deps(run npm ls --depth=0)"
 
 if [ -n "$failed" ]; then
   echo "cloud-setup: FAILED:$failed. cargo and npm checks may not run here; CI still does."
