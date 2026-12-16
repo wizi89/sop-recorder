@@ -6,11 +6,14 @@
 #   - cargo-deny with src-tauri/deny.toml: advisories, licences, sources, bans;
 #   - npm audit on the production dependencies, failing at high or critical.
 # Needs cargo-deny and npm on PATH, and network (advisory DB, npm registry).
+# Without cargo-deny (cloud sessions) it skips that gate, which CI runs; in CI
+# (CI set) a missing cargo-deny fails.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
+if command -v cargo-deny >/dev/null; then
 # cargo-deny fixture: smallvec 1.6.0 (RUSTSEC-2021-0003, a vulnerability) and a
 # GPL licence on the fixture crate itself.
 mkdir -p "$tmp/crate/src"
@@ -36,6 +39,11 @@ for want in RUSTSEC-2021-0003 GPL-3.0-only; do
   grep -q "$want" <<<"$out" || { echo "FAIL: cargo-deny no longer reports $want on its fixture"; exit 1; }
 done
 echo "cargo-deny fixture: red as expected (RUSTSEC-2021-0003, GPL-3.0-only rejected)"
+elif [ -n "${CI:-}" ]; then
+  echo "FAIL: cargo-deny missing in CI"; exit 1
+else
+  echo "cargo-deny not installed; CI runs this gate"
+fi
 
 # npm audit fixture: minimist 1.2.5 (critical prototype pollution) as a
 # production dependency.
@@ -60,7 +68,9 @@ if (cd "$tmp/npm" && npm audit --omit=dev --audit-level=high >/dev/null 2>&1); t
 fi
 echo "npm audit fixture: red as expected (minimist 1.2.5)"
 
-echo "--- cargo-deny on src-tauri/"
-(cd src-tauri && cargo deny --locked check)
+if command -v cargo-deny >/dev/null; then
+  echo "--- cargo-deny on src-tauri/"
+  (cd src-tauri && cargo deny --locked check)
+fi
 echo "--- npm audit, production dependencies, high or critical"
 npm audit --omit=dev --audit-level=high
