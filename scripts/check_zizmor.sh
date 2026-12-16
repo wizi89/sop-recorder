@@ -7,8 +7,15 @@
 # Needs zizmor on PATH (CI installs it from .github/zizmor-requirements.txt;
 # locally: uvx zizmor@<version in that file>). GH_TOKEN, when set, turns on
 # the online audits (impostor commits, known-vulnerable actions).
+# Without zizmor (cloud sessions) it skips, as CI runs it; in CI (CI set) a
+# missing zizmor fails.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+
+if ! command -v zizmor >/dev/null; then
+  [ -n "${CI:-}" ] && { echo "FAIL: zizmor missing in CI"; exit 1; }
+  echo "zizmor not installed; CI runs this gate"; exit 0
+fi
 
 fixture=scripts/zizmor_fixture/bad-release.yml
 if out=$(zizmor --offline --no-config --format plain "$fixture" 2>/dev/null); then
