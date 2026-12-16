@@ -357,8 +357,10 @@ runs.
 `429 Too Many Requests`, so the text holds `(429 Too Many Requests)`, never `(429)` or `(401)`.
 Both checks match `(429)` and `(401)`.
 
-**Rule:** match on the status code, not on its text; until that is fixed, a 429 fails at once and
-a 401 goes straight to the error.
+**Rule:** match on the status code, not on its text. Built in
+[#228](https://github.com/wizi89/sop-recorder/issues/228): `upload_multipart` returns a typed
+`UploadError` that carries the `StatusCode`; `is_retryable` and `upload_refreshing_once` decide on
+the code, and its `Display` keeps the text the person sees.
 
 ---
 

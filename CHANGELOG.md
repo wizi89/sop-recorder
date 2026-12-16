@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- When the server is busy, sending a recording no longer fails at once: the app waits and tries again. When your sign-in has run out during the send, the app renews it once and sends again before it asks you to sign in.
+
 ## [0.22.0] - 2026-12-14
 
 ### Added

@@ -198,10 +198,9 @@ async fn run_generation_inner(
     // their traffic away from production.
     let api_url = api_url(&app);
 
-    // Upload with retry.
-    // If the first attempt fails with 401 (token invalid despite refresh),
-    // refresh the token once more and retry.  This covers clock-skew,
-    // server-side revocation, and network-blip-during-refresh scenarios.
+    // Upload with retry. A 401 (token invalid despite the refresh above) gets
+    // one more token refresh and one more send: this covers clock skew,
+    // server-side revocation and a network blip during the refresh.
     let upload = upload::Upload {
         audio: &inputs.audio,
         screenshots: &inputs.screenshots,
@@ -214,52 +213,34 @@ async fn run_generation_inner(
         upload_key: &upload_key,
     };
     let accepted =
-        match upload::upload_with_retry(&access_token, api_url.as_deref(), 3, &upload).await {
-            Ok(resp) => resp,
-            Err(e) if e.contains("(401)") => {
-                log::warn!("Upload returned 401 -- attempting second token refresh");
-                let fresh_token = match net_auth::refresh_session(api_base).await {
-                    Ok(Some(auth)) => {
-                        let token = auth.access_token.clone();
-                        *session
-                            .access_token
-                            .lock()
-                            .unwrap_or_else(|e| e.into_inner()) = Some(auth.access_token);
-                        if let Some(email) = auth.email {
-                            *session.email.lock().unwrap_or_else(|e| e.into_inner()) = Some(email);
-                        }
-                        token
-                    }
-                    _ => {
-                        // Refresh permanently failed -- signal frontend to re-login
-                        *session
-                            .access_token
-                            .lock()
-                            .unwrap_or_else(|e| e.into_inner()) = None;
-                        let _ = app.emit("auth:session_expired", ());
-                        return Err("Sitzung abgelaufen. Bitte erneut anmelden.".into());
-                    }
-                };
-
-                // single retry -- if this also fails, give up
-                upload::upload_with_retry(&fresh_token, api_url.as_deref(), 1, &upload)
-                    .await
-                    .map_err(|e| {
-                        if e.contains("(401)") {
-                            // Even the fresh token was rejected -- force re-login
-                            *session
-                                .access_token
-                                .lock()
-                                .unwrap_or_else(|e| e.into_inner()) = None;
-                            let _ = app.emit("auth:session_expired", ());
-                            "Sitzung abgelaufen. Bitte erneut anmelden.".to_string()
-                        } else {
-                            e
-                        }
-                    })?
+        upload::upload_refreshing_once(&access_token, api_url.as_deref(), &upload, || async {
+            let Some(auth) = net_auth::refresh_session(api_base).await? else {
+                return Ok(None);
+            };
+            *session
+                .access_token
+                .lock()
+                .unwrap_or_else(|e| e.into_inner()) = Some(auth.access_token.clone());
+            if let Some(email) = auth.email {
+                *session.email.lock().unwrap_or_else(|e| e.into_inner()) = Some(email);
             }
-            Err(e) => return Err(e),
-        };
+            Ok(Some(auth.access_token))
+        })
+        .await
+        .map_err(|e| {
+            if e.is_unauthorized() {
+                // No session to refresh, or even the fresh token was rejected:
+                // signal the frontend to re-login.
+                *session
+                    .access_token
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner()) = None;
+                let _ = app.emit("auth:session_expired", ());
+                "Sitzung abgelaufen. Bitte erneut anmelden.".to_string()
+            } else {
+                e.to_string()
+            }
+        })?;
 
     let response = match accepted {
         upload::Accepted::HandedOff { job_id } => {
