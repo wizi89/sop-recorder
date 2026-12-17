@@ -2,7 +2,6 @@ use serde::Serialize;
 use std::sync::Mutex;
 use std::time::Duration;
 use tauri::State;
-use tauri_plugin_store::StoreExt;
 use tokio_util::sync::CancellationToken;
 
 use crate::network::auth as net_auth;
@@ -30,12 +29,7 @@ impl Default for SessionCache {
 }
 
 pub fn get_api_base(app: &tauri::AppHandle) -> &'static str {
-    let target = app.store("settings.json").ok().and_then(|store| {
-        store
-            .get("upload_target")
-            .and_then(|v| v.as_str().map(String::from))
-    });
-    net_auth::api_url_for_target(target.as_deref())
+    net_auth::api_url_for_target(crate::commands::settings::stored_upload_target(app))
 }
 
 /// A Bearer token for a request to the server: refreshed first so it is fresh,
@@ -414,12 +408,8 @@ impl ExchangeError {
 
 /// The same store lookup `get_api_base` does, for the web app's own URL.
 fn get_webapp_base(app: &tauri::AppHandle) -> String {
-    let target = app.store("settings.json").ok().and_then(|store| {
-        store
-            .get("upload_target")
-            .and_then(|v| v.as_str().map(String::from))
-    });
-    crate::config::webapp_url_for_target(target.as_deref()).to_string()
+    crate::config::webapp_url_for_target(crate::commands::settings::stored_upload_target(app))
+        .to_string()
 }
 
 /// Percent-encode a query parameter value. `url`'s own serializer is for whole

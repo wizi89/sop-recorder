@@ -223,10 +223,9 @@ pub async fn get_settings(app: tauri::AppHandle) -> Result<AppSettings, String> 
         .and_then(|v| v.as_bool())
         .unwrap_or(defaults.hide_from_screenshots);
 
-    let upload_target = store
-        .get("upload_target")
-        .and_then(|v| v.as_str().map(String::from))
-        .filter(|target| matches!(target.as_str(), "Local" | "Staging"));
+    let upload_target =
+        upload_target_from(|key| store.get(key), crate::config::LOCAL_TARGET_ALLOWED)
+            .map(String::from);
 
     let skip_pii_check = store
         .get("skip_pii_check")
@@ -287,14 +286,11 @@ pub async fn save_settings(app: tauri::AppHandle, settings: AppSettings) -> Resu
         serde_json::json!(settings.hide_from_screenshots),
     );
 
-    if let Some(target) = &settings.upload_target {
-        if matches!(target.as_str(), "Local" | "Staging") {
-            store.set("upload_target", serde_json::json!(target));
-        } else {
+    match crate::config::upload_target(settings.upload_target.as_deref()) {
+        Some(target) => store.set("upload_target", serde_json::json!(target)),
+        None => {
             store.delete("upload_target");
         }
-    } else {
-        store.delete("upload_target");
     }
 
     store.set("skip_pii_check", serde_json::json!(settings.skip_pii_check));
@@ -334,14 +330,26 @@ pub async fn save_settings(app: tauri::AppHandle, settings: AppSettings) -> Resu
     Ok(())
 }
 
+/// The user's `upload_target`, validated for this build. Every reader of the
+/// setting goes through here -- sign-in, refresh, generation, web links -- so
+/// a release build never routes to a `Local` a dev build left in the shared
+/// store (`config::LOCAL_TARGET_ALLOWED`).
+pub fn stored_upload_target(app: &tauri::AppHandle) -> Option<&'static str> {
+    let store = app.store(STORE_FILENAME).ok()?;
+    upload_target_from(|key| store.get(key), crate::config::LOCAL_TARGET_ALLOWED)
+}
+
+fn upload_target_from(
+    get: impl Fn(&str) -> Option<serde_json::Value>,
+    local_allowed: bool,
+) -> Option<&'static str> {
+    let raw = get("upload_target");
+    crate::config::validate_upload_target(raw.as_ref().and_then(|v| v.as_str()), local_allowed)
+}
+
 #[tauri::command]
 pub async fn get_webapp_url(app: tauri::AppHandle) -> Result<String, String> {
-    let target = app.store(STORE_FILENAME).ok().and_then(|store| {
-        store
-            .get("upload_target")
-            .and_then(|v| v.as_str().map(String::from))
-    });
-    Ok(crate::config::webapp_url_for_target(target.as_deref()).to_string())
+    Ok(crate::config::webapp_url_for_target(stored_upload_target(&app)).to_string())
 }
 
 /// Whether the installation has switched error reports off (design D1). The

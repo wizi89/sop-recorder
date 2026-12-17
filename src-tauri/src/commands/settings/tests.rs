@@ -225,3 +225,25 @@ fn a_save_payload_without_the_privacy_keys_carries_the_defaults() {
     assert_eq!(settings.capture_mode, "active_window");
     assert!(settings.mask_passwords);
 }
+
+/// A settings store a dev build left on `Local` (dev and installed builds
+/// share it) cannot make a release build pick localhost: the store reader
+/// drops it under the release policy, so sign-in, refresh and upload get no
+/// target, which is production (`network::auth` tests the URL mapping).
+#[test]
+fn a_store_holding_local_cannot_send_a_release_build_to_localhost() {
+    let store = |key: &str| (key == "upload_target").then(|| serde_json::json!("Local"));
+
+    assert_eq!(upload_target_from(store, false), None);
+
+    assert_eq!(upload_target_from(store, true), Some("Local"));
+}
+
+#[test]
+fn the_store_reader_keeps_staging_and_drops_unknown_values() {
+    let staging = |key: &str| (key == "upload_target").then(|| serde_json::json!("Staging"));
+    assert_eq!(upload_target_from(staging, false), Some("Staging"));
+    let junk = |key: &str| (key == "upload_target").then(|| serde_json::json!("http://evil"));
+    assert_eq!(upload_target_from(junk, true), None);
+    assert_eq!(upload_target_from(|_| None, true), None);
+}
