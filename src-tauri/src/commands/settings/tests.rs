@@ -237,6 +237,17 @@ fn a_store_holding_local_cannot_send_a_release_build_to_localhost() {
     assert_eq!(upload_target_from(store, false), None);
 
     assert_eq!(upload_target_from(store, true), Some("Local"));
+
+    // The policy `stored_upload_target` and `get_settings` pass in.
+    let expected = if cfg!(debug_assertions) {
+        Some("Local")
+    } else {
+        None
+    };
+    assert_eq!(
+        upload_target_from(store, crate::config::LOCAL_TARGET_ALLOWED),
+        expected
+    );
 }
 
 #[test]

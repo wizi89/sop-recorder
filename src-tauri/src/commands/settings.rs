@@ -195,7 +195,10 @@ pub fn publish_error_report_context(settings: &AppSettings) {
     ));
     crate::error_reports::set_context(crate::error_reports::ReportContext {
         settings: crate::error_reports::ReportSettings {
-            upload_target: settings.upload_target.clone(),
+            // Validated like every other reader: a report from a release
+            // build never names a `Local` the payload carried.
+            upload_target: crate::config::upload_target(settings.upload_target.as_deref())
+                .map(String::from),
             pipeline_version: settings.pipeline_version,
             generation_model: settings.generation_model.clone(),
             hide_from_screenshots: settings.hide_from_screenshots,

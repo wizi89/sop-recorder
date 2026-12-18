@@ -126,9 +126,17 @@ mod tests {
         assert_eq!(validate_upload_target(None, true), None);
     }
 
+    /// The shipped path, with this build's policy: under `cargo test` a
+    /// debug build keeps `Local`, under `--release` it is dropped.
     #[test]
-    fn local_is_allowed_only_in_debug_builds() {
-        assert_eq!(LOCAL_TARGET_ALLOWED, cfg!(debug_assertions));
+    fn the_shipped_validator_keeps_local_only_in_debug_builds() {
+        let expected = if cfg!(debug_assertions) {
+            Some("Local")
+        } else {
+            None
+        };
+        assert_eq!(upload_target(Some("Local")), expected);
+        assert_eq!(upload_target(Some("Staging")), Some("Staging"));
     }
 
     #[test]
