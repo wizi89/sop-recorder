@@ -64,10 +64,7 @@ pub async fn fetch_incomplete(
 
     let base_url = api_url.unwrap_or_else(|| auth::api_url_for_target(None));
     let url = format!("{}/generate/incomplete", base_url);
-    let client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(15))
-        .build()
-        .map_err(|e| format!("HTTP client error: {}", e))?;
+    let client = super::client::api_client(Some(Duration::from_secs(15)));
     let get = |token: String| {
         client
             .get(&url)
@@ -86,6 +83,7 @@ pub async fn fetch_incomplete(
             .await
             .map_err(|e| format!("incomplete jobs: {}", with_causes(&e)))?;
     }
+    super::client::update_required(response.status())?;
     if !response.status().is_success() {
         return Err(format!(
             "incomplete jobs: server returned {}",
@@ -128,10 +126,7 @@ async fn poll_with_backoff(
     let base_url = api_url.unwrap_or_else(|| super::auth::api_url_for_target(None));
     let url = format!("{}/generate/{}/result", base_url, job_id);
 
-    let client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(15))
-        .build()
-        .map_err(|e| JobError::Unfinished(format!("HTTP client error: {}", e)))?;
+    let client = super::client::api_client(Some(Duration::from_secs(15)));
 
     let mut token = initial_token.to_string();
     let mut last_error = String::from("no attempt was made");
@@ -173,6 +168,10 @@ async fn poll_with_backoff(
                 continue;
             }
         };
+
+        // An outdated recorder gets the same answer on every attempt. The job
+        // itself may still finish, so its result can be fetched after the update.
+        super::client::update_required(response.status()).map_err(JobError::Unfinished)?;
 
         // Token expired during polling -- refresh and retry this attempt
         if response.status().as_u16() == 401 {

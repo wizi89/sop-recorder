@@ -68,10 +68,7 @@ pub async fn submit_report(
     api_base: &str,
     access_token: &str,
 ) -> Result<String, SubmitError> {
-    let client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(15))
-        .build()
-        .map_err(|e| SubmitError::Failed(format!("HTTP client error: {}", e)))?;
+    let client = super::client::api_client(Some(Duration::from_secs(15)));
     let url = format!("{}/client-reports", api_base);
     let payload = body(report);
 
@@ -90,6 +87,7 @@ pub async fn submit_report(
             })?;
 
         let status = response.status();
+        super::client::update_required(status).map_err(SubmitError::Failed)?;
         if status.as_u16() == 401 && !refreshed {
             refreshed = true;
             match auth::refresh_session(api_base).await {

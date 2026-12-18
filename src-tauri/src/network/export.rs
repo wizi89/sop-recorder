@@ -50,10 +50,7 @@ where
     let base_url = api_url.unwrap_or_else(|| auth::api_url_for_target(None));
     let url = format!("{}{}", base_url.trim_end_matches('/'), pdf_url);
 
-    let client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(30))
-        .build()
-        .map_err(|e| format!("HTTP client error: {}", e))?;
+    let client = super::client::api_client(Some(Duration::from_secs(30)));
     let get = |token: &str| {
         client
             .get(&url)
@@ -74,6 +71,7 @@ where
     }
 
     let status = response.status();
+    super::client::update_required(status)?;
     if status.as_u16() == 404 {
         return Ok(PdfOutcome::NotFound);
     }

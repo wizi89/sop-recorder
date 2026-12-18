@@ -45,7 +45,7 @@ pub async fn fetch_quota(access_token: &str, api_url: Option<&str>) -> Result<Qu
     let base_url = api_url.unwrap_or_else(|| super::auth::api_url_for_target(None));
     let url = format!("{}/quota", base_url);
 
-    let client = reqwest::Client::new();
+    let client = super::client::api_client(None);
     let response = client
         .get(&url)
         .header("Authorization", format!("Bearer {}", access_token))
@@ -53,6 +53,7 @@ pub async fn fetch_quota(access_token: &str, api_url: Option<&str>) -> Result<Qu
         .await
         .map_err(|e| format!("Quota fetch failed: {}", e))?;
 
+    super::client::update_required(response.status())?;
     if !response.status().is_success() {
         return Err(format!("Quota fetch returned HTTP {}", response.status()));
     }

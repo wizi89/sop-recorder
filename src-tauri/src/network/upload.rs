@@ -69,10 +69,7 @@ pub async fn upload_multipart(
     let base_url = api_url.unwrap_or_else(|| super::auth::api_url_for_target(None));
     let url = format!("{}/generate", base_url);
 
-    let client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(UPLOAD_TIMEOUT_SECS))
-        .build()
-        .map_err(|e| format!("HTTP client error: {}", e))?;
+    let client = super::client::api_client(Some(Duration::from_secs(UPLOAD_TIMEOUT_SECS)));
 
     let mut form = multipart::Form::new();
 
@@ -151,6 +148,10 @@ pub async fn upload_multipart(
         status.canonical_reason().unwrap_or("")
     );
 
+    if let Err(text) = super::client::update_required(status) {
+        // A 4xx: upload_with_retry does not repeat it.
+        return Err(UploadError::Status { code: status, text });
+    }
     if !status.is_success() {
         let body = response.text().await.unwrap_or_default();
         log::error!("Upload failed: {} - {}", status, body);
