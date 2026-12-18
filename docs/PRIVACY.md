@@ -107,6 +107,10 @@ Beim Erstellen (und nur dann) werden an den CogniClone-Server gesendet:
   Server eine schon angenommene Aufnahme nicht ein zweites Mal verarbeitet. Sie verrät nichts über
   Sie oder die Aufnahme.
 
+Jede Anfrage an den Server nennt außerdem die Version des Recorders, damit der Server einen
+veralteten Recorder zum Aktualisieren auffordern kann. Sie verrät nichts über Sie oder Ihren
+Rechner.
+
 Während der Aufnahme wird nichts gesendet. Was sonst gesendet wird, etwa ein Fehlerbericht nur
 nach Ihrer Zustimmung, steht in [ARCHITECTURE.md](./ARCHITECTURE.md#what-leaves-the-machine).
 

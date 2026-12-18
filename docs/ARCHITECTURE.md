@@ -60,6 +60,10 @@ Browser sign-in with PKCE: a loopback listener on `127.0.0.1:<random port>`, the
 | Error report, only with consent | Scrubbed log tail (emails, secrets, paths, guide titles in folder names and recording ids removed), a subset of settings | `/client-reports` |
 | Update check | Nothing personal | GitHub Releases `latest.json` |
 
+Every request to the API above also carries the recorder version, as `X-Recorder-Version: <version>`
+and `User-Agent: CogniClone-Recorder/<version>` (`network/client.rs`), and nothing else about the
+machine or the user. "Nothing but the session token" means: and that version.
+
 Not captured: typed text (only the Return key is detected), UI element names, other mouse buttons, scrolling, and any click or Return in an unrecorded window (an app with more rights than the recorder, an installer, the security prompt); the review screen shows where (kept in the recording file, app names only, never uploaded). Nothing is sent while recording.
 
 On Windows, screenshots show the active window by default, and password fields that UI Automation reports (`IsPassword`) are blacked out before the PNG is encoded. Windows of other apps drawn over the area (notifications, the notification center, quick settings, always-on-top windows, other processes' context menus, taskbar previews) are blacked out where they overlap it; click-through overlays and the window the click lands on stay visible. A field a "show password" toggle has switched to plain text is not a password field to UI Automation and is not masked. Not done on the client today: blurring, and any masking on macOS (there, screenshots show the whole clicked monitor). The server checks for personal data and can refuse to generate; that check can be switched off in Settings.
