@@ -19,13 +19,6 @@ unmaintained = "workspace"
 yanked = "deny"
 unused-ignored-advisory = "deny"
 ignore = [
-  # quick-xml 0.30 is a build-dependency of xcb (X11 protocol bindings, via
-  # xcap) on Linux only. It parses the XCB protocol XML shipped inside the
-  # xcb crate at build time; no input the app sees reaches it, and Linux is
-  # not shipped. xcb 1.7.0 pins ^0.30; leaves with an xcap bump, which needs
-  # the owner's capture check.
-  { id = "RUSTSEC-2026-0194", reason = "Linux-only build-dependency of xcb; parses the crate's own protocol XML at build time, no runtime input" },
-  { id = "RUSTSEC-2026-0195", reason = "Linux-only build-dependency of xcb; parses the crate's own protocol XML at build time, no runtime input" },
   # glib 0.18 comes with gtk 0.18 through tauri/muda/wry on Linux only (the
   # GTK backend). The unsound iterator (VariantStrIter) is not called by our
   # code, and Linux is not shipped. Leaves with the tauri bump that drops gtk3.

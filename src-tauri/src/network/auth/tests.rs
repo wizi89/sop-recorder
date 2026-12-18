@@ -21,6 +21,14 @@ fn api_url_local_target_returns_dev() {
     assert_eq!(api_url_default(Some("Local")), config::API_URL_DEV);
 }
 
+/// The resolver sign-in, refresh and generation share: under the release
+/// policy a persisted `Local` resolves to production.
+#[test]
+fn release_policy_resolves_persisted_local_to_prod() {
+    let target = config::validate_upload_target(Some("Local"), false);
+    assert_eq!(api_url_default(target), config::API_URL_PROD);
+}
+
 #[test]
 fn api_url_staging_target_returns_staging() {
     assert_eq!(api_url_default(Some("Staging")), config::API_URL_STAGING);

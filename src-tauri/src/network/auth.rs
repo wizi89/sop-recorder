@@ -56,11 +56,13 @@ fn api_url_default(upload_target: Option<&str>) -> &'static str {
     }
 }
 
+/// The API for a persisted `upload_target`, through the one validator
+/// (`config::upload_target`): a release build never resolves `Local`.
 pub fn api_url_for_target(upload_target: Option<&str>) -> &'static str {
     if let Some(url) = crate::runtime_config::runtime().api_url.as_deref() {
         return url;
     }
-    api_url_default(upload_target)
+    api_url_default(config::upload_target(upload_target))
 }
 
 #[derive(Debug, Deserialize)]

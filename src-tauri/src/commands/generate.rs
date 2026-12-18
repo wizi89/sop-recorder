@@ -67,23 +67,20 @@ pub async fn run_generation(
     result
 }
 
-/// The user's `upload_target` setting, if any.
-fn upload_target(app: &tauri::AppHandle) -> Option<String> {
-    app.store("settings.json").ok().and_then(|store| {
-        store
-            .get("upload_target")
-            .and_then(|v| v.as_str().map(String::from))
-    })
+/// The user's `upload_target` setting, validated for this build: the same
+/// resolver sign-in and refresh use, so a release build never uploads to `Local`.
+fn upload_target(app: &tauri::AppHandle) -> Option<&'static str> {
+    super::settings::stored_upload_target(app)
 }
 
 /// The API the user's `upload_target` setting names, if any.
 fn api_url(app: &tauri::AppHandle) -> Option<String> {
-    upload_target(app).map(|target| net_auth::api_url_for_target(Some(&target)).to_string())
+    upload_target(app).map(|target| net_auth::api_url_for_target(Some(target)).to_string())
 }
 
 /// The web app of the same environment, for the link in a notification.
 fn web_base(app: &tauri::AppHandle) -> &'static str {
-    crate::config::webapp_url_for_target(upload_target(app).as_deref())
+    crate::config::webapp_url_for_target(upload_target(app))
 }
 
 async fn run_generation_inner(
@@ -192,10 +189,10 @@ async fn run_generation_inner(
     // pipeline_version / model / upload-target controls unless allowlisted.
     let pipeline_id = super::pipelines::selected_pipeline_id(&app);
 
-    // Honor upload_target unconditionally. The Settings UI only exposes
+    // Honor the validated upload_target. The Settings UI only exposes
     // the dropdown to orgs in ADVANCED_SETTINGS_ORGS (server-driven via
     // features.advanced_settings), so end users can't accidentally route
-    // their traffic away from production.
+    // their traffic away from production; a release build drops `Local`.
     let api_url = api_url(&app);
 
     // Upload with retry. A 401 (token invalid despite the refresh above) gets
