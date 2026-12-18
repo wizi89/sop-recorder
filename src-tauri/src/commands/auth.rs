@@ -216,7 +216,7 @@ pub async fn login_via_browser(
     // endpoint the browser would only find a 404 page and the attempt would
     // run into its timeout. See `probe_exchange`.
     if let Err(e) = net_auth::probe_exchange(api_base).await {
-        log::info!("Browser sign-in: server does not support it");
+        log::info!("Browser sign-in: refused before it started: {e}");
         return Err(e);
     }
 

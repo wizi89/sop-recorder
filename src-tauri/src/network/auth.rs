@@ -343,9 +343,10 @@ pub const PROBE_TIMEOUT_SECS: u64 = 5;
 ///
 /// An empty body is safe to send: there is no code to consume, and a server
 /// that has the endpoint refuses it with a JSON `invalid_code`. Only a
-/// definite "not there" is reported. A network failure or timeout returns
-/// `Ok` and the attempt goes ahead as it did before, because nothing about
-/// the probe failing says which way the exchange will go.
+/// definite "not there", or a 426 (`client::UPDATE_REQUIRED`), is reported.
+/// A network failure or timeout returns `Ok` and the attempt goes ahead as it
+/// did before, because nothing about the probe failing says which way the
+/// exchange will go.
 pub async fn probe_exchange(api_base: &str) -> Result<(), String> {
     probe_exchange_within(api_base, std::time::Duration::from_secs(PROBE_TIMEOUT_SECS)).await
 }

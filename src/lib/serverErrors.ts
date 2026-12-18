@@ -71,6 +71,12 @@ const EXPECTED_OUTCOMES: ReadonlyArray<{
     id: "no_active_recording",
     matches: (m) => m.includes("Keine aktive Aufnahme"),
   },
+  // The server refused this recorder as too old (HTTP 426,
+  // network/client.rs). The fix is the update, not a report.
+  {
+    id: "update_required",
+    matches: (m) => m.includes("Bitte aktualisiere den Recorder"),
+  },
   // The user closed a dialog. Their decision, not a failure.
   {
     id: "cancelled",

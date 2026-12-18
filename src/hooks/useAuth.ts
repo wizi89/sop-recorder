@@ -10,7 +10,7 @@ import {
 } from "../lib/tauri";
 import { t } from "../i18n";
 import { safeUnlisten } from "../lib/safeUnlisten";
-import { isReportable } from "../lib/serverErrors";
+import { expectedOutcome, isReportable } from "../lib/serverErrors";
 
 interface AuthState {
   loggedIn: boolean;
@@ -140,6 +140,9 @@ export function useAuth() {
                   },
             );
             retry = setTimeout(restore, RESTORE_RETRY_MS);
+          } else if (expectedOutcome(String(e)) === "update_required") {
+            // Retrying cannot help an outdated recorder; the update does.
+            setState((s) => ({ ...s, loading: false, error: String(e) }));
           } else {
             setState((s) => ({ ...s, loading: false }));
           }

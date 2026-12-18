@@ -44,6 +44,14 @@ describe("which failures are reportable (design D6)", () => {
     );
   });
 
+  it("a recorder the server calls too old produces no report", () => {
+    expect(
+      expectedOutcome(
+        "Bitte aktualisiere den Recorder auf die neueste Version.",
+      ),
+    ).toBe("update_required");
+  });
+
   it("a cancelled dialog produces no report", () => {
     expect(expectedOutcome("Vorgang vom Benutzer abgebrochen")).toBe(
       "cancelled",
