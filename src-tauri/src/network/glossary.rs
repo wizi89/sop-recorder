@@ -28,13 +28,14 @@ pub async fn fetch_glossary(
     let base_url = api_url.unwrap_or_else(|| super::auth::api_url_for_target(None));
     let url = format!("{}/org/glossary", base_url);
 
-    let response = reqwest::Client::new()
+    let response = super::client::api_client(None)
         .get(&url)
         .header("Authorization", format!("Bearer {}", access_token))
         .send()
         .await
         .map_err(|e| format!("Glossary fetch failed: {}", e))?;
 
+    super::client::update_required(response.status())?;
     if response.status() == reqwest::StatusCode::NOT_FOUND {
         return Ok(None);
     }
@@ -61,6 +62,15 @@ mod tests {
     /// A server that answers one request with `status` and `body`, after
     /// checking it was the glossary request with the Bearer token.
     fn serve_once(status: u16, body: &'static str) -> String {
+        serve_once_head(status, body).0
+    }
+
+    /// `serve_once`, plus the request head it received.
+    fn serve_once_head(
+        status: u16,
+        body: &'static str,
+    ) -> (String, std::sync::mpsc::Receiver<String>) {
+        let (sender, receiver) = std::sync::mpsc::channel();
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let addr = listener.local_addr().unwrap();
         std::thread::spawn(move || {
@@ -83,8 +93,9 @@ mod tests {
             );
             stream.write_all(response.as_bytes()).unwrap();
             stream.flush().unwrap();
+            let _ = sender.send(head);
         });
-        format!("http://{}", addr)
+        (format!("http://{}", addr), receiver)
     }
 
     async fn fetch(url: &str) -> Result<Option<OrgGlossary>, String> {
@@ -104,6 +115,34 @@ mod tests {
         let terms: Vec<_> = glossary.terms.iter().map(|t| t.term.as_str()).collect();
         assert_eq!(terms, ["DeFi", "Muster Portal"]);
         assert_eq!(glossary.terms[0].id, "a1");
+    }
+
+    #[tokio::test]
+    async fn the_request_carries_the_recorder_version() {
+        let (url, head) = serve_once_head(200, r#"{"terms":[]}"#);
+
+        fetch(&url).await.unwrap();
+
+        let head = head.recv().unwrap().to_lowercase();
+        let expected = format!("x-recorder-version: {}\r\n", env!("CARGO_PKG_VERSION"));
+        assert!(head.contains(&expected), "{head}");
+        let agent = format!(
+            "user-agent: cogniclone-recorder/{}\r\n",
+            env!("CARGO_PKG_VERSION")
+        );
+        assert!(head.contains(&agent), "{head}");
+    }
+
+    #[tokio::test]
+    async fn a_426_asks_for_an_update() {
+        let url = serve_once(426, r#"{"detail":"Upgrade Required"}"#);
+
+        let error = fetch(&url).await.expect_err("426 is a refusal");
+
+        assert_eq!(
+            error,
+            "Bitte aktualisiere den Recorder auf die neueste Version."
+        );
     }
 
     #[tokio::test]

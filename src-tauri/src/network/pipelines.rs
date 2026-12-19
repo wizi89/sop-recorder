@@ -28,13 +28,14 @@ pub async fn fetch_pipelines(
     let base_url = api_url.unwrap_or_else(|| super::auth::api_url_for_target(None));
     let url = format!("{}/pipelines", base_url);
 
-    let response = reqwest::Client::new()
+    let response = super::client::api_client(None)
         .get(&url)
         .header("Authorization", format!("Bearer {}", access_token))
         .send()
         .await
         .map_err(|e| format!("Pipeline fetch failed: {}", e))?;
 
+    super::client::update_required(response.status())?;
     if !response.status().is_success() {
         return Err(format!(
             "Pipeline fetch returned HTTP {}",

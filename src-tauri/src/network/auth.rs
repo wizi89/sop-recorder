@@ -81,7 +81,7 @@ pub struct AuthSession {
 
 /// Sign in with email/password via the FastAPI server's /auth/signin endpoint.
 pub async fn sign_in(email: &str, password: &str, api_base: &str) -> Result<AuthSession, String> {
-    let client = reqwest::Client::new();
+    let client = super::client::api_client(None);
     let url = format!("{}/auth/signin", api_base);
 
     let res = client
@@ -95,6 +95,7 @@ pub async fn sign_in(email: &str, password: &str, api_base: &str) -> Result<Auth
         .await
         .map_err(|e| format!("Connection failed: {}", e))?;
 
+    super::client::update_required(res.status())?;
     let data: SignInResponse = res.json().await.map_err(|e| e.to_string())?;
 
     let access_token = data.access_token.ok_or_else(|| {
@@ -278,10 +279,7 @@ async fn complete_within(
     api_base: &str,
     timeout: std::time::Duration,
 ) -> Result<Tokens, String> {
-    let client = reqwest::Client::builder()
-        .timeout(timeout)
-        .build()
-        .map_err(|e| e.to_string())?;
+    let client = super::client::api_client(Some(timeout));
 
     let res = client
         .post(format!("{}/auth/desktop/exchange", api_base))
@@ -298,6 +296,7 @@ async fn complete_within(
         })?;
 
     let status = res.status();
+    super::client::update_required(status)?;
     let body = res.text().await.map_err(|e| e.to_string())?;
     if lacks_exchange(status, &body) {
         return Err(UNSUPPORTED_SERVER.to_string());
@@ -344,18 +343,16 @@ pub const PROBE_TIMEOUT_SECS: u64 = 5;
 ///
 /// An empty body is safe to send: there is no code to consume, and a server
 /// that has the endpoint refuses it with a JSON `invalid_code`. Only a
-/// definite "not there" is reported. A network failure or timeout returns
-/// `Ok` and the attempt goes ahead as it did before, because nothing about
-/// the probe failing says which way the exchange will go.
+/// definite "not there", or a 426 (`client::UPDATE_REQUIRED`), is reported.
+/// A network failure or timeout returns `Ok` and the attempt goes ahead as it
+/// did before, because nothing about the probe failing says which way the
+/// exchange will go.
 pub async fn probe_exchange(api_base: &str) -> Result<(), String> {
     probe_exchange_within(api_base, std::time::Duration::from_secs(PROBE_TIMEOUT_SECS)).await
 }
 
 async fn probe_exchange_within(api_base: &str, timeout: std::time::Duration) -> Result<(), String> {
-    let Ok(client) = reqwest::Client::builder().timeout(timeout).build() else {
-        return Ok(());
-    };
-    let res = client
+    let res = super::client::api_client(Some(timeout))
         .post(format!("{}/auth/desktop/exchange", api_base))
         .header("Content-Type", "application/json")
         .body("{}")
@@ -365,6 +362,7 @@ async fn probe_exchange_within(api_base: &str, timeout: std::time::Duration) -> 
         return Ok(());
     };
     let status = res.status();
+    super::client::update_required(status)?;
     let Ok(body) = res.text().await else {
         return Ok(());
     };
@@ -406,7 +404,7 @@ pub async fn refresh_session(api_base: &str) -> Result<Option<AuthSession>, Stri
         None => return Ok(None),
     };
 
-    let client = reqwest::Client::new();
+    let client = super::client::api_client(None);
     let url = format!("{}/auth/refresh", api_base);
 
     let res = client
@@ -417,6 +415,7 @@ pub async fn refresh_session(api_base: &str) -> Result<Option<AuthSession>, Stri
         .await
         .map_err(|e| format!("Refresh failed: {}", e))?;
 
+    super::client::update_required(res.status())?;
     let status = res.status().as_u16();
     if token_rejected(status) {
         let _ = keyring_clear("refresh-token");

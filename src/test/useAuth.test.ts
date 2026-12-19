@@ -86,6 +86,26 @@ describe("useAuth", () => {
     }
   });
 
+  it("asks for an update when the server refuses the restore as too old", async () => {
+    vi.useFakeTimers();
+    try {
+      mockInvoke.mockRejectedValueOnce(
+        "Bitte aktualisiere den Recorder auf die neueste Version.",
+      );
+      const { result } = renderHook(() => useAuth());
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(RESTORE_RETRY_MS * 3);
+      });
+      expect(mockInvoke).toHaveBeenCalledTimes(1);
+      expect(result.current.loading).toBe(false);
+      expect(result.current.error).toBe(
+        "Bitte aktualisiere den Recorder auf die neueste Version.",
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("sets loggedIn true on successful login", async () => {
     mockInvoke
       .mockResolvedValueOnce({ logged_in: false, email: null }) // refresh on mount

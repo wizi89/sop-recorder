@@ -1,4 +1,5 @@
 pub mod auth;
+pub mod client;
 pub mod export;
 pub mod glossary;
 // The deep-link swap point: this module is deleted when the cogniclone:// URL

@@ -96,6 +96,7 @@ describe("userErrorText", () => {
     "Kein Ergebnis vom Server erhalten.",
     "Dein Konto fehlt.",
     "Deine Aufnahme konnte nicht verarbeitet werden.",
+    "Bitte aktualisiere den Recorder auf die neueste Version.",
   ])("passes German text through unchanged: %s", (raw) => {
     expect(userErrorText(raw)).toBe(raw);
   });

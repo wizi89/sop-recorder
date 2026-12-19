@@ -19,6 +19,11 @@ config `api_url` overrides the API base.
 
 - JSON requests send `Content-Type: application/json`.
 - "Bearer" means `Authorization: Bearer <access_token>`.
+- Every API request sends `X-Recorder-Version: <app version>` and
+  `User-Agent: CogniClone-Recorder/<app version>` (`src-tauri/src/network/client.rs`), and nothing
+  else that identifies the machine or the user. The updater's requests are not API requests.
+- HTTP 426 from any endpoint means the recorder is too old; the client shows "Bitte aktualisiere den
+  Recorder auf die neueste Version." where that call's error is shown, and does not retry.
 - Refusals the server authors carry `{"error": <code>, "message": <German text>}`; the client shows
   `message` when present.
 
