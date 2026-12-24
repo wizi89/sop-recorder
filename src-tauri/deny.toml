@@ -23,6 +23,10 @@ ignore = [
   # GTK backend). The unsound iterator (VariantStrIter) is not called by our
   # code, and Linux is not shipped. Leaves with the tauri bump that drops gtk3.
   { id = "RUSTSEC-2024-0429", reason = "Linux-only via tauri's GTK backend; VariantStrIter is not used by this app; Linux is not shipped" },
+  # tao 0.35 comes through tauri 2.11. The null pointer dereference is in its
+  # X11 code (Linux and the BSDs only); we ship Windows and macOS. Fixed in
+  # tao 0.37.2, which needs tauri 2.12. Remove this entry with that update.
+  { id = "RUSTSEC-2026-0717", reason = "Linux/BSD-only (X11 display handle in tao); Linux is not shipped; the fix needs the tauri 2.12 update, a separate change" },
   # chrono is a direct dependency (timestamps on recordings, jobs and error reports).
   # The advisory is unmaintained status, no vulnerability; there is no
   # drop-in successor yet, and replacing it is its own change.
