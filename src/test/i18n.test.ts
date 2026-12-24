@@ -71,9 +71,7 @@ describe("i18n", () => {
       "pii.confirm_title",
       "pii.confirm_intro",
       "pii.confirm_explain",
-      "pii.confirm_bullet_1",
-      "pii.confirm_bullet_2",
-      "pii.confirm_bullet_3",
+      "pii.confirm_limits",
       "pii.confirm_responsibility",
       "pii.confirm_scope",
       "pii.confirm_accept",
@@ -93,6 +91,19 @@ describe("i18n", () => {
       expect(de).toHaveProperty(key);
       expect((de as Record<string, string>)[key]).toBeTruthy();
     }
+  });
+
+  it("promises only what the server does", () => {
+    // The audio goes, the screenshots and the transcript stay.
+    const notice = t("review.upload_notice");
+    expect(notice).toContain("Der Ton wird nach der Verarbeitung");
+    expect(notice).toContain("Screenshots und Transkript bleiben");
+    // Names, addresses, passwords and confidential content are not detected.
+    expect(t("pii.confirm_explain")).not.toMatch(
+      /Namen|Anschrift|Passw|vertraulich|sensibl|Telefon/,
+    );
+    for (const kind of ["Namen", "Anschriften", "Passwörter", "vertrauliche"])
+      expect(t("pii.confirm_limits")).toContain(kind);
   });
 
   it("uses proper German umlauts (not ASCII substitutes)", () => {

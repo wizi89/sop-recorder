@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The review screen now says what stays on the server: the audio is deleted after processing, while screenshots and transcript are kept encrypted until you delete the guide.
+- The question before switching off the personal data check now names what the check searches for, and says that it does not detect names, postal addresses, passwords or confidential content, and phone numbers only rarely. It also says that the setting applies to this PC, not to your account.
+
 ### Fixed
 
 - When the server is busy, sending a recording no longer fails at once: the app waits and tries again. When your sign-in has run out during the send, the app renews it once and sends again before it asks you to sign in.

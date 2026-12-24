@@ -50,13 +50,16 @@ Bedienelementen, andere Maustasten und das Scrollen.
     Schwärzen von Passwortfeldern), und Schritte ohne Aufzeichnung, wie sie aufgenommen wurden
     (Aufnahmen älterer Versionen).
   - „Erstellen“ geht erst, wenn „Ich habe die markierten Schritte geprüft“ angehakt ist.
-- **Personenbezogene Daten auf dem Server:** Transkript und Bildschirmtext werden dort geprüft.
-  Der Server kann die Erstellung dann ablehnen. Diese Prüfung lässt sich in den Einstellungen
-  abschalten.
+- **Bestimmte Daten auf dem Server:** Bevor die KI die Anleitung schreibt, werden Transkript und
+  Bildschirmtext nach E-Mail-Adressen, IBANs, IP-Adressen, Steuer-IDs sowie Kreditkarten-,
+  Sozialversicherungs- und Personalausweisnummern durchsucht. Bei einem Fund wird keine Anleitung
+  erstellt. Die Prüfung findet nicht alles. Namen, Anschriften, Passwörter und vertrauliche Inhalte
+  erkennt sie nicht, Telefonnummern nur selten. Sie lässt sich in den Einstellungen abschalten.
 
 **Nicht geprüft:**
 
-- **Der Inhalt des Tons:** Was Sie sagen, wird gesendet.
+- **Der Inhalt des Tons auf Ihrem PC:** Was Sie sagen, wird gesendet und erst auf dem Server als
+  Transkript durchsucht.
 - **Alles andere, was im aufgenommenen Fenster sichtbar ist:** Namen, E-Mail-Adressen, Kunden-
   oder Kontodaten und Text in gewöhnlichen Eingabefeldern bleiben sichtbar, solange Sie sie
   nicht selbst schwärzen.
@@ -119,7 +122,7 @@ nach Ihrer Zustimmung, steht in [ARCHITECTURE.md](./ARCHITECTURE.md#what-leaves-
 - **Die hochgeladene Aufnahme** (Ton und Screenshots, wie gesendet) wartet dort verschlüsselt,
   bis die Anleitung erstellt ist oder die Erstellung endgültig fehlschlägt, und wird dann
   gelöscht, spätestens nach 24 Stunden.
-- **Screenshots, Transkripte und Anleitungen** bleiben dort gespeichert,
+- **Screenshots, Transkripte und Anleitungen** bleiben dort verschlüsselt gespeichert,
   bis Sie die Anleitung löschen.
 - **Inhalte der KI-Aufrufe** (was an die KI-Dienste geht und von dort zurückkommt) werden nicht
   gespeichert, außer Ihr Unternehmen hat das eingeschaltet.
