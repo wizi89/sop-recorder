@@ -99,6 +99,11 @@ describe("i18n", () => {
     expect(notice).toContain("Der Ton wird nach der Verarbeitung");
     expect(notice).toContain("Screenshots und Transkript bleiben");
     expect(notice).toContain("aus Sicherungskopien erst später");
+    expect(t("settings.privacy_retention")).toContain(
+      "bis Sie die Anleitung löschen. In Sicherungskopien bleiben sie noch eine Zeit lang erhalten.",
+    );
+    // Without a word such as "Steuer-ID" before it, such a number is not found.
+    expect(t("pii.confirm_explain")).toContain("„Steuer-ID“ davor steht");
     // Names, addresses, passwords and confidential content are not detected.
     expect(t("pii.confirm_explain")).not.toMatch(
       /Namen|Anschrift|Passw|vertraulich|sensibl|Telefon/,

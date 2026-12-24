@@ -183,7 +183,7 @@ const de = {
   "pii.confirm_intro":
     "Du bist dabei, die automatische Sicherheitsprüfung zu deaktivieren.",
   "pii.confirm_explain":
-    "Bevor die KI die Anleitung schreibt, sucht CogniClone nach E-Mail-Adressen, IBANs, IP-Adressen, Steuer-IDs sowie Kreditkarten-, Sozialversicherungs- und Personalausweisnummern. Die Prüfung findet nicht alles, manche Nummern nur mit einem passenden Wort davor. Ohne sie geht die Aufnahme ungeprüft an die KI.",
+    "Bevor die KI die Anleitung schreibt, sucht CogniClone nach E-Mail-Adressen, IBANs, IP-Adressen, Steuer-IDs sowie Kreditkarten-, Sozialversicherungs- und Personalausweisnummern. Die Prüfung findet nicht alles. Manche Nummern erkennt sie nur, wenn zum Beispiel „Steuer-ID“ davor steht. Ohne die Prüfung geht die Aufnahme ungeprüft an die KI.",
   "pii.confirm_limits":
     "Namen, Anschriften, Passwörter und vertrauliche Inhalte erkennt diese Prüfung nicht, Telefonnummern nur selten.",
   "pii.confirm_responsibility":
