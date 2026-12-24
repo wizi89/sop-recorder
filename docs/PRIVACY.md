@@ -53,8 +53,15 @@ Bedienelementen, andere Maustasten und das Scrollen.
 - **Bestimmte Daten auf dem Server:** Bevor die KI die Anleitung schreibt, werden Transkript und
   Bildschirmtext nach E-Mail-Adressen, IBANs, IP-Adressen, Steuer-IDs sowie Kreditkarten-,
   Sozialversicherungs- und Personalausweisnummern durchsucht. Bei einem Fund wird keine Anleitung
-  erstellt. Die Prüfung findet nicht alles. Namen, Anschriften, Passwörter und vertrauliche Inhalte
-  erkennt sie nicht, Telefonnummern nur selten. Sie lässt sich in den Einstellungen abschalten.
+  erstellt.
+  - Die Prüfung findet nicht alles. IP-Adressen, Steuer-IDs, Sozialversicherungs- und
+    Personalausweisnummern findet sie nur, wenn ein passendes Wort davor steht, zum Beispiel
+    „Steuer-ID“.
+  - Namen, Anschriften, Passwörter und vertrauliche Inhalte erkennt sie nicht, Telefonnummern nur
+    selten.
+  - Durchsucht wird Text. Die Texterkennung für die Screenshots und die Spracherkennung für den Ton
+    laufen deshalb vor der Prüfung.
+  - Sie lässt sich in den Einstellungen abschalten.
 
 **Nicht geprüft:**
 
@@ -121,9 +128,16 @@ nach Ihrer Zustimmung, steht in [ARCHITECTURE.md](./ARCHITECTURE.md#what-leaves-
 
 - **Die hochgeladene Aufnahme** (Ton und Screenshots, wie gesendet) wartet dort verschlüsselt,
   bis die Anleitung erstellt ist oder die Erstellung endgültig fehlschlägt, und wird dann
-  gelöscht, spätestens nach 24 Stunden.
-- **Screenshots, Transkripte und Anleitungen** bleiben dort verschlüsselt gespeichert,
-  bis Sie die Anleitung löschen.
+  gelöscht. Klappt das nicht sofort, holt der Server es nach, sobald die Aufnahme älter als
+  24 Stunden ist.
+- **Screenshots, Transkripte und Anleitungen** bleiben dort gespeichert,
+  bis Sie die Anleitung löschen. Ihr Inhalt ist verschlüsselt. Unverschlüsselt bleiben
+  einzelne Angaben dazu, zum Beispiel Datum und Besitzer, Zahlenwerte für die Suche, die aus dem
+  Text der Anleitung berechnet sind, Kurznamen aus Titeln und die Anweisungen, mit denen Sie eine
+  Anleitung neu erstellen lassen.
+- **Sicherungskopien** entstehen regelmäßig. Was Sie auf dem Server löschen, bleibt darin noch eine
+  Zeit lang erhalten, bis auch die Kopie gelöscht wird. Das kann auch eine hochgeladene Aufnahme
+  mit Ton betreffen, die während der Sicherung noch auf ihre Verarbeitung wartete.
 - **Inhalte der KI-Aufrufe** (was an die KI-Dienste geht und von dort zurückkommt) werden nicht
   gespeichert, außer Ihr Unternehmen hat das eingeschaltet.
 

@@ -59,7 +59,7 @@ The full text, in German, is [docs/PRIVACY.md](docs/PRIVACY.md). In short:
   - the whole audio,
   - per-step metadata.
 - **Not sent:** typed text.
-- **Kept on the server:** screenshots, transcripts and guides, encrypted, "bis Sie die Anleitung löschen" (until you delete the guide). The audio is deleted from the server once processing ends, also when it fails. The content of AI calls is not stored unless your company switches that on.
+- **Kept on the server:** screenshots, transcripts and guides, "bis Sie die Anleitung löschen" (until you delete the guide). Their content is stored encrypted, with a few exceptions such as search values and short names made from titles. The audio is deleted from the server once processing ends, also when it fails. Backup copies are deleted later. The content of AI calls is not stored unless your company switches that on.
 - **Not checked on the client:**
   - anything else visible in the window, such as names, e-mail addresses and text in ordinary fields,
   - a password made visible with "show password", since it is no longer a password field,
@@ -68,7 +68,7 @@ The full text, in German, is [docs/PRIVACY.md](docs/PRIVACY.md). In short:
   - what a deleted step opened, as it shows in the next step's screenshot,
   - the audio.
 
-  Before the AI writes the guide, the server searches the transcript and the screen text for e-mail addresses, IBANs, IP addresses, German tax IDs, and credit card, German social security and German ID card numbers, and stops when it finds one. It does not find all of them, and it does not detect names, postal addresses, passwords or confidential content, and phone numbers only rarely. That check can be switched off.
+  Before the AI writes the guide, the server searches the transcript and the screen text for e-mail addresses, IBANs, IP addresses, German tax IDs, and credit card, German social security and German ID card numbers, and stops when it finds one. It does not find all of them: IP addresses and the tax, social security and ID card numbers count only with a matching word before them. It does not detect names, postal addresses, passwords or confidential content, and finds phone numbers only rarely. Text recognition and transcription run before this search. That check can be switched off.
 
 ## Features
 

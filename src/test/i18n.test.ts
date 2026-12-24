@@ -98,6 +98,7 @@ describe("i18n", () => {
     const notice = t("review.upload_notice");
     expect(notice).toContain("Der Ton wird nach der Verarbeitung");
     expect(notice).toContain("Screenshots und Transkript bleiben");
+    expect(notice).toContain("aus Sicherungskopien erst später");
     // Names, addresses, passwords and confidential content are not detected.
     expect(t("pii.confirm_explain")).not.toMatch(
       /Namen|Anschrift|Passw|vertraulich|sensibl|Telefon/,

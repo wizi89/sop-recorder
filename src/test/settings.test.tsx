@@ -173,7 +173,7 @@ describe("SettingsPage", () => {
     await user.click(piiToggle());
 
     expect(
-      screen.getByText(/sucht vor der KI nach E-Mail-Adressen, IBANs/),
+      screen.getByText(/sucht CogniClone nach E-Mail-Adressen, IBANs/),
     ).toBeInTheDocument();
     expect(
       screen.getByText(/Namen, Anschriften, Passwörter .* erkennt .* nicht/),

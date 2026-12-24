@@ -70,7 +70,7 @@ const de = {
   "review.step_enlarged": "Schritt {n}, vergrößert",
   "review.confirm": "Generieren",
   "review.upload_notice":
-    "Deine Aufnahme wird verschlüsselt übertragen. Der Ton wird nach der Verarbeitung vom Server gelöscht. Screenshots und Transkript bleiben dort verschlüsselt gespeichert, bis du die Anleitung löschst.",
+    "Deine Aufnahme wird verschlüsselt übertragen. Der Ton wird nach der Verarbeitung vom Server gelöscht. Screenshots und Transkript bleiben dort verschlüsselt gespeichert. Löschst du die Anleitung, werden sie entfernt, aus Sicherungskopien erst später.",
   "review.cancel": "Verwerfen",
   "review.later": "Später",
   "review.pipeline_label": "Art der Anleitung",
@@ -183,7 +183,7 @@ const de = {
   "pii.confirm_intro":
     "Du bist dabei, die automatische Sicherheitsprüfung zu deaktivieren.",
   "pii.confirm_explain":
-    "CogniClone sucht vor der KI nach E-Mail-Adressen, IBANs, IP-Adressen, Steuer-IDs sowie Kreditkarten-, Sozialversicherungs- und Personalausweisnummern. Die Prüfung findet nicht alles. Ohne sie geht die Aufnahme ungeprüft an die KI.",
+    "Bevor die KI die Anleitung schreibt, sucht CogniClone nach E-Mail-Adressen, IBANs, IP-Adressen, Steuer-IDs sowie Kreditkarten-, Sozialversicherungs- und Personalausweisnummern. Die Prüfung findet nicht alles, manche Nummern nur mit einem passenden Wort davor. Ohne sie geht die Aufnahme ungeprüft an die KI.",
   "pii.confirm_limits":
     "Namen, Anschriften, Passwörter und vertrauliche Inhalte erkennt diese Prüfung nicht, Telefonnummern nur selten.",
   "pii.confirm_responsibility":
