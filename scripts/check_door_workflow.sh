@@ -3,7 +3,8 @@
 # PRs: the workflow's own run script is extracted and run against a fake `gh`
 # that serves a PR's files, commits and body. A door PR with an unticked box
 # must go red, a PR touching no door and a fully ticked one must go green, and
-# boxes must be appended once, also on a later push.
+# boxes must be appended once, also on a later push. Every door path must match
+# a tracked file: a door whose file moved away guards nothing and says nothing.
 # Usage: bash scripts/check_door_workflow.sh <a non-guardrail door path>
 # Needs bash and jq (both on GitHub's runners).
 set -u
@@ -43,6 +44,14 @@ edit_body() { sed "$1" "$tmp/body" > "$tmp/body.new" && mv "$tmp/body.new" "$tmp
 boxes() { grep -c "^- \[.\] $1" "$tmp/body"; }
 expect() { if [ "$1" != "$2" ]; then wrong=$((wrong + 1)); echo "door: $3: got $1, expected $2"; fi; }
 
+# The case patterns of the run script, one per line: `a|b/*) door=1 ;;`.
+sed -n 's/^ *\(.*\)) [a-z]*=1 ;;$/\1/p' "$tmp/run.sh" | tr '|' '\n' > "$tmp/paths"
+[ -s "$tmp/paths" ] || { echo "door: no door paths found in $wf"; exit 1; }
+while IFS= read -r path; do
+  checked=$((checked + 1))
+  if [ -z "$(git ls-files -- "$path")" ]; then wrong=$((wrong + 1)); echo "door: $path matches no tracked file"; fi
+done < "$tmp/paths"
+
 printf 'Body\n' > "$tmp/body"
 run_case "no door path" green me me README.md
 expect "$(grep -c 'one-way-door-checklist' "$tmp/body")" 0 "no door path leaves the body alone"
@@ -70,5 +79,5 @@ printf 'Bump\n' > "$tmp/body"
 run_case "Dependabot alone bumps an action" green 'dependabot[bot]' 'dependabot[bot]' .github/workflows/one-way-door.yml
 run_case "someone else pushed to a Dependabot PR" red 'dependabot[bot]' 'dependabot[bot] me' .github/workflows/one-way-door.yml
 
-if [ "$wrong" -gt 0 ]; then echo "door: checked $checked cases, $wrong wrong"; exit 1; fi
-echo "door: checked $checked cases, all as expected"
+if [ "$wrong" -gt 0 ]; then echo "door: checked $checked cases and paths, $wrong wrong"; exit 1; fi
+echo "door: checked $checked cases and paths, all as expected"

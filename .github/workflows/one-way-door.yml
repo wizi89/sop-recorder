@@ -70,7 +70,8 @@ jobs:
               src-tauri/Entitlements.plist|src-tauri/capabilities/*) perms=1 ;;
               docs/server-contract.md) contract=1 ;;
               src-tauri/src/network/upload.rs|src-tauri/src/network/reports.rs|src-tauri/src/network/auth.rs|src-tauri/src/error_reports.rs|src-tauri/src/error_reports/*|src-tauri/src/commands/error_reports.rs) privacy=1 ;;
-              src-tauri/src/commands/generate/redact.rs|src-tauri/src/output/redactions.rs) privacy=1 ;;
+              src-tauri/src/network/upload/*|src-tauri/src/commands/generate/from_file.rs|src-tauri/src/commands/generate/redact.rs) privacy=1 ;;
+              src-tauri/src/store/read.rs|src-tauri/src/store/writer.rs|src-tauri/src/capture/screenshot/draw.rs) privacy=1 ;;
               src-tauri/src/capture/password_check.rs|src-tauri/src/capture/password_check/*|src-tauri/src/capture/window_area.rs|src-tauri/src/capture/window_area/*) privacy=1 ;;
               .github/workflows/dependabot-lane.yml|.github/workflows/dependabot-red.yml) lane=1 ;;
               .github/workflows/one-way-door.yml|.github/workflows/agent-automerge.yml|.github/workflows/ci.yml|.github/workflows/codeql.yml|.github/workflows/term-check.yml) guard=1 ;;
