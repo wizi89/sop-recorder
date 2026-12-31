@@ -83,6 +83,7 @@ workflow's in step.
   `password_check/`, `src-tauri/src/capture/window_area.rs` and `window_area/`.
 - Dependabot: `.github/workflows/dependabot-lane.yml`, `.github/workflows/dependabot-red.yml`.
 - Guardrails (a weakened check stays green): `.github/workflows/one-way-door.yml`,
+  `.github/workflows/agent-automerge.yml`,
   `.github/workflows/ci.yml`, `.github/workflows/codeql.yml`, `.github/workflows/term-check.yml`, `.githooks/`,
   `.claude/hooks/enable-githooks.sh`, `.semgrep/`, `.gitattributes`, `biome.json`, `tsconfig.json`,
   `tsconfig.node.json`, `src/test/tsconfig.test.ts`, `scripts/check_*`, `scripts/test_check_*`,
