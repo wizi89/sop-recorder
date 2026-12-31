@@ -48,8 +48,7 @@ pub async fn consume_sse_stream(
     captured_job_id: &mut Option<String>,
 ) -> Result<SSEResultPayload, String> {
     let url = response.url().clone();
-    // reqwest-eventsource needs a RequestBuilder or we manually parse
-    // Since we already have the response, we'll parse the body manually as SSE
+    // Parsed by hand: we already hold the response, not a RequestBuilder.
 
     let mut stream = response.bytes_stream();
     let mut buffer = String::new();
