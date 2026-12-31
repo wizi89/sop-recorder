@@ -2,7 +2,7 @@
 name: factory-explore
 description: The Explore Station of the Software Factory. Claims every open `agent:explore` issue in one batch, triages each against the code, and gives each exactly one Verdict in a report comment. Use when the fire payload says `station=explore`.
 ---
-<!-- vendored from Home @77ab1e5, do not edit here -->
+<!-- vendored from Home @acd4a01, do not edit here -->
 
 # Factory: Explore
 
@@ -40,10 +40,12 @@ Explore is read-only on code: no commits, no branches, no PRs. Repro scripts sta
 
    A duplicate's comment is the marker line, "Duplicate of #<m>", the Verdict line and the session link. Done when every claimed issue has exactly one such comment with exactly one Verdict.
 
-   **Series split.** A plan that needs more than one PR, or more than five acceptance criteria, is split. This issue keeps the first PR's slice (its Plan, at most five ACs, its own Verdict). Only an `easy-call` Verdict creates children; under `needs-owner` or `agent:blocked` the report drafts the later slices as text and creates nothing. Before creating any, read the issue's sub-issues (`gh api "repos/$REPO/issues/$N/sub_issues"`) and the latest explore report: a slice already filed there is reused, never filed twice. For each later slice not yet filed, create a sub-issue in this repo with that slice's plan and ACs, a native blocked-by on the slice before it (the first child on this issue), and the label `agent:explore`, so each gets its own Verdict once its blocker closes. The report comment lists the children in order.
+   **Series split.** A plan that needs more than one PR, more than five acceptance criteria, more than about 15 files, or new behaviour on both sides of a process boundary (such as a server and its client) is split. This issue keeps the first PR's slice (its Plan, at most five ACs, its own Verdict). Only an `easy-call` Verdict creates children; under `needs-owner` or `agent:blocked` the report drafts the later slices as text and creates nothing. Before creating any, read the issue's sub-issues (`gh api "repos/$REPO/issues/$N/sub_issues"`) and the latest explore report: a slice already filed there is reused, never filed twice. For each later slice not yet filed, create a sub-issue in this repo with that slice's plan and ACs, a native blocked-by on the slice before it (the first child on this issue), and the label `agent:explore`, so each gets its own Verdict once its blocker closes. The report comment lists the children in order.
+
+   **Shared files.** Before an `easy-call` Verdict, list the open PRs in this issue's milestone (`gh api "repos/$REPO/issues?milestone=<m>&state=open"`, keep items with `.pull_request`) and their files (`gh api "repos/$REPO/pulls/<p>/files"`). For each PR whose code files overlap this report's **Files** (CHANGELOG and other append-only files do not count), add a native blocked-by on the issue that PR closes, so Implement starts after it merges instead of reworking for a merge. The report names each such blocker.
 
 5. **Apply the Verdict labels.** Remove `agent:explore` and `agent:in-progress`, then add:
-   - `easy-call`: `agent:implement`. Safe because no station merges.
+   - `easy-call`: `agent:implement`. No station merges, but in a repo with `agent-automerge.yml` a PR without a door merges with no owner look once Review says `ready` and the checks are green. When a door or an open question is in doubt, the Verdict is `needs-owner`.
    - `needs-owner`: `needs-owner`. Use it when a decision is open, a claim did not hold, an injection was found, or you need data. A data request names exactly what to paste (e.g. "the Sentry event for `<error>` around <time>, redacted"); you hold no data credentials.
    - `agent:blocked`: `agent:blocked`. It depends on something outside the repo or on the reporter; the comment says what would unblock it and how to retry (step 6).
    Done when no batch issue still carries `agent:explore` or `agent:in-progress`.
@@ -96,7 +98,8 @@ gh api "repos/$REPO/issues/$N/labels" -f "labels[]=agent:in-progress"
 gh api -X DELETE "repos/$REPO/issues/$N/labels/agent%3Aexplore"
 gh api "repos/$REPO/issues/$N/comments" -F body=@report.md
 gh api -X PATCH "repos/$REPO/issues/$N" -f state=closed -f state_reason=duplicate
-gh api "repos/$CHILD_REPO/issues" -f title="..." -F body=@child.md -f "labels[]=agent"  # returns .id and .number
+gh api "repos/$CHILD_REPO/issues" -f title="..." -F body=@child.md  # no label yet; returns .id and .number
 gh api "repos/$REPO/issues/$PARENT/sub_issues" -F sub_issue_id=<child .id>
-gh api "repos/$CHILD_REPO/issues/$CHILD/dependencies/blocked_by" -F issue_id=<server child .id>
+gh api "repos/$CHILD_REPO/issues/$CHILD/dependencies/blocked_by" -F issue_id=<blocker .id>  # the server child, or the slice before
+gh api "repos/$CHILD_REPO/issues/$CHILD/labels" -f "labels[]=$CHILD_LABEL"  # last, the label fires the router at once: agent:implement for the server child, else agent:explore
 ```
