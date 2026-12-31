@@ -190,7 +190,7 @@ The before proves the old behaviour was really broken or missing. The after prov
   npx vitest run src/test/x.test.ts   -> 1 passed
   ```
 
-- Rust tests in a cloud session run only in CI (`cargo test --lib` needs the Tauri libraries). There the after is the `ci` check on the head commit, with its link. The before is the test you added and why it would fail on the base.
+- A Rust test for Windows-only or macOS-only code can't run in a cloud session (Linux). There the after is the `ci` check on the head commit, with its link. The before is the test you added and why it would fail on the base.
 - **A refactor or split** (no behaviour change) shows the same tests passing before and after, and says "behaviour unchanged".
 
 ### Hands-on check
@@ -199,7 +199,7 @@ The factory can't run the real app. A change to capture, input hooks, windows, p
 
 ### Not verified here
 
-Every check the diff needs that this session did not run, and who runs it: `cargo clippy` and `cargo test --lib` (CI), e2e (CI on Windows), the hands-on check (owner). "Nothing" is allowed only when every check ran in this session.
+Every check the diff needs that this session did not run, and who runs it: `cargo clippy` and `cargo test --lib` on the platforms this session doesn't have (CI), e2e (CI on Windows), the hands-on check (owner). "Nothing" is allowed only when every check ran in this session.
 
 ### Merge Danger
 
