@@ -134,7 +134,7 @@ Source: `src-tauri/src/network/sse.rs:88-149` (`consume_sse_stream`). Events are
 | `resume_resubmit` | `{"job_id": string, "message": string}`                    | Passed to the UI. |
 
 `markdown` starts with YAML front matter holding `title`; the client names the guide folder and the
-recording from it (server: `sop_export_markdown.py:159`). Without a `title` the recording keeps its
+recording from it. Without a `title` the recording keeps its
 name.
 
 A stream that ends without `result` is an error.
