@@ -17,8 +17,8 @@
   `chore:`, `chore(deps):`.
 - Prototype code lives only on `prototype/*` branches and never reaches `main`. What a prototype
   taught goes into the issue, an ADR or `GLOSSARY.md`; the code does not.
-- Server contract: `docs/server-contract.md`. Contract changes: breaking allowed. (Until go-live;
-  then this line becomes "Contract changes: additive only", in both repos.)
+- Server contract: `docs/server-contract.md`. Contract changes: additive only. (Live since
+  2026-12: recorders already installed must keep working.)
 
 ## Domain language and planning
 
