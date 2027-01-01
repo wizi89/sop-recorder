@@ -25,7 +25,7 @@ const settings = {
   "settings.privacy_summary":
     "Beim Erstellen gehen die Screenshots, so wie sie auf dem Prüfbildschirm zu sehen sind, und der ganze Ton an den Server. Was sonst sichtbar ist, schwärzen Sie dort selbst; die Dateien auf Ihrem PC bleiben unverändert.",
   "settings.privacy_retention":
-    "Screenshots, Transkripte und Anleitungen bleiben auf dem Server gespeichert, bis Sie die Anleitung löschen. Inhalte der KI-Aufrufe werden nicht gespeichert, außer Ihr Unternehmen hat das eingeschaltet.",
+    "Screenshots, Transkripte und Anleitungen bleiben auf dem Server gespeichert, bis Sie die Anleitung löschen. In Sicherungskopien bleiben sie noch eine Zeit lang erhalten. Inhalte der KI-Aufrufe werden nicht gespeichert, außer Ihr Unternehmen hat das eingeschaltet.",
   "settings.privacy_link": "Mehr zum Datenschutz bei der Aufnahme",
   "settings.capture_mac_note":
     "Auf macOS wird immer der ganze Bildschirm aufgenommen. Fensteraufnahme und das Schwärzen von Passwortfeldern folgen später.",

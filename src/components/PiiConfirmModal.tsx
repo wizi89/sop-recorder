@@ -26,20 +26,9 @@ export function PiiConfirmModal({
           >
             {t("pii.confirm_explain")}
           </p>
-          <ul className="flex flex-col gap-1.5 pl-1 text-xs leading-relaxed text-warning-ink/90">
-            <li className="flex gap-2">
-              <span className="shrink-0">&#x2022;</span>
-              <span>{t("pii.confirm_bullet_1")}</span>
-            </li>
-            <li className="flex gap-2">
-              <span className="shrink-0">&#x2022;</span>
-              <span>{t("pii.confirm_bullet_2")}</span>
-            </li>
-            <li className="flex gap-2">
-              <span className="shrink-0">&#x2022;</span>
-              <span>{t("pii.confirm_bullet_3")}</span>
-            </li>
-          </ul>
+          <p className="text-xs leading-relaxed text-warning-ink/90">
+            {t("pii.confirm_limits")}
+          </p>
           <p className="text-ink-secondary text-xs leading-relaxed font-medium">
             {t("pii.confirm_responsibility")}
           </p>

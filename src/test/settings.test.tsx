@@ -162,7 +162,7 @@ describe("SettingsPage", () => {
     expect(screen.getByText("AGB")).toBeInTheDocument();
   });
 
-  it("shows all disclaimer bullet points in confirmation modal", async () => {
+  it("says what the check finds and what it does not before it goes off", async () => {
     render(<SettingsPage isDev={false} section="privacy" />);
     const user = userEvent.setup();
 
@@ -172,12 +172,11 @@ describe("SettingsPage", () => {
 
     await user.click(piiToggle());
 
-    expect(screen.getByText(/namen, e-mail-adressen/i)).toBeInTheDocument();
     expect(
-      screen.getByText(/passwörtern oder api-schlüsseln/i),
+      screen.getByText(/sucht CogniClone nach E-Mail-Adressen, IBANs/),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/vertraulicher unternehmensinhalte/i),
+      screen.getByText(/Namen, Anschriften, Passwörter .* erkennt .* nicht/),
     ).toBeInTheDocument();
   });
 

@@ -52,7 +52,7 @@ describe("review marks", () => {
     await renderReview();
     expect(
       screen.getByText(
-        "Deine Aufnahme wird verschlüsselt übertragen und nach der Verarbeitung vom Server gelöscht.",
+        "Deine Aufnahme wird verschlüsselt übertragen. Der Ton wird nach der Verarbeitung vom Server gelöscht. Screenshots und Transkript bleiben dort verschlüsselt gespeichert. Löschst du die Anleitung, werden sie entfernt, aus Sicherungskopien erst später.",
       ),
     ).toBeInTheDocument();
   });

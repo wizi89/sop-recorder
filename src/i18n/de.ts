@@ -70,7 +70,7 @@ const de = {
   "review.step_enlarged": "Schritt {n}, vergrößert",
   "review.confirm": "Generieren",
   "review.upload_notice":
-    "Deine Aufnahme wird verschlüsselt übertragen und nach der Verarbeitung vom Server gelöscht.",
+    "Deine Aufnahme wird verschlüsselt übertragen. Der Ton wird nach der Verarbeitung vom Server gelöscht. Screenshots und Transkript bleiben dort verschlüsselt gespeichert. Löschst du die Anleitung, werden sie entfernt, aus Sicherungskopien erst später.",
   "review.cancel": "Verwerfen",
   "review.later": "Später",
   "review.pipeline_label": "Art der Anleitung",
@@ -183,17 +183,13 @@ const de = {
   "pii.confirm_intro":
     "Du bist dabei, die automatische Sicherheitsprüfung zu deaktivieren.",
   "pii.confirm_explain":
-    "Standardmäßig prüft CogniClone deine Aufnahmen automatisch auf personenbezogene Daten, Passwörter und sensible Inhalte, bevor sie an die KI weitergegeben werden. Wenn du diesen Filter deaktivierst, werden Aufnahmen direkt und ungefiltert zur KI-Verarbeitung übermittelt.",
-  "pii.confirm_bullet_1":
-    "Keine automatische Erkennung von Namen, E-Mail-Adressen, Telefonnummern oder Zugangsdaten",
-  "pii.confirm_bullet_2":
-    "Keine automatische Erkennung von Passwörtern oder API-Schlüsseln",
-  "pii.confirm_bullet_3":
-    "Keine automatische Erkennung vertraulicher Unternehmensinhalte",
+    "Bevor die KI die Anleitung schreibt, sucht CogniClone nach E-Mail-Adressen, IBANs, IP-Adressen, Steuer-IDs sowie Kreditkarten-, Sozialversicherungs- und Personalausweisnummern. Die Prüfung findet nicht alles. Manche Nummern erkennt sie nur, wenn zum Beispiel „Steuer-ID“ davor steht. Ohne die Prüfung geht die Aufnahme ungeprüft an die KI.",
+  "pii.confirm_limits":
+    "Namen, Anschriften, Passwörter und vertrauliche Inhalte erkennt diese Prüfung nicht, Telefonnummern nur selten.",
   "pii.confirm_responsibility":
     "Du übernimmst damit die vollständige Verantwortung dafür, dass deine Aufnahmen keine personenbezogenen Daten Dritter oder sensiblen Informationen enthalten, für die du keine Rechtsgrundlage zur Verarbeitung hast.",
   "pii.confirm_scope":
-    "Diese Einstellung betrifft alle zukünftigen Aufnahmen in deinem Account, bis du den Filter wieder aktivierst.",
+    "Diese Einstellung gilt auf diesem PC für alle zukünftigen Aufnahmen, bis du die Prüfung wieder aktivierst.",
   "pii.confirm_accept": "Verstanden, deaktivieren",
   "pii.confirm_cancel": "Abbrechen",
 

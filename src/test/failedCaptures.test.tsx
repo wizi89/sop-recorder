@@ -76,7 +76,7 @@ describe("ReviewScreen failed-capture notice", () => {
     render(<ReviewScreen {...defaults} failedCaptures={0} />);
 
     await waitFor(() =>
-      expect(screen.getByText(/Screenshots/)).toBeInTheDocument(),
+      expect(screen.getByText(/^3 Screenshots/)).toBeInTheDocument(),
     );
     expect(
       screen.queryByText(/konnten nicht aufgenommen werden/i),
@@ -87,7 +87,7 @@ describe("ReviewScreen failed-capture notice", () => {
     render(<ReviewScreen {...defaults} />);
 
     await waitFor(() =>
-      expect(screen.getByText(/Screenshots/)).toBeInTheDocument(),
+      expect(screen.getByText(/^3 Screenshots/)).toBeInTheDocument(),
     );
     expect(
       screen.queryByText(/konnten nicht aufgenommen werden/i),
